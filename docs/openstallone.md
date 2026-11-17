@@ -88,7 +88,15 @@ already-written output. Test vectors:
    this loader. What remains here is the *streaming* half:
    unzip_scrl_a/unzip_scrl_b (the camera window updates) land
    with the object system, when something can scroll.
-3. **Object system + player** (GAME.S) — Gabe moving in the
+3. **Object system + enemies** — the object store (game/
+   objects.h, structure-of-arrays exactly as CLIFHANG.S lays
+   it out) and the NMES.S enemy core are started: ob_control's
+   frame loop with the dead/hit/invulnerable pre-checks, the
+   get_frm family (its data tables generated from the source
+   by tools/gen_anim_data.py), scroll lock, the pickups, score.
+   tools/enemytest smoke-tests the logic headlessly. The
+   remaining actor routines (52 of 55) port against this core
+   in batches; then the player (GAME.S) — Gabe moving in the
    level under pad input.
 4. **Enemies, collision, triggers** (NMES.S, DETECT.S,
    TRIGGER.S) — the game proper.

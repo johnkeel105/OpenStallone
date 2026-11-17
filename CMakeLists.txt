@@ -22,3 +22,4 @@ target_compile_features(daybreak_blast16 PUBLIC cxx_std_20)
 
 add_subdirectory(game)
 add_subdirectory(tools/romtest)
+add_subdirectory(tools/enemytest)
