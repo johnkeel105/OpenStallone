@@ -44,6 +44,15 @@ struct EnemyWorld {
   bool bossOn = false;     // boss_on
   bool newNmePan = false;  // new_nme_pan
 
+  // Chopper-level state the projectile code branches on, and
+  // the camera's map position (map_y_p). The yes/no bytes are
+  // the detection routines' result flags (tas targets).
+  bool chopFlg = false;    // chop_flg
+  bool chopFreak = false;  // chop_freak
+  int16_t mapYP = 0;       // map_y_p
+  uint8_t yesFlag = 0;     // yes
+  uint8_t noFlag = 0;      // no
+
   // Scroll-lock state (nr4 and the camera code).
   uint8_t unlocking = 0;   // unlocking
   bool lockRight = false, lockLeft = false;
@@ -73,6 +82,15 @@ void DarkFader(EnemyWorld& w);
 void Randy(EnemyWorld& w);
 // NMES.S kungfu helper used by the hit reaction (kungfu batch).
 void KfuMove2A(EnemyWorld& w, int i, int d7);
+// DETECT.S: run object i's detection set (the dbox macro only
+// loads these parameters into registers for this call).
+void NmeDetBase(EnemyWorld& w, int i, int d3, int dx, int dy, int bw, int bh,
+                int ndt);
+// NMES.S helpers owned by later batches: the dynamite arc, the
+// frame-flip animation step, and the explosion spawner.
+void Arca(EnemyWorld& w, int i);
+void ObFlipAn1(EnemyWorld& w, int i, int frame);
+void SetExplode(EnemyWorld& w, int i);
 
 // Sound id for the extra-life jingle (sfx xtraman_s).
 inline constexpr int kSfxExtraMan = -1;  // TODO: value from GEMS batch
@@ -104,5 +122,23 @@ void Nr4ScrollLock(EnemyWorld& w, int i);
 void Nr5Detect(EnemyWorld& w, int i);
 void Nr6GunPickup(EnemyWorld& w, int i);
 void Nr7KnifePickup(EnemyWorld& w, int i);
+void Nr8Bullet(EnemyWorld& w, int i);
+void Nr11Knife(EnemyWorld& w, int i);
+void Nr13Dynamite(EnemyWorld& w, int i);
+
+// Movement helpers (NMES.S support section). Speeds are the
+// nibbles packed into stat2's high byte: x in the top nibble,
+// y in the bottom. The _1 variants invert the direction sense;
+// the _f variant moves the feet anchor with the object.
+int GetXSpd(const EnemyWorld& w, int i);
+int GetYSpd(const EnemyWorld& w, int i);
+void MoveObX(EnemyWorld& w, int i);
+void MoveObX1(EnemyWorld& w, int i);
+void MoveObY(EnemyWorld& w, int i);
+void MoveObYF(EnemyWorld& w, int i);
+void MoveObY1(EnemyWorld& w, int i);
+void MoveXFace(EnemyWorld& w, int i, int d7);
+void MoveXNface(EnemyWorld& w, int i, int d7);
+void Get1stFrm(EnemyWorld& w, int obj);
 
 }  // namespace openstallone
