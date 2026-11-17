@@ -15,21 +15,24 @@ package, used as reference under its educational-use terms).
 
 ## Status
 
-Skeleton. What works today:
+Early, but the data pipeline is complete. What works today:
 
 - `RomImage` loads and verifies a user-supplied ROM (Genesis
   header + CRC32 fingerprint of the known US retail dump).
-- Level 1's packed assets are located in the ROM and the
-  level -> Blast16 wiring is built and verified pixel-exact
-  against reference data (classic 320x224 and widescreen
-  400x224).
+- The game's data decompressor, `decompressswd` — the one
+  routine whose source was not in the released package — has
+  been recovered from the ROM and ported (`game/swd.cpp`),
+  verified byte-exact.
+- Level 1's background is decompressed from the ROM alone and
+  rendered through Blast16, hash-exact in classic 320x224 and
+  widescreen 400x224.
 - `tools/romtest` is the headless check, Pearl-simtest style.
 
-The first conversion target is the game's data decompressor,
-`decompressswd` — the one routine whose source was not in the
-released package. See `docs/openstallone.md` for the full
-picture, the function map (`docs/openstallone_functions.csv`,
-848 entry points) and the conversion order.
+Next: the general level loader (plane A, scrolling, the other
+levels), then the object system and player. See
+`docs/openstallone.md` for the full picture, the function map
+(`docs/openstallone_functions.csv`, 848 entry points) and the
+extracted symbol table (`docs/openstallone_symbols.csv`).
 
 ## Targets
 
