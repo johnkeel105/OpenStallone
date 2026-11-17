@@ -15,6 +15,7 @@ void openstallone::PlayMusic(int) {}
 void openstallone::PlrAnim(EnemyWorld&, int) {}
 void openstallone::ClrMode1(EnemyWorld&) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
+void openstallone::SetChopPalette(EnemyWorld&, bool) {}
 bool openstallone::OuUp(EnemyWorld&, int, int, int) { return false; }
 bool openstallone::OuDn(EnemyWorld&, int, int, int) { return false; }
 void openstallone::Soff3(EnemyWorld&, int) {}
@@ -359,6 +360,19 @@ int main() {
     w18.ob.nrg[3] = 20;
     RunEnemyFrame(w18);
     assert(w18.bossPhase == 2 && GetVaria(w18, 3) == 2);
+  }
+  // Chopper boss: init enters c_wait with the arena
+  // scroll position set.
+  {
+    EnemyWorld w19;
+    SetOn(w19, 0, ActorType::Player);
+    SetOn(w19, 4, ActorType::Chopper);
+    w19.ob.nrg[4] = 56;
+    RunEnemyFrame(w19);
+    assert(w19.chopPhase == -2);  // c_wait
+    assert(w19.nmeNumber == 5);
+    assert(w19.pixXB == 0x70 && w19.pixYB == 0x50);
+    assert(w19.chopFlg);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;

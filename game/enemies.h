@@ -141,7 +141,19 @@ struct EnemyWorld {
   // Chopper dynamite thrower state (nr46; set by nr40).
   uint8_t chopThrow = 0;   // chop_throw: throw pattern selector
   uint8_t chopIdleCnt = 0; // chop_idlecnt
-  bool chopFreak = false;  // chop_freak
+  // Chopper boss state (nr40 loose RAM).
+  uint8_t chopNewai = 0, chopDex = 0, chopFlash = 0;
+  // (chop_freak itself is the int8_t field below: nr40 sets
+  // it to -1/1 and tests the sign; the dynamite code reads
+  // it as a boolean.)
+  uint8_t chopLanded = 0, chopMoveto = 0, chopHd = 0;
+  int8_t chopPhase = 0;    // chop_phase (c_* state codes)
+  uint8_t chopNme = 0, chopIdleset = 0, chopScratch8 = 0;
+  int16_t chopHx = 0, chopHy = 0, chopHxO = 0, chopHyO = 0;
+  uint8_t home1st = 0, homecdir = 0, homefdir = 0;
+  int8_t maxn61oxs = 0, minn61oxs = 0, maxn61oys = 0, minn61oys = 0;
+  bool plrHasDied = false;  // plr_has_died
+  int8_t chopFreak = 0;    // chop_freak (sign matters to nr40)
   int16_t mapYP = 0;       // map_y_p
   int16_t mapXP = 0;       // map_x_p
   int16_t pixXB = 0;       // pix_x_b
@@ -247,7 +259,8 @@ void MvPDlft(EnemyWorld& w, int i);
 inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3,
                      kSprKnf = 4, kSprExp = 5, kSprDyn = 6, kSprRok = 7,
                      kSprCmp = 8, kSprLog = 9, kSprBat = 10, kSprStr = 11,
-                     kSprBox = 12, kSprJud = 13, kSprQua = 14, kSprTra = 15;
+                     kSprBox = 12, kSprJud = 13, kSprQua = 14, kSprTra = 15,
+                     kSprRot = 16;
 inline constexpr int kSfxStrThrow = 34, kSfxExplosion2 = 51;
 // Knifeman / dynaman sfx (CLIFHANG.S).
 inline constexpr int kSfxKnfJump = 37, kSfxKnfJumpk = 19,
@@ -318,6 +331,9 @@ void Nr41Plank(EnemyWorld& w, int i);
 void Nr42Ledge(EnemyWorld& w, int i);
 void Nr43Ice(EnemyWorld& w, int i);
 void Nr44Case(EnemyWorld& w, int i);
+void Nr40Chopper(EnemyWorld& w, int i);
+bool N40Homer(EnemyWorld& w, int i, int tx, int ty);
+void TrigANme(EnemyWorld& w, int type);
 void Nr50Levchange(EnemyWorld& w, int i);
 void Nr51Cdamage(EnemyWorld& w, int i);
 void Nr52Cflame(EnemyWorld& w, int i);
@@ -454,6 +470,9 @@ void PlrAnim(EnemyWorld& w, int frame);
 void ClrMode1(EnemyWorld& w);
 // One-shot palette load for the kungfu boss (kyn_pal).
 void SetKynettePalette(EnemyWorld& w);
+// Chopper hit-flash palette swap (pal2 <- chop_pal /
+// chop_pal_f): flash=true loads the flash palette.
+void SetChopPalette(EnemyWorld& w, bool flash);
 // DETECT.S background probes used by home_z2 (travers).
 bool OuUp(EnemyWorld& w, int i, int d1, int d3);
 bool OuDn(EnemyWorld& w, int i, int d1, int d3);

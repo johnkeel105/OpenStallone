@@ -434,7 +434,7 @@ const ActorFn kActorRout[55] = {
     Nr37Stalag,     // 38 nr37 stalagmite
     Nr38Rockgen,    // 39 nr38 rockfall generator
     nullptr,        // 40 nr39 rockfall
-    nullptr,        // 41 nr40 chopper boss
+    Nr40Chopper,    // 41 nr40 chopper boss
     Nr41Plank,      // 42 nr41 plank
     Nr42Ledge,      // 43 nr42 ledge
     Nr43Ice,        // 44 nr43 ice
@@ -3986,6 +3986,496 @@ void Nr53Cshatter(EnemyWorld& w, int i) {
   if (HiByte(ob.tmp1[i]) == 0)
     SetLoByte(ob.tmp1[i], static_cast<uint8_t>(LoByte(ob.tmp1[i]) + 1));
   ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + LoByte(ob.tmp1[i]));
+}
+
+namespace {
+// Chopper state codes (NMES.S equates).
+inline constexpr int8_t kCDeath = -5, kCGener = -4, kCLand = -3,
+                        kCWait = -2, kCInit = -1;
+// chop_aitable / 2 / 3 (CAIDATA.S): phase scripts, -128
+// terminated (the read loop wraps to index 0).
+inline constexpr int8_t kChopAi1[] = {0, 2, 3, 1, 4, 6, 0, 5, -128};
+inline constexpr int8_t kChopAi2[] = {7, 0, 7, 0, 7, 8, -128};
+inline constexpr int8_t kChopAi3[] = {7, 7, 7, 8, -128};
+// nme_list (CAIDATA.S): the generate cycle's enemy types.
+inline constexpr int8_t kNmeList[] = {27, 25, 2, 19, -1};  // judo, strongman, kfu, uziman
+
+void Chopi(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.tmp4[i] = 0;
+  ob.tmp5[i] = 0;
+  ob.tmp6[i] = 0;
+  w.home1st = 0;
+  w.homecdir = 0;
+  w.homefdir = 0;
+}
+
+void ChopNxt2(EnemyWorld& w) {
+  w.chopIdleset = 0;
+  w.chopFire = false;
+  w.chopThrow = 0;
+  w.chopMoveto = 0;
+}
+
+void ChopNxt(EnemyWorld& w) {
+  w.chopNewai = 0xff;
+  ChopNxt2(w);
+}
+
+void SetCMaxmin(EnemyWorld& w) {
+  w.chopHd = 7;
+  w.maxn61oxs = 2;
+  w.minn61oxs = -2;
+  w.maxn61oys = 2;
+  w.minn61oys = -2;
+  w.chopMoveto = 0xff;
+  w.chopIdleCnt = 0xf8;
+}
+
+void GetRndPos(EnemyWorld& w, int d4, int d5) {
+  w.chopHx = w.chopHxO;
+  w.chopHy = w.chopHyO;
+  const int dx = w.nrndnum & d4;
+  if (HiByte(w.nrndnum) & 0x80)
+    w.chopHx = static_cast<int16_t>(w.chopHx - dx);
+  else
+    w.chopHx = static_cast<int16_t>(w.chopHx + dx);
+  const int dy = w.nrndnum2 & d5;
+  if (HiByte(w.nrndnum2) & 0x80)
+    w.chopHy = static_cast<int16_t>(w.chopHy - dy);
+  else
+    w.chopHy = static_cast<int16_t>(w.chopHy + dy);
+}
+
+void ChopWobble(EnemyWorld& w, int i) {
+  if (w.second & 1) return;
+  N40Homer(w, i, w.chopHx, w.chopHy);
+}
+
+// Shared run body of the four shot states.
+void ChopShotRun(EnemyWorld& w, int i) {
+  if (w.chopIdleCnt-- == 1) {
+    ChopNxt(w);
+    return;
+  }
+  w.chopScratch8 = static_cast<uint8_t>((w.chopScratch8 + 1) & 0x1f);
+  if (w.chopScratch8 == 0) GetRndPos(w, 0xf, 3);
+  ChopWobble(w, i);
+}
+
+// Shared setup of the four shot states (hy differs).
+void ChopShotSetup(EnemyWorld& w, int i, int hy) {
+  SetCMaxmin(w);
+  w.chopFire = true;
+  w.chopHxO = -0x18;
+  w.chopHyO = static_cast<int16_t>(hy);
+  w.chopHx = -0x18;
+  w.chopHy = static_cast<int16_t>(hy);
+  Chopi(w, i);
+}
+
+// Shared setup of the throw states (chop_sthrw).
+void ChopSthrw(EnemyWorld& w, int i) {
+  SetCMaxmin(w);
+  w.chopHd = 3;
+  w.chopHxO = 8;
+  w.chopHyO = -0x20;
+  w.chopHx = 8;
+  w.chopHy = -0x20;
+  Chopi(w, i);
+}
+
+// Shared run body of the throw states (throw value differs).
+void ChopThrwRun(EnemyWorld& w, int i, int throwVal) {
+  if (w.chopIdleCnt-- == 1) {
+    ChopNxt(w);
+    return;
+  }
+  if (w.chopIdleCnt == 0xa0) {
+    w.chopThrow = static_cast<uint8_t>(throwVal);
+    w.cchopThrow = static_cast<uint8_t>(throwVal);
+  }
+  w.chopScratch8 = static_cast<uint8_t>((w.chopScratch8 + 1) & 7);
+  if (w.chopScratch8 == 0) GetRndPos(w, 1, 1);
+  ChopWobble(w, i);
+}
+
+void ChopDeath(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  (void)ob;
+  if (w.chopMoveto == 0) {
+    SetCMaxmin(w);
+    w.chopMoveto = 1;
+    w.chopHd = 0;
+    w.chopHxO = -0x18;
+    w.chopHyO = 8;
+    w.chopHx = -0x18;
+    w.chopHy = 8;
+    Chopi(w, i);
+    return;
+  }
+  if (w.chopMoveto == 1) {
+    if (w.chopIdleCnt-- == 1) {
+      w.chopMoveto = static_cast<uint8_t>(w.chopMoveto + 1);
+      w.chopHy = 0;
+      // fall into the moveto >= 2 branch below
+    } else {
+      w.chopScratch8 = static_cast<uint8_t>((w.chopScratch8 + 1) & 7);
+      if (w.chopScratch8 == 0) GetRndPos(w, 1, 1);
+      ChopWobble(w, i);
+      return;
+    }
+  }
+  w.chopScratch8 = static_cast<uint8_t>((w.chopScratch8 + 1) & 0x1f);
+  if (w.chopScratch8 == 0) w.chopHy = static_cast<int16_t>(w.chopHy + 1);
+  w.pixYB = static_cast<int16_t>(w.pixYB - w.chopHy);
+  w.pixXB = static_cast<int16_t>(w.pixXB + 1);
+  if (w.pixYB > static_cast<int16_t>(0xfd80)) return;
+  ChangeLev(w);
+}
+
+void ChopGenerate(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (w.chopMoveto != 0) {
+    // Wait until every generated enemy is gone.
+    bool anyAlive = false;
+    for (int s = 15; s >= 0; --s) {
+      if (s == w.plr) continue;
+      const int t = ob.type[s];
+      if (t == static_cast<int>(ActorType::Choprfl) ||
+          t == static_cast<int>(ActorType::Chopdyn) ||
+          t == static_cast<int>(ActorType::Chopper))
+        continue;
+      if (LoBit(ob.stat1[s], obstat1_a::Ignore)) continue;
+      if (HiBit(ob.stat[s], obstat::On)) {
+        anyAlive = true;
+        break;
+      }
+    }
+    if (anyAlive) {
+      w.chopScratch8 = static_cast<uint8_t>((w.chopScratch8 + 1) & 1);
+      if (w.chopScratch8 == 0) GetRndPos(w, 3, 3);
+      ChopWobble(w, i);
+      return;
+    }
+    const int8_t d6 = kNmeList[w.chopNme];
+    if (d6 < 0) {
+      w.chopDex = 0;
+      w.chopFreak = 1;
+      ChopNxt(w);
+      return;
+    }
+    w.chopPhase = kCLand;
+    ChopNxt2(w);
+    return;
+  }
+  const int8_t d6 = kNmeList[w.chopNme];
+  w.chopNme = static_cast<uint8_t>(w.chopNme + 1);
+  TrigANme(w, d6);
+  SetCMaxmin(w);
+  w.chopHd = 3;
+  // The asm saves hx/hy into hx_o/hy_o and immediately
+  // overwrites both with the same constants (dead saves).
+  w.chopHxO = -0x18;
+  w.chopHyO = 0x22;
+  w.chopHx = -0x18;
+  w.chopHy = 0x22;
+  Chopi(w, i);
+}
+
+void ChopLand(EnemyWorld& w, int i) {
+  if (w.chopMoveto == 0) {
+    SetCMaxmin(w);
+    w.chopLanded = 0xff;
+    w.chopHx = 0x30;
+    w.chopHy = -0x10;
+    w.chopMoveto = 1;
+    Chopi(w, i);
+    return;
+  }
+  if (w.chopMoveto == 1) {
+    if (w.second & 1) return;
+    if (!N40Homer(w, i, w.chopHx, w.chopHy)) return;
+    w.chopMoveto = static_cast<uint8_t>(w.chopMoveto + 1);
+    return;
+  }
+  if (w.pixYB == static_cast<int16_t>(0xffd0)) {
+    w.chopPhase = kCGener;
+    ChopNxt2(w);
+    return;
+  }
+  w.pixYB = static_cast<int16_t>(w.pixYB - 1);
+}
+}  // namespace
+
+// n40_homer: steer pix_x_b/pix_y_b toward (tx, ty) with
+// accelerating signed speeds in the chopper's tmp6 bytes,
+// clamped by the n61 min/max bytes. True when the travel
+// direction matches the first direction (arrived).
+bool N40Homer(EnemyWorld& w, int i, int tx, int ty) {
+  Objects& ob = w.ob;
+  SetHiByte(ob.tmp4[i], static_cast<uint8_t>(HiByte(ob.tmp4[i]) + 1));
+  SetHiByte(ob.tmp4[i], static_cast<uint8_t>(HiByte(ob.tmp4[i]) & w.chopHd));
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (tx < w.pixXB) {
+      if (!w.home1st) {
+        w.home1st = 0xff;
+        w.homefdir = 1;
+      }
+      w.homecdir = 1;
+      if (static_cast<int8_t>(HiByte(ob.tmp6[i])) != w.minn61oxs)
+        SetHiByte(ob.tmp6[i], static_cast<uint8_t>(static_cast<int8_t>(HiByte(ob.tmp6[i])) - 1));
+    } else {
+      if (!w.home1st) {
+        w.home1st = 0xff;
+        w.homefdir = 2;
+      }
+      w.homecdir = 2;
+      if (static_cast<int8_t>(HiByte(ob.tmp6[i])) != w.maxn61oxs)
+        SetHiByte(ob.tmp6[i], static_cast<uint8_t>(static_cast<int8_t>(HiByte(ob.tmp6[i])) + 1));
+    }
+    if (ty < w.pixYB) {
+      if (static_cast<int8_t>(LoByte(ob.tmp6[i])) != w.minn61oys)
+        SetLoByte(ob.tmp6[i], static_cast<uint8_t>(static_cast<int8_t>(LoByte(ob.tmp6[i])) - 1));
+    } else {
+      if (static_cast<int8_t>(LoByte(ob.tmp6[i])) != w.maxn61oys)
+        SetLoByte(ob.tmp6[i], static_cast<uint8_t>(static_cast<int8_t>(LoByte(ob.tmp6[i])) + 1));
+    }
+  }
+  w.pixXB = static_cast<int16_t>(w.pixXB + static_cast<int8_t>(HiByte(ob.tmp6[i])));
+  w.pixYB = static_cast<int16_t>(w.pixYB + static_cast<int8_t>(LoByte(ob.tmp6[i])));
+  return w.homecdir == w.homefdir;
+}
+
+// trig_a_nme: spawn a generated enemy for the chopper
+// fight at the fixed arena entry point.
+void TrigANme(EnemyWorld& w, int type) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  ob.type[s] = static_cast<uint8_t>(type);
+  ob.types[s] = static_cast<uint16_t>((3 << 8) | type);  // pall 3
+  ob.xpos[s] = static_cast<int16_t>((0x22 * 8) + 0x80);
+  ob.ypos[s] = static_cast<int16_t>((0xe8 * 8) + 0x80);
+  ob.frm[s] = 0;
+  ob.feet[s] = static_cast<int16_t>((0xe8 * 8) + 0x80);
+  ob.nrg[s] = 28;  // max_nrg/2
+  ob.stat[s] = 0x2102;
+  ob.stat1[s] = 0;
+  ob.stat2[s] = 0x0033;
+  ob.ram[s] = 0x9800;
+  SetHiByte(ob.tmp1[s], static_cast<uint8_t>(-6));
+  SetLoByte(ob.tmp1[s], static_cast<uint8_t>(-0xc));
+  ob.tmp2[s] = 0;
+  ob.tmp3[s] = 0;
+  ob.tmp4[s] = 0;
+  ob.tmp5[s] = 0;
+  ob.tmp6[s] = 0;
+  ob.tmp7[s] = 0;
+  ob.tmp8[s] = 0;
+  ob.tmp9[s] = 0;
+  NmeRecord& rec = NmeDataFor(w, s);
+  for (int k = 0; k < 32; ++k) rec.b[k] = 0;  // asm clears 32 of 48
+  rec.aiPnt = nullptr;
+  rec.aiTable = nullptr;
+  rec.actTab = nullptr;
+}
+
+// nr40: the chopper boss. A phase machine (chop_phase)
+// over the c_* codes: it hovers via n40_homer on the
+// plane-B scroll registers, generates minions from
+// nme_list, shoots and throws through chop_fire /
+// chop_throw (consumed by nr45/nr46), flashes on hits,
+// and sinks away dead into change_lev.
+void Nr40Chopper(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.feet[i] = 0x4000;
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - 6);
+    w.pixXB = 0x70;
+    w.pixYB = 0x50;
+    w.chopNewai = 0;
+    w.chopDex = 0;
+    w.chopFreak = 0;
+    w.chopFlash = 0;
+    w.chopLanded = 0;
+    w.chopPhase = 0;
+    w.chopNme = 0;
+    w.chopFlg = true;
+    w.chopPhase = kCWait;
+    SetNmeAnim2(w, i, kAnim_rot_anm, kAnimDel_rot_del);
+    DeclareType(w, i);
+    w.newNmePan = true;
+    w.nmeNumber = 5;
+    ob.wid[i] = 0x30;
+    ob.hig[i] = 0x40;
+    ob.wido[i] = -0xa;
+    ob.higo[i] = 0x28;
+    return;
+  }
+  // do_rotor
+  w.spriteSet = kSprRot;
+  NmeAnimater(w, i);
+  if (w.chopPhase == kCDeath) {
+    ChopDeath(w, i);
+    return;
+  }
+  w.chopNrg = ob.nrg[i];
+  if (w.chopNrg == 0 || static_cast<int8_t>(w.chopNrg) < 0) {
+    w.chopPhase = kCDeath;
+    ChopNxt2(w);
+    return;
+  }
+  if (w.chopFreak >= 0 && w.chopNrg <= 28) {
+    w.chopDex = 0;
+    w.chopFreak = -1;
+  }
+  bool skipOuch = false;
+  if (w.chopFlash != 0) {
+    w.chopFlash = static_cast<uint8_t>(w.chopFlash - 1);
+    if (w.chopFlash == 0) {
+      SetChopPalette(w, false);
+      SetHiBit(ob.stat[i], obstat::Ouch, false);
+      SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    } else {
+      skipOuch = true;
+    }
+  }
+  if (!skipOuch && HiBit(ob.stat[i], obstat::Ouch)) {
+    w.chopFlash = 4;
+    SetChopPalette(w, true);
+  }
+  NmeDetBase2(w, i, 0, -0x50, -0x10, 0x60, 0x70, -36);
+  // Landing check: player low enough and not on a ladder.
+  if (!w.chopLanded && !w.onLaddFlg && w.plr >= 0 &&
+      ob.ypos[w.plr] >= static_cast<int16_t>((0xe6 * 8) + 0x80)) {
+    if (w.chopPhase != kCLand) {
+      w.plrHasDied = false;
+      w.chopPhase = kCLand;
+      ChopNxt2(w);
+      return;
+    }
+  }
+  if (w.chopNewai) {
+    const int8_t* table = w.chopFreak < 0   ? kChopAi3
+                          : w.chopFreak > 0 ? kChopAi2
+                                            : kChopAi1;
+    for (;;) {
+      const int8_t d1 = table[w.chopDex];
+      w.chopDex = static_cast<uint8_t>(w.chopDex + 1);
+      if (d1 < 0) {
+        w.chopDex = 0;
+        continue;
+      }
+      w.chopPhase = d1;
+      break;
+    }
+    w.chopNewai = 0;
+  }
+  const int8_t ph = w.chopPhase;
+  if (ph < 0) {
+    if (ph == kCGener)
+      ChopGenerate(w, i);
+    else if (ph == kCLand)
+      ChopLand(w, i);
+    else if (ph == kCWait) {
+      if (w.plr >= 0 && ob.ypos[w.plr] < static_cast<int16_t>((0x30 * 8) + 0x80))
+        return;
+      PlaySfx(36);  // hele_s
+      w.chopPhase = kCInit;
+      w.chopHd = 3;
+      w.maxn61oxs = 4;
+      w.minn61oxs = -4;
+      w.maxn61oys = 4;
+      w.minn61oys = -4;
+      w.chopHx = -0x18;
+      w.chopHy = -0x20;
+      Chopi(w, i);
+    } else if (ph == kCInit) {
+      if (w.second & 1) return;
+      if (N40Homer(w, i, w.chopHx, w.chopHy)) ChopNxt(w);
+    }
+    return;
+  }
+  switch (ph) {
+    case 0:  // chop_idle
+      if (!w.chopIdleset) {
+        w.chopIdleset = 0xff;
+        SetCMaxmin(w);
+        w.chopIdleCnt = 0xc0;
+        w.chopHx = -0x10;
+        w.chopHxO = w.chopHx;
+        w.chopHyO = w.chopHy;
+        Chopi(w, i);
+        return;
+      }
+      if (w.chopIdleCnt-- == 1) {
+        ChopNxt(w);
+        return;
+      }
+      w.chopScratch8 = static_cast<uint8_t>((w.chopScratch8 + 1) & 7);
+      if (w.chopScratch8 == 0) GetRndPos(w, 7, 7);
+      ChopWobble(w, i);
+      return;
+    case 1:  // chop_shotlow
+      if (w.chopMoveto == 0)
+        ChopShotSetup(w, i, -0x58);
+      else
+        ChopShotRun(w, i);
+      return;
+    case 2:  // chop_shotmed
+      if (w.chopMoveto == 0)
+        ChopShotSetup(w, i, -0x20);
+      else
+        ChopShotRun(w, i);
+      return;
+    case 3:  // chop_shothigh
+      if (w.chopMoveto == 0)
+        ChopShotSetup(w, i, 0x1a);
+      else
+        ChopShotRun(w, i);
+      return;
+    case 4:  // chop_thrwleft
+      if (w.chopMoveto == 0)
+        ChopSthrw(w, i);
+      else
+        ChopThrwRun(w, i, 3);
+      return;
+    case 5:  // chop_thrwmid
+      if (w.chopMoveto == 0)
+        ChopSthrw(w, i);
+      else
+        ChopThrwRun(w, i, 2);
+      return;
+    case 6:  // chop_thrwright
+      if (w.chopMoveto == 0)
+        ChopSthrw(w, i);
+      else
+        ChopThrwRun(w, i, 1);
+      return;
+    case 7:  // chop_thrwplr
+      if (w.chopMoveto == 0) {
+        SetCMaxmin(w);
+        w.chopHd = 3;
+        w.chopHxO = 8;
+        w.chopHyO = 8;
+        w.chopHx = 8;
+        w.chopHy = 8;
+        Chopi(w, i);
+      } else {
+        ChopThrwRun(w, i, 3);
+      }
+      return;
+    case 8:  // chop_shotplr
+      if (w.chopMoveto == 0)
+        ChopShotSetup(w, i, -0x38);
+      else
+        ChopShotRun(w, i);
+      return;
+    default:
+      return;
+  }
 }
 
 // nr14: explosion. Plays once and turns off; on chopper
