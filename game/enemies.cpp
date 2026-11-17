@@ -394,7 +394,7 @@ void Nr7KnifePickup(EnemyWorld& w, int i) { GetFrm(w, i, 0); }
 // type 20 runs nr8. Unported entries are nullptr.
 const ActorFn kActorRout[55] = {
     nullptr,        // 0 player (GAME.S)
-    nullptr,        // 1 nr2 lift
+    Nr2Lift,        // 1 nr2 lift
     Nr3KungFu,      // 2 nr3 kungfu
     Nr4ScrollLock,  // 3 nr4 scroll lock
     Nr5Detect,      // 4 nr5 debug (compiled out)
@@ -3281,6 +3281,184 @@ void Nr23Avahead(EnemyWorld& w, int i) {
   SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) + 1));
   if (HiByte(ob.tmp2[i]) >= 3) SetHiByte(ob.tmp2[i], 0);
   GetFrm(w, i, HiByte(ob.tmp2[i]));
+}
+
+// move_lift_x/y: move the lift object and, when the player
+// is being carried, hand the speed to the player physics
+// (the mv_p_* nudges are hooks until the player lands).
+void MoveLiftX(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if ((LoByte(ob.stat1[i]) & 0x03) == 0x03) return;
+  MoveObX(w, i);
+  if (w.disabLeftright) return;
+  if (!HiBit(ob.stat1[i], obstat1::Carry)) return;
+  w.plrXSpd = GetXSpd(w, i);
+  if (LoBit(ob.stat1[i], obstat1_a::XMoveDir))
+    MvPL1(w, i);
+  else
+    MvPR1(w, i);
+}
+
+void MoveLiftY(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if ((LoByte(ob.stat1[i]) & 0x0c) == 0x0c) return;
+  MoveObY(w, i);
+  if (w.disabLeftright) return;
+  if (!HiBit(ob.stat1[i], obstat1::Carry)) return;
+  w.plrYSpd = GetYSpd(w, i);
+  if (LoBit(ob.stat1[i], obstat1_a::YMoveDir))
+    MvPUlft(w, i);
+  else
+    MvPDlft(w, i);
+}
+
+// The _1 variants: inverted player-nudge branches (and no
+// disab_leftright gate on X).
+void MoveLiftX1(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if ((LoByte(ob.stat1[i]) & 0x03) == 0x03) return;
+  MoveObX1(w, i);
+  if (!HiBit(ob.stat1[i], obstat1::Carry)) return;
+  w.plrXSpd = GetXSpd(w, i);
+  if (LoBit(ob.stat1[i], obstat1_a::XMoveDir))
+    MvPR1(w, i);
+  else
+    MvPL1(w, i);
+}
+
+void MoveLiftY1(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if ((LoByte(ob.stat1[i]) & 0x0c) == 0x0c) return;
+  MoveObY1(w, i);
+  if (w.disabLeftright) return;
+  if (!HiBit(ob.stat1[i], obstat1::Carry)) return;
+  w.plrYSpd = GetYSpd(w, i);
+  if (LoBit(ob.stat1[i], obstat1_a::YMoveDir))
+    MvPDlft(w, i);
+  else
+    MvPUlft(w, i);
+}
+
+// nr2: lift. A bytecode interpreter: the object's liftPath
+// selects a byte script from lp_vec (generated into
+// anim_data.h); tmp2 HI is the current command, tmp1 the
+// script index, tmp3 the move duration / wait delay.
+// Commands: mov -1, wt1 -2, wt2 -3, rpt -7, fin -8,
+// chk1 -9, push -14, pop -15, bob -16, fal -17.
+void Nr2Lift(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!w.plrFalldeath) LiftDetect(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp1[i] = 0;
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+  }
+  // .move action; returns true when it bumps to the next
+  // command and control returns to the dispatch head (.ok).
+  auto moveAction = [&]() -> bool {
+    if (w.levnum == 7 && (w.second & 1) == 0) return false;
+    if (ob.tmp3[i] != 0) {
+      ob.tmp3[i] = static_cast<uint16_t>(ob.tmp3[i] - 1);
+      MoveLiftX(w, i);
+      MoveLiftY(w, i);
+      return false;
+    }
+    ob.tmp1[i] = static_cast<uint16_t>(ob.tmp1[i] + 4);
+    SetHiByte(ob.tmp2[i], 0);
+    return true;
+  };
+  for (;;) {
+    if (HiBit(ob.stat1[i], obstat1::Carry))
+      SetLoByte(ob.tmp2[i], 0xff);  // has-ridden flag (tmp2a)
+    const int8_t* p = kLpVec[(ob.liftPath[i] >> 2) & 7];
+    const int8_t cur = static_cast<int8_t>(HiByte(ob.tmp2[i]));
+    if (cur == -1) {  // mov in progress
+      if (moveAction()) continue;
+      return;
+    }
+    if (cur == -2) {  // wt1 in progress
+      if (HiByte(ob.tmp3[i]) != 0) {
+        SetHiByte(ob.tmp3[i],
+                  static_cast<uint8_t>(HiByte(ob.tmp3[i]) - 1));
+        return;
+      }
+      ob.tmp1[i] = static_cast<uint16_t>(ob.tmp1[i] + 2);
+      SetHiByte(ob.tmp2[i], 0);
+      return;
+    }
+    if (cur == -3) {  // wt2: wait for the player to stand on it
+      if (!HiBit(ob.stat1[i], obstat1::Carry)) return;
+      ob.tmp1[i] = static_cast<uint16_t>(ob.tmp1[i] + 1);
+      w.ledgeFallFlg = 0xff;
+      ob.tmp1[i] = static_cast<uint16_t>(ob.tmp1[i] + 1);
+      SetHiByte(ob.tmp2[i], 0);
+      return;
+    }
+    // .set_nxt: fetch and set up the next command.
+    const int d1 = ob.tmp1[i];
+    const int8_t d2 = p[d1];
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(d2));
+    switch (d2) {
+      case -1: {  // .smove, then run the move this frame
+        SetLoByte(ob.stat1[i], static_cast<uint8_t>(p[d1 + 1]));
+        SetHiByte(ob.stat2[i], static_cast<uint8_t>(p[d1 + 2]));
+        const int dur = p[d1 + 3];
+        ob.tmp3[i] = static_cast<uint16_t>(dur < 0 ? (dur & 0x7f)
+                                                   : (dur << 3));
+        if (moveAction()) continue;
+        return;
+      }
+      case -2: {  // .swait1
+        uint8_t d = static_cast<uint8_t>(p[d1 + 1]);
+        if (d == 0)
+          d = static_cast<uint8_t>((w.nrndnum & 0x3f) | 0x10);
+        SetHiByte(ob.tmp3[i], d);
+        return;
+      }
+      case -7: {  // .srpt
+        const uint8_t d = static_cast<uint8_t>(p[d1 + 1]);
+        if (d != 0) {
+          ob.tmp1[i] = d;
+          ob.tmp2[i] = 0;
+          ob.tmp3[i] = 0;
+          return;
+        }
+        SetHiBit(ob.stat[i], obstat::Set, false);
+        return;
+      }
+      case -9:  // .schek1: proceed if carried or was ridden
+        if (HiBit(ob.stat1[i], obstat1::Carry) ||
+            LoByte(ob.tmp2[i]) != 0) {
+          ob.tmp1[i] = static_cast<uint16_t>(ob.tmp1[i] + 1);
+          SetHiByte(ob.tmp2[i], 0);
+          return;
+        }
+        SetHiBit(ob.stat[i], obstat::Set, false);
+        return;
+      case -16:  // .sbob: switch to the bob macro path
+        ob.liftPath[i] = 16;
+        SetHiBit(ob.stat[i], obstat::Set, false);
+        return;
+      case -17:  // .sfall: switch to the fall macro path
+        TurnObOff(w, i);
+        ob.liftPath[i] = 12;
+        SetHiBit(ob.stat[i], obstat::Set, false);
+        return;
+      case -14:  // .spush: save path + index
+        ob.tmp5[i] = ob.liftPath[i];
+        ob.tmp6[i] = ob.tmp1[i];
+        ob.tmp1[i] = static_cast<uint16_t>(ob.tmp1[i] + 1);
+        SetHiByte(ob.tmp2[i], 0);
+        return;
+      case -15:  // .spop: restore and re-dispatch this frame
+        ob.liftPath[i] = ob.tmp5[i];
+        ob.tmp1[i] = static_cast<uint16_t>(ob.tmp6[i] + 2);
+        continue;
+      default:
+        return;
+    }
+  }
 }
 
 // nr14: explosion. Plays once and turns off; on chopper

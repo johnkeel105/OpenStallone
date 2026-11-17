@@ -57,6 +57,50 @@ out.append('// vectors, and the nme_score table. Do not hand-edit.')
 out.append('#pragma once')
 out.append('#include <cstdint>')
 out.append('namespace openstallone {')
+def get_dcb_signed(fname, label):
+    """dc.b values (signed bytes) from a labelled block."""
+    assert fname == 'NMES.S'
+    start = None
+    for idx, ln in enumerate(lines):
+        parts = ln.split()
+        if parts and parts[0].lower() == label:
+            start = idx
+            break
+    vals = []
+    if start is None:
+        return vals
+    for ln in lines[start:]:
+        ln = ln.split(';')[0]
+        low = ln.lower()
+        if 'dc.b' in low:
+            rest = ln[low.index('dc.b') + 4:]
+            for t in rest.split(','):
+                t = t.strip()
+                if t:
+                    # Direction bytes have spaced binary equates
+                    # the equate pass cannot parse; values from
+                    # NMES.S lines 432-439.
+                    dirs = {'l_u': 0x13, 'l_ur': 0x10, 'l_r': 0x0c,
+                            'l_dr': 0x00, 'l_d': 0x03, 'l_dl': 0x20,
+                            'l_l': 0x2c, 'l_ul': 0x30}
+                    v = dirs[t] if t in dirs else ev(t)
+                    vals.append(v - 256 if v >= 128 else v)
+            continue
+        if vals:
+            break
+    return vals
+
+# Lift control paths (lp_vec): byte scripts from NMES.S.
+_lift_labels = ('lpth1', 'lpth2', 'lpth3', 'fall_mac', 'bob_mac',
+                'lpth4', 'lpth5', 'lpth6')
+for lab in _lift_labels:
+    vals = get_dcb_signed('NMES.S', lab)
+    assert vals, lab
+    out.append(f'inline constexpr int8_t kLiftPath_{lab}[] = {{' +
+               ', '.join(str(v) for v in vals) + '};')
+out.append('inline constexpr const int8_t* kLpVec[] = {' +
+           ', '.join(f'kLiftPath_{lab}' for lab in _lift_labels) + '};')
+
 names={}
 for label in sorted(set(sum(vecs.values(), []))):
     arr=tabs[label]

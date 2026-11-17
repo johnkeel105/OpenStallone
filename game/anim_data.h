@@ -5,6 +5,15 @@
 #pragma once
 #include <cstdint>
 namespace openstallone {
+inline constexpr int8_t kLiftPath_lpth1[] = {-3, 0, -1, 19, 17, -127, -2, 2, -1, 3, 17, -127, -2, 2, -1, 19, 17, -127, -2, 2, -1, 3, 17, -127, -2, 2, -1, 19, 17, -127, -2, 2, -1, 3, 17, -127, -2, 2, -17, -8};
+inline constexpr int8_t kLiftPath_lpth2[] = {-1, 19, 17, 6, -2, 1, -1, 3, 17, 6, -2, 1, -7, 0};
+inline constexpr int8_t kLiftPath_lpth3[] = {-1, 3, 17, 6, -2, 1, -1, 19, 17, 6, -2, 1, -7, 0};
+inline constexpr int8_t kLiftPath_fall_mac[] = {-1, 3, 34, -124, -1, 3, 51, -124, -1, 3, 68, -124, -1, 3, 85, -124, -1, 3, 102, -124, -1, 3, 119, 20, -15};
+inline constexpr int8_t kLiftPath_bob_mac[] = {-1, 3, 34, -127, -2, 1, -1, 3, 17, -127, -2, 1, -1, 3, 0, -127, -2, 1, -1, 19, 0, -127, -2, 1, -1, 19, 17, -127, -2, 1, -1, 19, 34, -127, -2, 1, -1, 19, 34, -127, -2, 1, -1, 19, 17, -127, -2, 1, -1, 19, 0, -127, -2, 1, -1, 3, 0, -127, -2, 1, -1, 3, 17, -127, -2, 1, -1, 3, 34, -127, -15};
+inline constexpr int8_t kLiftPath_lpth4[] = {-3, 0, -17, -8};
+inline constexpr int8_t kLiftPath_lpth5[] = {-8};
+inline constexpr int8_t kLiftPath_lpth6[] = {-1, 3, 17, 9, -8};
+inline constexpr const int8_t* kLpVec[] = {kLiftPath_lpth1, kLiftPath_lpth2, kLiftPath_lpth3, kLiftPath_fall_mac, kLiftPath_bob_mac, kLiftPath_lpth4, kLiftPath_lpth5, kLiftPath_lpth6};
 inline constexpr uint8_t kAnim_an1[] = {11};
 inline constexpr uint8_t kAnim_an10[] = {17, 18, 19, 17, 18, 19, 17, 18, 19, 17, 18, 19, 17, 18, 19, 17, 18, 19};
 inline constexpr uint8_t kAnim_an11[] = {20, 21, 20, 21};

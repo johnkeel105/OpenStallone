@@ -529,8 +529,8 @@ lpth4,NMES.S,,table,game logic: convert,todo
 make_face,NMES.S,bsr/jsr,,game logic: convert,reimpl
 make_nme_die,NMES.S,bsr/jsr,,game logic: convert,reimpl
 mobx,NMES.S,bsr/jsr,,game logic: convert,reimpl
-move_lift_x,NMES.S,bsr/jsr,,game logic: convert,todo
-move_lift_y,NMES.S,bsr/jsr,,game logic: convert,todo
+move_lift_x,NMES.S,bsr/jsr,,game logic: convert,reimpl
+move_lift_y,NMES.S,bsr/jsr,,game logic: convert,reimpl
 move_ob_x,NMES.S,bsr/jsr,,game logic: convert,reimpl
 move_ob_x_1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 move_ob_y,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -565,7 +565,7 @@ nr16,NMES.S,,table,game logic: convert,reimpl
 nr17,NMES.S,,table,game logic: convert,reimpl
 nr18,NMES.S,,table,game logic: convert,reimpl
 nr19,NMES.S,,table,game logic: convert,reimpl
-nr2,NMES.S,,table,game logic: convert,todo
+nr2,NMES.S,,table,game logic: convert,reimpl
 nr20,NMES.S,,table,game logic: convert,reimpl
 nr21,NMES.S,,table,game logic: convert,reimpl
 nr22,NMES.S,,table,game logic: convert,reimpl

@@ -107,6 +107,10 @@ struct EnemyWorld {
   uint8_t avaSpeed = 0, bFxNum = 0;
   int16_t avaAx = 0, avaBx = 0, avaX = 0, avaY = 0, avaPos = 0;
   uint16_t avaScrlB = 0;
+  // Lift / player-carry state (GAME.S globals).
+  bool plrFalldeath = false, disabLeftright = false;
+  uint8_t ledgeFallFlg = 0;
+  int16_t plrXSpd = 0, plrYSpd = 0;
   bool chopFreak = false;  // chop_freak
   int16_t mapYP = 0;       // map_y_p
   int16_t mapXP = 0;       // map_x_p
@@ -192,6 +196,14 @@ inline constexpr int kJoyUp = 0, kJoyDown = 1, kJoyLeft = 2,
                      kJoyButA = 6, kJoyBut0 = 8;
 // Chopper-level rifle fire (rf_set; chopper batch).
 void RfSet(EnemyWorld& w, int i);
+// Lift carry detection (lift_detect, NMES.S) and the player
+// carry nudges (mv_p_l1/mv_p_r1/mv_p_ulft/mv_p_dlft,
+// GAME.S): both belong to the player physics system.
+void LiftDetect(EnemyWorld& w, int i);
+void MvPL1(EnemyWorld& w, int i);
+void MvPR1(EnemyWorld& w, int i);
+void MvPUlft(EnemyWorld& w, int i);
+void MvPDlft(EnemyWorld& w, int i);
 
 // Sprite table selections (nme_handles et al).
 inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3,
@@ -249,6 +261,11 @@ void Nr24Campfire(EnemyWorld& w, int i);
 void Nr22Avalanche(EnemyWorld& w, int i);
 void Nr23Avahead(EnemyWorld& w, int i);
 void SetAvaHead(EnemyWorld& w, int i);
+void Nr2Lift(EnemyWorld& w, int i);
+void MoveLiftX(EnemyWorld& w, int i);
+void MoveLiftY(EnemyWorld& w, int i);
+void MoveLiftX1(EnemyWorld& w, int i);
+void MoveLiftY1(EnemyWorld& w, int i);
 void SetBigrock(EnemyWorld& w, int i);
 void Nr21Knifeman2(EnemyWorld& w, int i);
 bool ChkOffscrn(EnemyWorld& w, int i);
