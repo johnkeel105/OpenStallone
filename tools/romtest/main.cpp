@@ -45,10 +45,13 @@ int main(int argc, char** argv) {
     return 2;
   }
   std::string devdata;
+  std::string dumpframe;
   bool wide = false;
   for (int i = 2; i < argc; ++i) {
     if (std::strcmp(argv[i], "--devdata") == 0 && i + 1 < argc)
       devdata = argv[++i];
+    else if (std::strcmp(argv[i], "--dumpframe") == 0 && i + 1 < argc)
+      dumpframe = argv[++i];
     else if (std::strcmp(argv[i], "--wide") == 0)
       wide = true;
   }
@@ -68,13 +71,15 @@ int main(int argc, char** argv) {
   // decompressed with the ported SWD routine and fingerprinted
   // against the known unpacked data (CRC32 of the retail dump's
   // decompressed blocks).
-  const PackedAsset assets[3] = {kLevel1BackgroundPatterns,
-                                 kLevel1BackgroundBlocks,
-                                 kLevel1BackgroundMap};
-  const char* names[3] = {"patterns", "blocks", "map"};
-  const uint32_t wantCrc[3] = {0xa3d5cc98, 0xbf68a6e0, 0x49091d1c};
+  const PackedAsset assets[6] = {kLevel1PatternsA, kLevel1BlocksA, kLevel1MapA,
+                                 kLevel1BackgroundPatterns,
+                                 kLevel1BackgroundBlocks, kLevel1BackgroundMap};
+  const char* names[6] = {"fg patterns", "fg blocks", "fg map",
+                          "bg patterns", "bg blocks", "bg map"};
+  const uint32_t wantCrc[6] = {0xb4bc3c99, 0x17936875, 0x27f98a84,
+                               0xa3d5cc98, 0xbf68a6e0, 0x49091d1c};
   bool swdOk = true;
-  for (int i = 0; i < 3; ++i) {
+  for (int i = 0; i < 6; ++i) {
     std::vector<uint8_t> out(assets[i].unpackedSize);
     const int n = DecompressSwd(rom.Data().data() + assets[i].romOffset,
                                 assets[i].packedSize, out.data(), out.size());
@@ -82,12 +87,40 @@ int main(int argc, char** argv) {
         n >= 0 ? ComputeCrc32(out.data(), static_cast<size_t>(n)) : 0;
     const bool ok = n == static_cast<int>(assets[i].unpackedSize) &&
                     crc == wantCrc[i];
-    std::printf("rom: level1 background %-8s packed %zu @ %06zx -> %s\n",
-                names[i], assets[i].packedSize, assets[i].romOffset,
+    std::printf("rom: level1 %-11s packed %zu @ %06zx -> %s\n", names[i],
+                assets[i].packedSize, assets[i].romOffset,
                 ok ? "decompressed, crc match" : "FAILED");
     if (!ok) swdOk = false;
   }
   if (!swdOk) return 1;
+
+  // Inventory: every level's six assets, located through the
+  // ROM's own pointer vectors and decompressed. Proves the
+  // loader generalises beyond Level 1.
+  {
+    std::vector<uint8_t> scratch(65536);
+    bool invOk = true;
+    for (int lvl = 0; lvl < kLevelCount; ++lvl) {
+      const LevelVectors v = ReadLevelVectors(rom, lvl);
+      const uint32_t ptrs[6] = {v.patternsA, v.patternsB, v.blocksA,
+                                v.blocksB, v.mapA, v.mapB};
+      int sizes[6];
+      for (int k = 0; k < 6; ++k) {
+        sizes[k] = DecompressSwd(rom.Data().data() + ptrs[k],
+                                 rom.Data().size() - ptrs[k], scratch.data(),
+                                 scratch.size());
+        if (sizes[k] <= 0) invOk = false;
+      }
+      std::printf(
+          "rom: level %2d assets: chrA %d chrB %d blkA %d blkB %d mapA %d "
+          "mapB %d\n",
+          lvl, sizes[0], sizes[1], sizes[2], sizes[3], sizes[4], sizes[5]);
+    }
+    if (!invOk) {
+      std::printf("romtest FAIL: inventory decompress failed\n");
+      return 1;
+    }
+  }
 
   // ROM-only render: Level 1's background built entirely from
   // the ROM - decompressed patterns/blocks/map plus palette
@@ -103,8 +136,8 @@ int main(int argc, char** argv) {
     DecompressSwd(rom.Data().data() + kLevel1BackgroundMap.romOffset,
                   kLevel1BackgroundMap.packedSize, map.data(), map.size());
     std::vector<uint8_t> pal(128, 0);
-    std::memcpy(pal.data() + kLevel1BackgroundPaletteBank * 32,
-                rom.Data().data() + kLevel1PaletteBank1Offset, 32);
+    std::memcpy(pal.data() + 32,
+                rom.Data().data() + kLevel1PalettePoolOffset + 32, 32);
     Blast16Renderer renderer;
     if (wide) {
       Blast16Config cfg;
@@ -119,6 +152,55 @@ int main(int argc, char** argv) {
                 (unsigned long long)renderer.FrameHash(),
                 renderer.FrameHash() == want ? "MATCH" : "MISMATCH");
     if (renderer.FrameHash() != want) return 1;
+  }
+
+  // ROM-only composite: Level 1's start window, both planes.
+  // Plane A patterns at tile base 0, plane B's at base 456
+  // (plane A's tile count); palettes are Level 1's four pool
+  // banks. Verified pixel-exact against an independent decode.
+  {
+    auto load = [&](const PackedAsset& a) {
+      std::vector<uint8_t> out(a.unpackedSize);
+      DecompressSwd(rom.Data().data() + a.romOffset, a.packedSize, out.data(),
+                    out.size());
+      return out;
+    };
+    auto chrA = load(kLevel1PatternsA);
+    auto blkA = load(kLevel1BlocksA);
+    auto mapA = load(kLevel1MapA);
+    auto chrB = load(kLevel1BackgroundPatterns);
+    auto blkB = load(kLevel1BackgroundBlocks);
+    auto mapB = load(kLevel1BackgroundMap);
+    std::vector<uint8_t> pal(128);
+    std::memcpy(pal.data(), rom.Data().data() + kLevel1PalettePoolOffset, 128);
+    Blast16Renderer renderer;
+    if (wide) {
+      Blast16Config cfg;
+      cfg.displayWidth = kWideWidth;
+      renderer.Reset(cfg);
+    }
+    const int baseB = static_cast<int>(chrA.size() / kTileBytes);
+    BuildPlane(renderer, Plane::A, LevelArt{chrA, blkA, mapA, pal},
+               kLevel1ForegroundMapBlocksWide, 0);
+    BuildPlane(renderer, Plane::B, LevelArt{chrB, blkB, mapB, pal},
+               kLevel1BackgroundMapBlocksWide, baseB);
+    renderer.Render();
+    std::printf("rom: level1 composite render hash %016llx - %s\n",
+                (unsigned long long)renderer.FrameHash(),
+                (!wide && renderer.FrameHash() == 0x85ef3ba564ac6261ULL)
+                    ? "MATCH"
+                    : (wide ? "wide" : "MISMATCH"));
+    if (!wide && renderer.FrameHash() != 0x85ef3ba564ac6261ULL) return 1;
+    if (!dumpframe.empty()) {
+      FILE* f = std::fopen(dumpframe.c_str(), "wb");
+      if (f) {
+        std::fwrite(renderer.FrameData(), 1,
+                    static_cast<size_t>(renderer.DisplayWidth()) *
+                        kScreenHeight * 4,
+                    f);
+        std::fclose(f);
+      }
+    }
   }
 
   if (!devdata.empty()) {
