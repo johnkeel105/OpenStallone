@@ -102,6 +102,11 @@ struct EnemyWorld {
   // Campfire globals (GAME.S): lit by proximity.
   uint8_t campfireOn = 0, campfireLr = 0, campfireUpdn = 0;
   int16_t campfireX = 0, campfireY = 0;
+  // Avalanche globals (FLUFF/NMES): the boss drives plane B.
+  bool dnldAva = false;
+  uint8_t avaSpeed = 0, bFxNum = 0;
+  int16_t avaAx = 0, avaBx = 0, avaX = 0, avaY = 0, avaPos = 0;
+  uint16_t avaScrlB = 0;
   bool chopFreak = false;  // chop_freak
   int16_t mapYP = 0;       // map_y_p
   int16_t mapXP = 0;       // map_x_p
@@ -241,6 +246,9 @@ void Nr16Rockman(EnemyWorld& w, int i);
 void Nr17Rock(EnemyWorld& w, int i);
 void Nr18Rockpile(EnemyWorld& w, int i);
 void Nr24Campfire(EnemyWorld& w, int i);
+void Nr22Avalanche(EnemyWorld& w, int i);
+void Nr23Avahead(EnemyWorld& w, int i);
+void SetAvaHead(EnemyWorld& w, int i);
 void SetBigrock(EnemyWorld& w, int i);
 void Nr21Knifeman2(EnemyWorld& w, int i);
 bool ChkOffscrn(EnemyWorld& w, int i);

@@ -101,6 +101,8 @@ struct Objects {
   // obram: per-object spawn/slot word, copied to spawned
   // children (set_dynstk).
   uint16_t ram[kMaxObjects]{};
+  // obnrg: per-object energy byte (set_ava_head).
+  uint8_t nrg[kMaxObjects]{};
   int16_t tectx[kMaxObjects]{};
   int16_t tecty[kMaxObjects]{};
   uint8_t tectw[kMaxObjects]{};

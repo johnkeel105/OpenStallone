@@ -438,7 +438,7 @@ ai_control1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ai_joytable,NMES.S,bsr/jsr,,game logic: convert,reimpl
 anim_plr_nme,NMES.S,bsr/jsr,,game logic: convert,todo
 arca,NMES.S,bsr/jsr,,game logic: convert,reimpl
-ava_move,NMES.S,bsr/jsr,,game logic: convert,todo
+ava_move,NMES.S,bsr/jsr,,game logic: convert,reimpl
 bat_anim,NMES.S,bsr/jsr,,game logic: convert,todo
 block_down,NMES.S,bsr/jsr,,game logic: convert,reimpl
 boss_clr,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -568,8 +568,8 @@ nr19,NMES.S,,table,game logic: convert,reimpl
 nr2,NMES.S,,table,game logic: convert,todo
 nr20,NMES.S,,table,game logic: convert,reimpl
 nr21,NMES.S,,table,game logic: convert,reimpl
-nr22,NMES.S,,table,game logic: convert,todo
-nr23,NMES.S,,table,game logic: convert,todo
+nr22,NMES.S,,table,game logic: convert,reimpl
+nr23,NMES.S,,table,game logic: convert,reimpl
 nr24,NMES.S,,table,game logic: convert,reimpl
 nr25,NMES.S,,table,game logic: convert,todo
 nr26,NMES.S,,table,game logic: convert,todo
@@ -632,7 +632,7 @@ rok_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 rok_ko_c,NMES.S,,table,game logic: convert,todo
 set_arca,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_arca2,NMES.S,,table,game logic: convert,reimpl
-set_ava_head,NMES.S,bsr/jsr,,game logic: convert,todo
+set_ava_head,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_bigrock,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_box_combo,NMES.S,,table,game logic: convert,todo
 set_box_dead,NMES.S,,table,game logic: convert,todo

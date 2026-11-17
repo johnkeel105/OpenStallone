@@ -416,8 +416,8 @@ const ActorFn kActorRout[55] = {
     Nr8Bullet,      // 20 nr8 (alias) uzi bullets
     Nr20Enemy,      // 21 nr20 generic enemy
     Nr21Knifeman2,  // 22 nr21 knifethrower (smart)
-    nullptr,        // 23 nr22 avalanche boss
-    nullptr,        // 24 nr23 avalanche head
+    Nr22Avalanche,  // 23 nr22 avalanche boss
+    Nr23Avahead,    // 24 nr23 avalanche head
     Nr24Campfire,   // 25 nr24 campfire
     nullptr,        // 26 nr25 strongman
     nullptr,        // 27 nr26 boxer
@@ -3161,6 +3161,126 @@ void Nr24Campfire(EnemyWorld& w, int i) {
     }
   }
   CmpAnim(w, i);
+}
+
+namespace {
+void AvaMove(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>(LoByte(ob.tmp1[i]) ^ 3));
+  const int d1 = LoByte(ob.tmp1[i]);
+  ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + d1);
+  w.pixXB = static_cast<int16_t>(w.pixXB + d1);
+  w.avaBx = static_cast<int16_t>(w.avaBx + d1);
+  if ((d1 & 1) == 0) {
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + 1);
+    w.pixYB = static_cast<int16_t>(w.pixYB - 1);
+  }
+}
+}  // namespace
+
+// set_ava_head: spawn the five avalanche head objects.
+void SetAvaHead(EnemyWorld& w, int i) {
+  (void)i;
+  Objects& ob = w.ob;
+  int d6 = 10;
+  for (int d1 = 4; d1 >= 0; --d1, ++d6) {
+    const int s = GetFreeOb(w);
+    if (s < 0) return;
+    ob.frm[s] = 0;
+    ob.stat[s] = 0x7140;
+    ob.stat1[s] = 0x0040;
+    ob.stat2[s] = static_cast<uint16_t>(0x0080 + d6);
+    ob.types[s] = static_cast<uint16_t>(ActorType::Avahead);
+    ob.feet[s] = static_cast<int16_t>(d1);
+    ob.wid[s] = 0x18;
+    ob.hig[s] = 0x18;
+    ob.wido[s] = 4;
+    ob.higo[s] = 4;
+    ob.nrg[s] = 56;  // max_nrg
+    ob.tmp1[s] = static_cast<uint16_t>((d1 << 8) | d1);
+    ob.tmp2[s] = 0;
+  }
+}
+
+// nr22: avalanche boss controller. Drives plane B's scroll
+// position from the avalanch_ai speed script.
+void Nr22Avalanche(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    w.dnldAva = true;
+    SetLoByte(ob.tmp1[i], 1);
+    w.avaScrlB = static_cast<uint16_t>(0xe000 + 42 * 2);  // scrl_b_base
+    SetAvaHead(w, i);
+    w.bFxNum = 3;
+    w.pixXB = static_cast<int16_t>(0xff60 - 0x80);
+    w.pixYB = static_cast<int16_t>(0xfff8);
+    w.avaAx = 0;
+    w.avaBx = 0;
+    PlaySfx(58);  // avalanche_s
+    return;
+  }
+  if (w.pixYB < static_cast<int16_t>(0xfc80 - 0x100)) {
+    w.avaSpeed = 0;
+    return;
+  }
+  SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(ob.tmp3[i]) + 1));
+  while (w.avaBx - 0x10 - w.avaAx >= 0) AvaMove(w, i);
+  w.avaPos = static_cast<int16_t>(w.avaBx - w.avaAx);
+  w.avaX = ob.xpos[i];
+  w.avaY = ob.ypos[i];
+  if (w.avaPos >= 0xc0) {
+    w.avaSpeed = 0;
+    return;
+  }
+  SetLoByte(ob.tmp2[i], static_cast<uint8_t>((LoByte(ob.tmp2[i]) + 1) & 0xf));
+  if (LoByte(ob.tmp2[i]) == 0)
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) + 1));
+  const int spd = kAvalanchAi[HiByte(ob.tmp2[i])];
+  w.avaSpeed = static_cast<uint8_t>(spd);
+  if (spd == 0) return;
+  if (spd == 1) {
+    if (HiByte(ob.tmp3[i]) < 2) return;
+    SetHiByte(ob.tmp3[i], 0);
+  } else if (spd == 2) {
+    SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(ob.tmp3[i]) & 1));
+    if (HiByte(ob.tmp3[i]) != 0) return;
+  } else if (spd == 5) {
+    AvaMove(w, i);
+    AvaMove(w, i);
+    AvaMove(w, i);
+    return;
+  } else if (spd == 4) {
+    AvaMove(w, i);
+    AvaMove(w, i);
+    return;
+  }
+  AvaMove(w, i);
+}
+
+// nr23: avalanche head. Positioned from the controller's
+// anchor plus its per-head offset (n23xymod).
+void Nr23Avahead(EnemyWorld& w, int i) {
+  static constexpr int16_t kXYMod[5][2] = {{0x1a8, 0x2c},
+                                           {0x188, 0x30},
+                                           {0x170, 0x40},
+                                           {0x16c, 0x5c},
+                                           {0x178, 0x64}};
+  Objects& ob = w.ob;
+  NmeDetBase(w, i, -0x40, -0x30, 0x40, 0x40, 0, -15);
+  const int idx = HiByte(ob.tmp1[i]);
+  ob.xpos[i] = static_cast<int16_t>(w.avaX - kXYMod[idx][0] + 0x18c);
+  ob.ypos[i] = static_cast<int16_t>(w.avaY - kXYMod[idx][1] + 0xec);
+  if (w.avaSpeed == 0) {
+    SetLoBit(ob.stat[i], obstat_a::Null, true);
+    return;
+  }
+  SetLoBit(ob.stat[i], obstat_a::Null, false);
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>((LoByte(ob.tmp1[i]) + 1) & 7));
+  if (LoByte(ob.tmp1[i]) != 0) return;
+  SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) + 1));
+  if (HiByte(ob.tmp2[i]) >= 3) SetHiByte(ob.tmp2[i], 0);
+  GetFrm(w, i, HiByte(ob.tmp2[i]));
 }
 
 // nr14: explosion. Plays once and turns off; on chopper

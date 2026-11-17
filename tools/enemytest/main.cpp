@@ -248,6 +248,19 @@ int main() {
     assert(w12.ob.types[6] == 18);
     assert(w12.ob.wid[6] == 0x50);
   }
+  // Avalanche: the controller spawns five heads on init.
+  {
+    EnemyWorld w13;
+    SetOn(w13, 0, ActorType::Player);
+    SetOn(w13, 4, ActorType::Avalanch);
+    RunEnemyFrame(w13);
+    int heads = 0;
+    for (int s = 0; s < 16; ++s)
+      if (w13.ob.types[s] == 24) ++heads;
+    assert(heads == 5);
+    assert(w13.dnldAva);
+    assert(w13.bFxNum == 3);
+  }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
 }
