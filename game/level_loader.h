@@ -53,9 +53,13 @@ struct PackedAsset {
 inline constexpr PackedAsset kLevel1BackgroundPatterns{0x41d8e, 4906, 8128};
 inline constexpr PackedAsset kLevel1BackgroundBlocks{0xc0d34, 590, 640};
 inline constexpr PackedAsset kLevel1BackgroundMap{0xc0f82, 226, 1024};
-// Level 1's palette bank 1 sits unpacked in the ROM here; the
-// four banks are gathered through the level palette lists
-// (l11_pal_list) once that conversion lands.
+// Level 1's background palette bank sits unpacked in the ROM
+// here. It is the only bank the background uses: all 320 name
+// words in the Level 1 block set select palette 1 (checked
+// against the data), so a background render needs this bank
+// plus three empty ones. The l11_pal_list vector, despite the
+// name, lists the level's SPRITE palettes.
 inline constexpr size_t kLevel1PaletteBank1Offset = 0xd1c5c;
+inline constexpr int kLevel1BackgroundPaletteBank = 1;
 
 }  // namespace openstallone

@@ -38,7 +38,7 @@ Plus ~1,700 data labels (maps, animation and AI tables) that
 convert as data. The full seed map is
 `docs/openstallone_functions.csv`.
 
-## Conversion target #1: decompressswd
+## Conversion target #1: decompressswd — DONE
 
 All bulk data in the ROM is packed (`pak` tool; the .CPK/.BPK/
 .MPK files in the source package sit verbatim in the ROM) and
@@ -48,25 +48,38 @@ GAME.S and FLUFF.S — and defined in none of them. It was a
 library routine whose source was not part of the released
 package.
 
-Recovery plan: identify the routine in the ROM (call-graph and
-emulation harness in `tools/find_swd.py` — it brute-forces
-candidate entry points under a 68000 emulator, checking which
-one turns a packed block into its known unpacked form), then
-port it line-faithfully like any other function. Level 1's
-packed blocks and their expected outputs are the test vectors:
+Recovery, as it happened: the SNASM symbol file's records are
+`[value32 LE][02][name-length][name]` with the value belonging
+to the FOLLOWING record; read that way, `decompressswd` sits
+at ROM **$20D2** (and the whole table — 4,114 symbols — is in
+`docs/openstallone_symbols.csv`). The routine was disassembled,
+simulated instruction-for-instruction until its output matched
+the known pairs byte for byte, then ported to `game/swd.cpp`.
+romtest now decompresses Level 1 straight from the ROM and
+renders it hash-exact — no reference data involved.
 
-| Asset | ROM offset | Packed | Unpacked |
-| --- | ---: | ---: | ---: |
-| L1 background patterns | 0x41D8E | 4906 | 8128 |
-| L1 background blocks | 0xC0D34 | 590 | 640 |
-| L1 background map | 0xC0F82 | 226 | 1024 |
+The format: a bit stream, MSB-first, refilled from big-endian
+words. Bit 0 = literal (next 8 bits). Bit 1 = copy: length via
+an escape chain (second bit 0 -> 2; 2 bits -> 3-5; escape to
+4 bits -> 6-20; escape to 8 bits -> 21-275; the all-zero chain
+ends the stream), then offset via a 2-bit class (5 bits +1;
+7 bits +33; 9 bits +161; 10 bits +673), copying from the
+already-written output. Test vectors:
+
+| Asset | ROM offset | Packed | Unpacked | CRC32 out |
+| --- | ---: | ---: | ---: | ---: |
+| L1 background patterns | 0x41D8E | 4906 | 8128 | A3D5CC98 |
+| L1 background blocks | 0xC0D34 | 590 | 640 | BF68A6E0 |
+| L1 background map | 0xC0F82 | 226 | 1024 | 49091D1C |
 
 ## Order of work
 
-1. **decompressswd** — unlocks every asset in the ROM.
+1. ~~**decompressswd** — unlocks every asset in the ROM.~~ Done.
 2. **Level load** (MAIN.S/GAME.S set_scrl/set_charset family) —
    levels drawing and scrolling from the ROM alone, verified by
-   frame hash against reference renders.
+   frame hash against reference renders. (Level 1's background
+   already renders ROM-only in romtest; the general loader,
+   plane A, and scrolling are the work here.)
 3. **Object system + player** (GAME.S) — Gabe moving in the
    level under pad input.
 4. **Enemies, collision, triggers** (NMES.S, DETECT.S,

@@ -11,11 +11,14 @@ output equals the block's known unpacked form.
 
 Usage: find_swd.py <cliffhanger-rom> <unpacked-data-dir>
 Requires: pip install unicorn
-Status: no hit yet against the Level 1 vectors - the routine
-may expect more caller state than a0/a1, or the retail ROM may
-differ slightly from the released source's call pattern. The
-next step is a trace in a full emulator (BlastEm / Genesis
-Plus GX) with a breakpoint on the level-load path.
+Status: SOLVED by another route - this brute-force never hit
+because the routine was not among the bsr/jsr targets counted
+here. The SNASM symbol file gave the address directly once
+its record layout was read correctly ([value32 LE][02][len]
+[name], the value belonging to the FOLLOWING record):
+decompressswd = ROM $20D2. The port lives in game/swd.cpp and
+is verified byte-exact by romtest. This script is kept as a
+record of the hunt.
 """
 import collections
 import os
