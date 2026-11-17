@@ -4934,6 +4934,498 @@ void LiftDetect(EnemyWorld& w, int i) {
   if (w.plr >= 0) ob.ypos[w.plr] = ob.feet[w.plr];
 }
 
+namespace {
+// Player frame constants (GAME.S equates).
+inline constexpr int kStandFrm = 10, kRunFrm = 29, kBulldozerFrm = 35,
+                     kClimbFrm = 49, kHohFrm = 59, kHohDela = 0xc;
+// gabe_action bits used by control/standard.
+inline constexpr uint16_t kGabeStand = 1, kGabeWalk = 2, kGabeRun = 64,
+                          kGabeBull = 512, kGabeClimb = 4096,
+                          kGabePickup = 16384;
+// joy1 bit indices.
+inline constexpr int kPadUp = 0, kPadDown = 1, kPadLeft = 2, kPadRight = 3;
+
+bool Joy(EnemyWorld& w, int bit) { return (w.joy1 >> bit) & 1; }
+
+// The .33 standard-input block of control's main_c:
+// directional walking, ladder grabs, and the stand
+// fallback. Returns the scroll-tail selector.
+int StandardInput(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.stutter) {
+    w.stutter = static_cast<uint8_t>(w.stutter - 1);
+    return 0;
+  }
+  if (w.knifeFlg || w.gunFlg) return 0;
+  GetUndPlr(w, i);
+  w.walked = 0;
+  w.walkingUp = 0;
+  w.walkingDn = 0;
+  w.walkingLft = 0;
+  w.walkingRte = 0;
+  if (w.plrPunching) {
+    w.plrPunching = static_cast<uint8_t>(w.plrPunching - 1);
+    goto s2a;
+  }
+  if (w.batsOn2) {
+    // .w2: forced left walk.
+    if (!w.walkingLft) w.walkingLft = 0xff;
+    w.walkLrSpd = 1;
+    WalkLft(w);
+    w.walked = 0xff;
+    if (w.teeterFlg) return 0;
+    goto tud;
+  }
+  if (w.hohFlgl) {
+    // .y2
+    w.walkLrSpd = 1;
+    WalkLft(w);
+    w.walked = 0xff;
+    if (w.teeterFlg) return 0;
+    goto tud;
+  }
+  if (w.hohFlgr) {
+    // .y1
+    w.walkLrSpd = 1;
+    WalkRte(w);
+    w.walked = 0xff;
+    if (w.teeterFlg) return 0;
+    goto tud;
+  }
+  if (Joy(w, kPadRight)) {
+    if (w.avaFlg) w.avaFlg2 = 0xff;  // force_run latch
+    if (w.hohFlg) {
+      w.hohFlgr = kHohDela * 2;
+      w.climbSdel = kHohDela - 1;
+    }
+    if (!w.walkingRte) w.walkingRte = 0xff;
+    w.walkLrSpd = 1;
+    WalkRte(w);
+    w.walked = 0xff;
+    if (w.teeterFlg) return 0;
+    goto tud;
+  }
+  if (!w.avaFlg && !w.hohFlgr && Joy(w, kPadLeft)) {
+    if (w.batsOn) w.batsOn2 = 0xff;
+    if (w.hohFlg) {
+      w.hohFlgl = kHohDela * 2;
+      w.climbSdel = kHohDela - 1;
+    }
+    if (!w.walkingLft) w.walkingLft = 0xff;
+    w.walkLrSpd = 1;
+    WalkLft(w);
+    w.walked = 0xff;
+    if (w.teeterFlg) return 0;
+  }
+tud:
+  // .tud: up/down (skipped entirely while hanging).
+  if (!w.hohFlg) {
+    if (Joy(w, kPadUp)) {
+      if (!LockTest(w) && TstOnLadd1(w)) {
+        if (!w.chopLanded) {
+          PlrAnim(w, kClimbFrm + 4);
+          w.onLaddFlg = true;
+          SetHiBit(ob.stat[i], obstat::XFlip, false);
+          w.stutter2 = 6;
+          MvPU2(w, i, 0x10);
+          ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] & ~7);
+          w.ladderDiag = 0;
+          w.ladderUpdn = 0;
+          w.plrYSpd = 1;
+          return 0;
+        }
+        // chop landed: fall through to the down test.
+      } else {
+        w.walkingUp = 0xff;
+        w.walkUdSpd = 1;
+        WalkUp(w);
+        w.walked = 0xff;
+        goto s2a;
+      }
+    }
+    if (Joy(w, kPadDown)) {
+      if (!LockTest(w) && TstOnLadd2(w)) {
+        w.climbOnLadd = 0xff;
+        w.climbDel = 7;
+        w.climbDex = 0;
+        SetHiBit(ob.stat[i], obstat::XFlip, false);
+        ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] & ~7);
+        w.ladderDiag = 0;
+        w.ladderUpdn = 0;
+        w.plrYSpd = 1;
+        return 0;
+      }
+      w.walkingDn = 0xff;
+      w.walkUdSpd = 1;
+      WalkDn(w);
+      w.walked = 0xff;
+    }
+  }
+s2a:
+  // .2a: stand or walk bookkeeping.
+  if (!w.walked) {
+    if (w.onLaddFlg) return 0;
+    if (!w.hohFlg) {
+      w.standCnt += 1;
+      Standard(w);
+      w.runDel = 3;
+    }
+  } else {
+    w.gabeAction = 0;
+    w.gabeAction |= w.runFlg ? kGabeRun : kGabeWalk;
+  }
+  // .30
+  return w.hohFlg ? 2 : 0;
+}
+}  // namespace
+
+// main_c: the ground-state action dispatcher at the
+// tail of control (bulldozer setup, combat traps,
+// pre-jump/block, then standard input).
+int MainC(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (!w.knifeFlg && !w.gunFlg) {
+    if (w.batsOn || w.avaFlg) {
+      w.runFlg = 0xff;
+      goto n_k;
+    }
+    if (w.runFlg) {
+      if (TstDButtonA(w)) {
+        const int frm = ob.frm[i];
+        if (frm >= kRunFrm && frm < kBulldozerFrm) {
+          w.attackFlg = static_cast<uint8_t>(-3);
+          w.bullFlg = 0xff;
+          w.climbDel = 0;
+          w.bullSpd = 3;
+          w.gabeAction |= kGabeBull;
+          PlrAnim(w, kBulldozerFrm);
+          PlaySfx(17);  // bulldozer_s
+          return 0;
+        }
+      }
+      goto n_k;
+    }
+    // .l
+    if (w.hohFlg) goto n_k;
+    if (!w.kicking) {
+      // .ap: punching, or neither punching nor kicking
+      // (the original falls through to here).
+      if (TstDButtonA(w)) {
+        if (TstPickup(w)) return 0;
+        if (TstGun(w)) return 0;
+        if (TstKnife(w)) return 0;
+        if (TstButtonB(w) && SetSuprkick(w)) return 0;
+        SetPunch(w);
+        return 0;
+      }
+    }
+    // kicking only, or no double-tap: → .n_p
+  }
+n_p:
+  if (w.fireGun) return StandardInput(w);
+  if (!w.powerKick) {
+    if (TstDButtonB(w)) {
+      if (TstButtonA(w)) {
+        ClrKnifegun(w);
+        if (SetSuprkick(w)) return 0;
+      }
+      // .n_kck
+      if (!TstButtonC(w)) {
+        ClrKnifegun(w);
+        SetKick(w);
+        return 0;
+      }
+      SetBlock(w);
+      return 0;
+    }
+    goto n_k;
+  }
+  // .dk
+  ClrKnifegun(w);
+  SetKick(w);
+  return 0;
+n_k:
+  if (!w.xjmpFlg) {
+    if (!TstDButtonC(w)) return StandardInput(w);
+    if (!w.hohFlg && TstButtonB(w)) {
+      SetBlock(w);
+      return 0;
+    }
+  }
+  // .32
+  w.xjmpFlg = 0;
+  ClrKnifegun(w);
+  MakeJump(w);
+  return 2;
+}
+
+// standard: the idle pose selector (stand / hang /
+// climb / run-stop).
+void Standard(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.teeterFlg) return;
+  SetLoBit(ob.stat[i], obstat_a::Shadow, true);
+  if (w.hohFlg) {
+    SetPDefault(w);
+    w.climbSdel = 9;
+    w.climbDex = 0;
+    if (ob.frm[i] == kHohFrm) return;
+    PlrAnim(w, kHohFrm);
+    return;
+  }
+  if (w.onLaddFlg) {
+    w.ladderUpdn = 0;
+    if (ob.frm[i] == kClimbFrm + 4) return;
+    if (w.walkingUp) MvPU2(w, i, 4);
+    PlrAnim(w, kClimbFrm + 4);
+    return;
+  }
+  if (w.runFlg) {
+    w.runFlg = 0;
+    w.lJoy1 = 0;
+    w.standCnt = 0;
+    // fall into .norm
+  }
+  SetPDefault(w);
+  w.gabeAction = 0;
+  w.gabeAction |= kGabeStand;
+  if (ob.frm[i] == kStandFrm) return;
+  PlrAnim(w, kStandFrm);
+}
+
+// mod_xx / mod_yy: the player's map-relative position
+// and in-tile phase, refreshed every frame.
+void ModXX(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (i < 0) return;
+  w.plrX = static_cast<int16_t>(ob.xpos[i] - w.mapXP);
+  w.plrXP = static_cast<int16_t>((ob.xpos[i] + 4) & 0xf);
+}
+
+void ModYY(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (i < 0) return;
+  w.plrY = static_cast<int16_t>(ob.ypos[i] - w.mapYP);
+  w.plrYP = static_cast<int16_t>(ob.ypos[i] & 0xf);
+}
+
+// mv_p_u / mv_p_d family: raw player y moves.
+void MvPU(EnemyWorld& w, int i, int spd) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] - spd);
+  ModYY(w);
+}
+
+void MvPD(EnemyWorld& w, int i, int spd) {
+  if (PlrDnOk(w, i)) {
+    ModYY(w);
+    return;
+  }
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + spd);
+  ModYY(w);
+}
+
+void MvPU2(EnemyWorld& w, int i, int spd) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] - spd);
+  ModYY(w);
+}
+
+void MvPD2(EnemyWorld& w, int i, int spd) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + spd);
+  ModYY(w);
+}
+
+// plr_dn_ok: down-move limit (feet near the map bottom
+// and not falling).
+bool PlrDnOk(EnemyWorld& w, int i) {
+  if (w.fallFlg) return false;
+  const int d1 = w.ob.feet[i] - w.mapYP;
+  return d1 > 0x128 + 0x30;
+}
+
+// mod_feet: feet follow ypos; the feet phase bytes are
+// the in-tile remainders used by the terrain tests.
+void ModFeet(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.feet[i] = ob.ypos[i];
+  w.feetYP1 = static_cast<int16_t>(ob.feet[i] & 0xf);
+  w.feetYP2 = static_cast<int16_t>((ob.feet[i] + 8) & 0xf);
+  w.feetXP1 = static_cast<int16_t>(ob.xpos[i] & 0xf);
+  w.feetXP2 = static_cast<int16_t>((ob.xpos[i] + 8) & 0xf);
+}
+
+void GetFeetFeet(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int d7 = ob.feet[i];
+  w.feetYP1 = static_cast<int16_t>(d7 & 0xf);
+  w.feetYP2 = static_cast<int16_t>((d7 + 8) & 0xf);
+  w.feetXP1 = static_cast<int16_t>(ob.xpos[i] & 0xf);
+  w.feetXP2 = static_cast<int16_t>((ob.xpos[i] + 8) & 0xf);
+}
+
+// lock_test: any scroll lock (or the special lock) set.
+bool LockTest(EnemyWorld& w) {
+  return w.lockUp || w.lockDown || w.lockLeft || w.lockRight || w.speshLock;
+}
+
+// p_lft_rte / p_up_dn: d-pad axis tests.
+bool PLftRte(EnemyWorld& w) {
+  return Joy(w, kPadLeft) || Joy(w, kPadRight);
+}
+
+bool PUpDn(EnemyWorld& w) { return Joy(w, kPadUp) || Joy(w, kPadDown); }
+
+// control: the player's per-frame update — a priority
+// chain over the mode flags (see GAME.S). The debug
+// free-move block is compiled out in the original
+// (debug equ 0) and omitted here.
+int Control(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (i < 0) return 0;
+  if (w.invincible) {
+    SetLoBit(ob.stat[i], obstat_a::Null,
+             !LoBit(ob.stat[i], obstat_a::Null));
+    w.invincible = static_cast<uint8_t>(w.invincible - 1);
+    if (!w.invincible) SetLoBit(ob.stat[i], obstat_a::Null, false);
+  }
+  if (w.stutter2) {
+    w.stutter2 = static_cast<uint8_t>(w.stutter2 - 1);
+    return 0;
+  }
+  w.pixYModU = 0;
+  w.pixYModD = 0;
+  w.pixXModL = 0;
+  w.pixXModR = 0;
+  ModXX(w);
+  ModYY(w);
+  // plr_c
+  GetUndPlr(w, i);
+  if (!w.jumpFlg && w.campfireOn) {
+    DoCampfire(w);
+    return 0;
+  }
+  if (w.waterDeath) {
+    Waterdeath(w);
+    return 0;
+  }
+  if (w.throwFlg) {
+    NmeDetEndD0(w, i);  // plrdet_end
+    return 2;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    return PlrHurt(w) ? 0 : 2;  // bmi = died
+  }
+  if (w.climbOffLadd) {
+    ClimbOff(w);
+    return 0;
+  }
+  if (w.climbOnLadd) {
+    ClimbOn(w);
+    return 0;
+  }
+  if (w.edgeRFlg || w.edgeLFlg) {
+    OffEdge(w);
+    XJumpD(w);
+    // fall through to the fall test (.1z)
+  } else if (w.keelFlg) {
+    Keel(w);
+    if (w.xjmpFlg) {
+      w.keelFlg = 0;
+      return MainC(w);
+    }
+    if (w.keelFlg) return 2;
+    PlrAnim(w, kStandFrm);
+    return 2;
+  }
+  if (w.jumpFlg) {
+    Jump(w);
+    if (w.waterDeath) {
+      Waterdeath(w);
+      return 0;
+    }
+    if (!w.hohFlg) {
+      if (JtHoh(w)) return 2;
+    }
+    GetFeetFeet(w, i);
+    J_Ud(w);
+    JfLr(w);
+    return 2;
+  }
+  // .1z
+  if (w.fallFlg) {
+    Fall(w);
+    if (w.waterDeath) {
+      Waterdeath(w);
+      return 0;
+    }
+    if (w.xjmpFlg) {
+      MakeJump(w);
+      return 2;
+    }
+    if (w.disabLeftright) return 2;
+    JfLr(w);
+    return 2;
+  }
+  // .2z
+  if (w.attackFlg && static_cast<int8_t>(w.attackFlg) > 0) {
+    Attack(w);
+    if (w.kickAgain) {
+      ClrKnifegun(w);
+      SetKick(w);
+    }
+    return 0;
+  }
+  if (w.pickupFlg) {
+    w.gabeAction |= kGabePickup;
+    Pickup(w);
+    return 0;
+  }
+  if (w.blockFlg) {
+    Block(w);
+    return 0;
+  }
+  if (w.onLaddFlg) {
+    w.gabeAction |= kGabeClimb;
+    Climb(w);
+    SetPTect(w, i, 2 * 12, 0x28, 4, 4);
+    return 0;
+  }
+  if (w.gunFlg) {
+    DoGun(w);
+    return MainC(w);
+  }
+  if (w.knifeFlg) {
+    DoKnife(w);
+    return MainC(w);
+  }
+  if (w.teeterFlg) {
+    EdgeTeeter(w);
+    if (w.teeterFlg != static_cast<uint8_t>(-2)) {
+      if (XJump(w)) {
+        MakeJump(w);
+        return 2;
+      }
+    }
+    if (!w.waterDeath) return 0;
+    if (w.teeterSide == 0)
+      MvPR2(w, i, 0x10);
+    else
+      MvPL2(w, i, 0x10);
+    Waterdeath(w);
+    return 0;
+  }
+  if (w.bullFlg) {
+    Bulldozer(w);
+    return 0;
+  }
+  return MainC(w);
+}
+
 // nr14: explosion. Plays once and turns off; on chopper
 // levels it triggers rifle fire mid-animation.
 void Nr14Explosion(EnemyWorld& w, int i) {

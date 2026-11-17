@@ -181,6 +181,31 @@ struct EnemyWorld {
   uint8_t keelFlg = 0;    // keel_flg (carries values, e.g. 4)
   uint8_t jumpDex = 0;    // jump_dex
   uint8_t attackFlg = 0;  // attack_flg
+  uint8_t gunFlg = 0, knifeFlg = 0;  // gun_flg / knife_flg
+  uint8_t pickupFlg = 0, blockFlg = 0;  // pickup_flg / block_flg
+  uint16_t joy1 = 0;      // joy1: pad state (bits up/dn/lft/rte/b/c/a)
+  uint8_t stutter = 0, stutter2 = 0;
+  int16_t pixXModL = 0, pixXModR = 0, pixYModU = 0, pixYModD = 0;
+  int16_t plrX = 0, plrXP = 0, plrY = 0, plrYP = 0;
+  int16_t feetXP1 = 0, feetXP2 = 0, feetYP1 = 0, feetYP2 = 0;
+  uint8_t runFlg = 0, avaFlg = 0, avaFlg2 = 0, batsOn2 = 0;
+  uint8_t hohFlgl = 0, hohFlgr = 0;
+  uint8_t climbDel = 0, climbSdel = 0, climbDex = 0;
+  uint8_t bullFlg = 0;
+  int16_t bullSpd = 0;
+  uint8_t punching = 0, kicking = 0, fireGun = 0, powerKick = 0;
+  uint8_t plrPunching = 0, kickAgain = 0;
+  uint8_t walked = 0, walkingUp = 0, walkingDn = 0;
+  uint8_t walkingLft = 0, walkingRte = 0;
+  int16_t walkLrSpd = 0, walkUdSpd = 0;
+  uint8_t ladderDiag = 0, ladderUpdn = 0;
+  uint8_t speshLock = 0;  // spesh_lock
+  int32_t standCnt = 0;   // stand_cnt
+  uint8_t runDel = 0, lJoy1 = 0;
+  uint8_t xjmpFlg = 0;    // xjmp_flg
+  uint8_t waterDeath = 0; // water_death
+  uint8_t climbOnLadd = 0, climbOffLadd = 0;
+  uint8_t teeterFlg = 0, teeterSide = 0;
   int8_t chopFreak = 0;    // chop_freak (sign matters to nr40)
   int16_t mapYP = 0;       // map_y_p
   // Level collision map (map_buff + detect_tab): raw map
@@ -619,5 +644,75 @@ bool HomeZ2(EnemyWorld& w, int i);
 void SetDs2(EnemyWorld& w, int i, int arcWordBase);
 void QuaXmove(EnemyWorld& w, int i, int d7);
 void QuaXmoveF(EnemyWorld& w, int i, int d7);
+
+
+// ---- Player core (GAME.S) ----
+// control: the per-frame player update. Returns the
+// scroll-tail selector the original branches to
+// (0 = scrolly, 2 = scrolly2); the frame code consumes
+// it when the MAIN.S batch lands.
+int Control(EnemyWorld& w);
+int MainC(EnemyWorld& w);
+void Standard(EnemyWorld& w);
+void ModXX(EnemyWorld& w);
+void ModYY(EnemyWorld& w);
+void MvPU(EnemyWorld& w, int i, int spd);
+void MvPD(EnemyWorld& w, int i, int spd);
+void MvPU2(EnemyWorld& w, int i, int spd);
+void MvPD2(EnemyWorld& w, int i, int spd);
+bool PlrDnOk(EnemyWorld& w, int i);
+void ModFeet(EnemyWorld& w, int i);
+void GetFeetFeet(EnemyWorld& w, int i);
+bool LockTest(EnemyWorld& w);
+bool PLftRte(EnemyWorld& w);
+bool PUpDn(EnemyWorld& w);
+// Player action routines — hooks until their GAME.S
+// sub-batches land (combat, climb, jump/fall, walks).
+void DoCampfire(EnemyWorld& w);
+void Waterdeath(EnemyWorld& w);
+bool PlrHurt(EnemyWorld& w);
+void ClimbOff(EnemyWorld& w);
+void ClimbOn(EnemyWorld& w);
+void OffEdge(EnemyWorld& w);
+void Keel(EnemyWorld& w);
+void Jump(EnemyWorld& w);
+bool JtHoh(EnemyWorld& w);
+void J_Ud(EnemyWorld& w);
+void JfLr(EnemyWorld& w);
+void Fall(EnemyWorld& w);
+void MakeJump(EnemyWorld& w);
+void Attack(EnemyWorld& w);
+void Pickup(EnemyWorld& w);
+void Block(EnemyWorld& w);
+void Climb(EnemyWorld& w);
+void DoGun(EnemyWorld& w);
+void DoKnife(EnemyWorld& w);
+void EdgeTeeter(EnemyWorld& w);
+bool XJump(EnemyWorld& w);
+void XJumpD(EnemyWorld& w);
+void Bulldozer(EnemyWorld& w);
+bool TstDButtonA(EnemyWorld& w);
+bool TstDButtonB(EnemyWorld& w);
+bool TstDButtonC(EnemyWorld& w);
+bool TstButtonA(EnemyWorld& w);
+bool TstButtonB(EnemyWorld& w);
+bool TstButtonC(EnemyWorld& w);
+bool TstPickup(EnemyWorld& w);
+bool TstGun(EnemyWorld& w);
+bool TstKnife(EnemyWorld& w);
+bool SetSuprkick(EnemyWorld& w);
+void SetPunch(EnemyWorld& w);
+void SetKick(EnemyWorld& w);
+void SetBlock(EnemyWorld& w);
+void ClrKnifegun(EnemyWorld& w);
+void WalkRte(EnemyWorld& w);
+void WalkLft(EnemyWorld& w);
+void WalkUp(EnemyWorld& w);
+void WalkDn(EnemyWorld& w);
+bool TstOnLadd1(EnemyWorld& w);
+bool TstOnLadd2(EnemyWorld& w);
+void SetPDefault(EnemyWorld& w);
+void MvPL2(EnemyWorld& w, int i, int spd);
+void MvPR2(EnemyWorld& w, int i, int spd);
 
 }  // namespace openstallone

@@ -15,6 +15,52 @@ void openstallone::PlayMusic(int) {}
 void openstallone::PlrAnim(EnemyWorld&, int) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
 void openstallone::SetChopPalette(EnemyWorld&, bool) {}
+void openstallone::DoCampfire(EnemyWorld&) {}
+void openstallone::Waterdeath(EnemyWorld&) {}
+bool openstallone::PlrHurt(EnemyWorld&) { return false; }
+void openstallone::ClimbOff(EnemyWorld&) {}
+void openstallone::ClimbOn(EnemyWorld&) {}
+void openstallone::OffEdge(EnemyWorld&) {}
+void openstallone::Keel(EnemyWorld&) {}
+void openstallone::Jump(EnemyWorld&) {}
+bool openstallone::JtHoh(EnemyWorld&) { return false; }
+void openstallone::J_Ud(EnemyWorld&) {}
+void openstallone::JfLr(EnemyWorld&) {}
+void openstallone::Fall(EnemyWorld&) {}
+void openstallone::MakeJump(EnemyWorld&) {}
+void openstallone::Attack(EnemyWorld&) {}
+void openstallone::Pickup(EnemyWorld&) {}
+void openstallone::Block(EnemyWorld&) {}
+void openstallone::Climb(EnemyWorld&) {}
+void openstallone::DoGun(EnemyWorld&) {}
+void openstallone::DoKnife(EnemyWorld&) {}
+void openstallone::EdgeTeeter(EnemyWorld&) {}
+bool openstallone::XJump(EnemyWorld&) { return false; }
+void openstallone::XJumpD(EnemyWorld&) {}
+void openstallone::Bulldozer(EnemyWorld&) {}
+bool openstallone::TstDButtonA(EnemyWorld&) { return false; }
+bool openstallone::TstDButtonB(EnemyWorld&) { return false; }
+bool openstallone::TstDButtonC(EnemyWorld&) { return false; }
+bool openstallone::TstButtonA(EnemyWorld&) { return false; }
+bool openstallone::TstButtonB(EnemyWorld&) { return false; }
+bool openstallone::TstButtonC(EnemyWorld&) { return false; }
+bool openstallone::TstPickup(EnemyWorld&) { return false; }
+bool openstallone::TstGun(EnemyWorld&) { return false; }
+bool openstallone::TstKnife(EnemyWorld&) { return false; }
+bool openstallone::SetSuprkick(EnemyWorld&) { return false; }
+void openstallone::SetPunch(EnemyWorld&) {}
+void openstallone::SetKick(EnemyWorld&) {}
+void openstallone::SetBlock(EnemyWorld&) {}
+void openstallone::ClrKnifegun(EnemyWorld&) {}
+void openstallone::WalkRte(EnemyWorld&) {}
+void openstallone::WalkLft(EnemyWorld&) {}
+void openstallone::WalkUp(EnemyWorld&) {}
+void openstallone::WalkDn(EnemyWorld&) {}
+bool openstallone::TstOnLadd1(EnemyWorld&) { return false; }
+bool openstallone::TstOnLadd2(EnemyWorld&) { return false; }
+void openstallone::SetPDefault(EnemyWorld&) {}
+void openstallone::MvPL2(EnemyWorld&, int, int) {}
+void openstallone::MvPR2(EnemyWorld&, int, int) {}
 bool openstallone::Test4Plr(EnemyWorld&, int) { return false; }
 bool openstallone::TstHoles2(EnemyWorld&) { return false; }
 void openstallone::MakeFall2(EnemyWorld&) {}
@@ -433,6 +479,19 @@ int main() {
     ClrMode1(w22);
     assert(!w22.onLaddFlg && w22.fallFlg == 0 && w22.jumpFlg == 0 &&
            w22.attackFlg == 0 && w22.edgeRFlg == 0);
+  }
+  // control: an idle player reaches the stand path
+  // (stand counter advances); a hurt player routes to
+  // PlrHurt (stub: survives -> scrolly2 tail).
+  {
+    EnemyWorld w23;
+    SetOn(w23, 0, ActorType::Player);
+    w23.plr = 0;
+    const int tail = Control(w23);
+    assert(tail == 0);
+    assert(w23.standCnt == 1);
+    w23.ob.stat[0] |= 0x1000;  // Ouch bit (stat hi bit 3 << 8)
+    assert(Control(w23) == 2);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
