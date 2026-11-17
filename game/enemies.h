@@ -99,6 +99,9 @@ struct EnemyWorld {
   // the camera's map position (map_y_p). The yes/no bytes are
   // the detection routines' result flags (tas targets).
   bool chopFlg = false;    // chop_flg
+  // Campfire globals (GAME.S): lit by proximity.
+  uint8_t campfireOn = 0, campfireLr = 0, campfireUpdn = 0;
+  int16_t campfireX = 0, campfireY = 0;
   bool chopFreak = false;  // chop_freak
   int16_t mapYP = 0;       // map_y_p
   int16_t mapXP = 0;       // map_x_p
@@ -187,7 +190,9 @@ void RfSet(EnemyWorld& w, int i);
 
 // Sprite table selections (nme_handles et al).
 inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3,
-                     kSprKnf = 4, kSprExp = 5, kSprDyn = 6;
+                     kSprKnf = 4, kSprExp = 5, kSprDyn = 6, kSprRok = 7,
+                     kSprCmp = 8;
+inline constexpr int kSfxStrThrow = 34, kSfxExplosion2 = 51;
 // Knifeman / dynaman sfx (CLIFHANG.S).
 inline constexpr int kSfxKnfJump = 37, kSfxKnfJumpk = 19,
                      kSfxKnfSlash = 24, kSfxKnfThrow = 10,
@@ -232,6 +237,11 @@ void Nr3KungFu(EnemyWorld& w, int i);
 void Nr12Dynaman(EnemyWorld& w, int i);
 void Nr14Explosion(EnemyWorld& w, int i);
 void Nr15Knifeman1(EnemyWorld& w, int i);
+void Nr16Rockman(EnemyWorld& w, int i);
+void Nr17Rock(EnemyWorld& w, int i);
+void Nr18Rockpile(EnemyWorld& w, int i);
+void Nr24Campfire(EnemyWorld& w, int i);
+void SetBigrock(EnemyWorld& w, int i);
 void Nr21Knifeman2(EnemyWorld& w, int i);
 bool ChkOffscrn(EnemyWorld& w, int i);
 void SetKnfknf(EnemyWorld& w, int i);
