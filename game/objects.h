@@ -87,9 +87,15 @@ struct Objects {
   int8_t yoff[kMaxObjects]{};
   int16_t feet[kMaxObjects]{};
   // obtmp123 / obtmp456 / obtmp789 (word + two byte views each)
-  uint16_t tmp1[kMaxObjects], tmp2[kMaxObjects], tmp3[kMaxObjects]{};
-  uint16_t tmp4[kMaxObjects], tmp5[kMaxObjects], tmp6[kMaxObjects]{};
-  uint16_t tmp7[kMaxObjects], tmp8[kMaxObjects], tmp9[kMaxObjects]{};
+  // NOTE: every array needs its own {} — in a multi-declarator
+  // declaration the brace binds only to the last declarator,
+  // which once left tmp1/2/4/5/7/8 uninitialised.
+  uint16_t tmp1[kMaxObjects]{}, tmp2[kMaxObjects]{},
+      tmp3[kMaxObjects]{};
+  uint16_t tmp4[kMaxObjects]{}, tmp5[kMaxObjects]{},
+      tmp6[kMaxObjects]{};
+  uint16_t tmp7[kMaxObjects]{}, tmp8[kMaxObjects]{},
+      tmp9[kMaxObjects]{};
   // ob_types: the declared actor type word (declare_type).
   uint16_t types[kMaxObjects]{};
   // obanm / obdel: current animation sequence + delay list.
@@ -103,6 +109,9 @@ struct Objects {
   uint16_t ram[kMaxObjects]{};
   // obnrg: per-object energy byte (set_ava_head).
   uint8_t nrg[kMaxObjects]{};
+  // For lift objects, the ob_anm word: a byte offset into
+  // the lp_vec path table (0, 4, 8, ...). Spawn data sets it.
+  uint16_t liftPath[kMaxObjects]{};
   int16_t tectx[kMaxObjects]{};
   int16_t tecty[kMaxObjects]{};
   uint8_t tectw[kMaxObjects]{};

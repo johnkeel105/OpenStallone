@@ -12,6 +12,11 @@
 using namespace openstallone;
 // Hook stubs for the smoke test.
 void openstallone::RfSet(EnemyWorld&, int) {}
+void openstallone::LiftDetect(EnemyWorld&, int) {}
+void openstallone::MvPL1(EnemyWorld&, int) {}
+void openstallone::MvPR1(EnemyWorld&, int) {}
+void openstallone::MvPUlft(EnemyWorld&, int) {}
+void openstallone::MvPDlft(EnemyWorld&, int) {}
 bool openstallone::OuLft(EnemyWorld&, int, int, int) { return false; }
 bool openstallone::OuRte(EnemyWorld&, int, int, int) { return false; }
 int32_t openstallone::LevScorMul(int32_t v) { return v; }
@@ -260,6 +265,25 @@ int main() {
     assert(heads == 5);
     assert(w13.dnldAva);
     assert(w13.bFxNum == 3);
+  }
+  // Lift on lpth2: first frame sets up the up-move and
+  // moves (xspd 1 right... l_u: x +1, y -1), duration 48.
+  {
+    EnemyWorld w14;
+    SetOn(w14, 0, ActorType::Player);
+    SetOn(w14, 6, ActorType::Null1);
+    w14.ob.liftPath[6] = 4;  // lp2
+    w14.ob.xpos[6] = 0x100;
+    w14.ob.ypos[6] = 0x100;
+    RunEnemyFrame(w14);
+    assert(w14.ob.xpos[6] == 0x100);  // l_u: X axis disabled
+    assert(w14.ob.ypos[6] == 0xff);   // yspd 1, moving up
+    assert(w14.ob.tmp3[6] == 47);
+    for (int f = 0; f < 47; ++f) RunEnemyFrame(w14);
+    assert(w14.ob.tmp3[6] == 0);
+    RunEnemyFrame(w14);  // bumps to the wt1 setup
+    RunEnemyFrame(w14);  // wait runs down / next setup
+    assert(HiByte(w14.ob.tmp2[6]) != 0 || w14.ob.tmp1[6] > 4);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
