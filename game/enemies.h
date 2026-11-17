@@ -120,6 +120,27 @@ struct EnemyWorld {
   int16_t pixX = 0;       // pix_x: plane pixel scroll
   uint8_t chopNrg = 0;    // chop_nrg: chopper boss energy
   uint8_t cchopThrow = 0; // cchop_throw: chopper throw mode
+  // Boss-fight globals (NMES.S loose RAM).
+  uint8_t nmeNumber = 0;   // nme_number: boss index for the HUD
+  uint8_t bossPhase = 0;   // boss_phase: AI escalation stage
+  uint8_t qualenDead = 0;  // qualen_dead: nr28 death-fall latch
+  uint8_t quaSlshFlg = 0;  // qua_slsh_flg: jump-slash sfx latch
+  uint8_t traversHit = 0;  // travers_hit: getups before varia up
+  uint8_t kynetteFlg = 0;  // kynette_flg: one-shot palette latch
+  // Grab/throw state (NMES.S/DETECT.S loose RAM).
+  uint8_t throwFlg = 0;    // throw_flg: grab/throw in flight
+  uint8_t thrownFlg = 0;   // thrown_flg: player has been thrown
+  uint8_t plrBeenHit = 0;  // plr_been_hit: boxer combo latch
+  uint8_t fallFlg = 0;     // fall_flg (GAME.S player state)
+  uint8_t invincible = 0;  // invincible (GAME.S player state)
+  uint8_t plrNrg = 0;      // plr_nrg: lethal-damage threshold
+  uint8_t plrEnergy = 0;   // plr_energy: player health byte
+  int16_t throwX = 0;      // throw_x: grabbed player's held x
+  int16_t throwY = 0;      // throw_y: grabbed player's held y
+  int16_t throwFrm = 0;    // throw_frm: grabbed player's frame
+  // Chopper dynamite thrower state (nr46; set by nr40).
+  uint8_t chopThrow = 0;   // chop_throw: throw pattern selector
+  uint8_t chopIdleCnt = 0; // chop_idlecnt
   bool chopFreak = false;  // chop_freak
   int16_t mapYP = 0;       // map_y_p
   int16_t mapXP = 0;       // map_x_p
@@ -225,7 +246,8 @@ void MvPDlft(EnemyWorld& w, int i);
 // Sprite table selections (nme_handles et al).
 inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3,
                      kSprKnf = 4, kSprExp = 5, kSprDyn = 6, kSprRok = 7,
-                     kSprCmp = 8, kSprLog = 9, kSprBat = 10;
+                     kSprCmp = 8, kSprLog = 9, kSprBat = 10, kSprStr = 11,
+                     kSprBox = 12, kSprJud = 13, kSprQua = 14, kSprTra = 15;
 inline constexpr int kSfxStrThrow = 34, kSfxExplosion2 = 51;
 // Knifeman / dynaman sfx (CLIFHANG.S).
 inline constexpr int kSfxKnfJump = 37, kSfxKnfJumpk = 19,
@@ -422,5 +444,80 @@ void MoveObY1(EnemyWorld& w, int i);
 void MoveXFace(EnemyWorld& w, int i, int d7);
 void MoveXNface(EnemyWorld& w, int i, int d7);
 void Get1stFrm(EnemyWorld& w, int obj);
+
+
+// ---- Boss batch (agent-ported, integrated) ----
+// GAME.S plr_anim via anim_plr_nme: show the grabbed player
+// at throwX/throwY in the given frame.
+void PlrAnim(EnemyWorld& w, int frame);
+// GAME.S clr_mode1: clear the player's mode flags at a grab.
+void ClrMode1(EnemyWorld& w);
+// One-shot palette load for the kungfu boss (kyn_pal).
+void SetKynettePalette(EnemyWorld& w);
+// DETECT.S background probes used by home_z2 (travers).
+bool OuUp(EnemyWorld& w, int i, int d1, int d3);
+bool OuDn(EnemyWorld& w, int i, int d1, int d3);
+
+inline constexpr int kMusicBoss = 8;  // boss_m
+inline constexpr int kSfxDieYell = 39;    // dieyell_s
+inline constexpr int kSfxOverhead = 40;   // overhead_s
+inline constexpr int kSfxSpinThrow = 41;  // spinthrow_s
+inline constexpr int kSfxHeadbutt = 42;   // headbutt_s
+inline constexpr int kSfxStgBreak = 38;   // stg_break_sfx
+inline constexpr int kSfxStgSwing = 11;   // stg_swing_sfx
+inline constexpr int kSfxStgDive = 34;    // stg_dive_sfx
+inline constexpr int kSfxStgBlok = 32;    // stg_blok_sfx
+inline constexpr int kSfxStgChrg = 40;    // stg_chrg_sfx
+inline constexpr int kSfxBoxHeadb = 42;   // box_headb_sfx
+inline constexpr int kSfxBoxPunch1 = 9;   // box_punch1_sfx
+inline constexpr int kSfxBoxPunch2 = 10;  // box_punch2_sfx
+inline constexpr int kSfxBoxPunch3 = 10;  // box_punch3_sfx
+inline constexpr int kSfxBoxPunch4 = 11;  // box_punch4_sfx
+inline constexpr int kSfxBoxCombo = 43;   // box_combo_sfx
+inline constexpr int kSfxBoxBlok = 32;    // box_blok_sfx
+inline constexpr int kSfxJudBlok = 32;    // jud_blok_sfx
+inline constexpr int kSfxQuaFrwrd = 11;   // qua_frwrd_sfx
+inline constexpr int kSfxQuaBkwrd = 24;   // qua_bkwrd_sfx
+inline constexpr int kSfxQuaJump = 34;    // qua_jump_sfx
+inline constexpr int kSfxQuaSlash = 24;   // qua_slash_sfx
+inline constexpr int kSfxQuaJumps = 11;   // qua_jumps_sfx
+inline constexpr int kSfxQuaSlash1 = 10;  // qua_slash1_sfx
+inline constexpr int kSfxTraButt = 42;    // tra_butt_sfx
+inline constexpr int kSfxTraPunch = 54;   // tra_punch_sfx
+inline constexpr int kSfxTraKick = 56;    // tra_kick_sfx
+inline constexpr int kSfxTraJump = 37;    // tra_jump_sfx
+inline constexpr int kSfxTraBlok = 32;    // tra_blok_sfx
+// Grab/throw damage to the player (DETECT.S equates).
+inline constexpr int kDmgStrBreak = 15;   // str_bbreak_hit
+inline constexpr int kDmgBoxHeadb = 8;    // box_headb_hit
+inline constexpr int kDmgJudOver = 10;    // jud_over_hit
+inline constexpr int kDmgJudSpin = 10;    // jud_spin_hit
+inline constexpr int kDmgTraHeadb = 20;   // tra_headb_hit
+// Boss health thresholds (max_nrg = 56, nrg_thrd = 18).
+inline constexpr int kMaxNrg = 56;
+inline constexpr int kNrgThrd = kMaxNrg / 3;
+
+void Nr25Strongman(EnemyWorld& w, int i);
+void Nr26Boxer(EnemyWorld& w, int i);
+void Nr27Judoman(EnemyWorld& w, int i);
+void Nr28Qualen(EnemyWorld& w, int i);
+void Nr29Travers(EnemyWorld& w, int i);
+void Nr46Chopdyn(EnemyWorld& w, int i);
+void Nr47Strngboss(EnemyWorld& w, int i);
+void Nr48Kfuboss(EnemyWorld& w, int i);
+void Nr49Boxboss(EnemyWorld& w, int i);
+// Grab/throw family (NMES.S grab_* + DETECT.S player hits).
+bool GrabRange(EnemyWorld& w, int i);
+bool GrabSideok(EnemyWorld& w);
+void GrabClr(EnemyWorld& w, int i);
+void Gc2(EnemyWorld& w);
+void EqualFeet(EnemyWorld& w, int i);
+void SetPlrWham(EnemyWorld& w);
+bool SubPlrNrgD1(EnemyWorld& w, int dmg);
+void AnimPlrNme(EnemyWorld& w);
+bool HomeZ2(EnemyWorld& w, int i);
+void SetDs2(EnemyWorld& w, int i, int arcWordBase);
+void QuaXmove(EnemyWorld& w, int i, int d7);
+void QuaXmoveF(EnemyWorld& w, int i, int d7);
 
 }  // namespace openstallone
