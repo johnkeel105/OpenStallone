@@ -205,6 +205,15 @@ struct EnemyWorld {
   uint8_t xjmpFlg = 0;    // xjmp_flg
   uint8_t waterDeath = 0; // water_death
   uint8_t climbOnLadd = 0, climbOffLadd = 0;
+  int8_t jumpXtra = 0;    // jump_xtra
+  uint8_t plrJmoved = 0, jumpLim = 0, jumpDebo = 0;
+  uint8_t punchkickDex = 0;
+  bool tectHoh = false;   // tect_hoh
+  int16_t feetYP1T = 0;   // feet_y_p1_t
+  uint8_t disabWater = 0; // disab_water
+  uint8_t pastFeet = 0;   // past_feet
+  int16_t fallDistance = 0;
+  bool disabTect = false; // disab_tect
   uint8_t teeterFlg = 0, teeterSide = 0;
   int8_t chopFreak = 0;    // chop_freak (sign matters to nr40)
   int16_t mapYP = 0;       // map_y_p
@@ -567,9 +576,20 @@ bool Test4Plr(EnemyWorld& w, int i);
 // DETECT.S tst_holes2: hole check under the player.
 // Hooked until the DETECT batch lands.
 bool TstHoles2(EnemyWorld& w);
-// GAME.S make_fall2: start a fall from a lift step-off.
-// Hooked until the player movement batch lands.
+// DETECT.S make_fall / make_fall2: enter the fall
+// state (make_fall2 also locks left/right). Ported.
+bool MakeFall(EnemyWorld& w);
 void MakeFall2(EnemyWorld& w);
+// GAME.S get_det_base: the player's strike box.
+void GetDetBase(EnemyWorld& w, int i, int d3, int dx, int dy, int bw, int bh);
+// DETECT.S landing tests — hooks until the DETECT
+// batch lands.
+bool TstTeeter(EnemyWorld& w);
+bool TstLand(EnemyWorld& w);
+bool TstWater(EnemyWorld& w);
+bool TstObsticle(EnemyWorld& w);
+// GAME.S set_waterdeath: hook until the special batch.
+void SetWaterdeath(EnemyWorld& w);
 // NMES.S find_carrier / other_lifts (lift_detect helpers).
 void FindCarrier(EnemyWorld& w);
 bool OtherLifts(EnemyWorld& w, int self);
@@ -676,6 +696,8 @@ void ClimbOn(EnemyWorld& w);
 void OffEdge(EnemyWorld& w);
 void Keel(EnemyWorld& w);
 void Jump(EnemyWorld& w);
+bool Jatt(EnemyWorld& w);
+void StopFall(EnemyWorld& w);
 bool JtHoh(EnemyWorld& w);
 void J_Ud(EnemyWorld& w);
 void JfLr(EnemyWorld& w);
@@ -689,7 +711,7 @@ void DoGun(EnemyWorld& w);
 void DoKnife(EnemyWorld& w);
 void EdgeTeeter(EnemyWorld& w);
 bool XJump(EnemyWorld& w);
-void XJumpD(EnemyWorld& w);
+bool XJumpD(EnemyWorld& w);
 void Bulldozer(EnemyWorld& w);
 bool TstDButtonA(EnemyWorld& w);
 bool TstDButtonB(EnemyWorld& w);

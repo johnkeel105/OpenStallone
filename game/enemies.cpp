@@ -5426,6 +5426,251 @@ int Control(EnemyWorld& w) {
   return MainC(w);
 }
 
+namespace {
+// para1a (GAME.S): the jump parabola — per-frame y
+// speeds, terminated by -128.
+inline constexpr int8_t kPara1a[] = {
+    6, 5, 5, 4, 5, 4, 4, 3, 4, 3, 3, 2, 1, 2, 2, 1,
+    0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, -1,
+    -2, -2, -1, -2, -3, -3, -4, -3, -4, -4, -5, -4, -5, -5, -6, -128};
+inline constexpr int kJumpFrm = 6, kMidJumpFrm = 7, kFallFrm = 8,
+                     kJumpKickFrm = 18, kLongJumpFrm = 36;
+inline constexpr uint16_t kGabeJump = 4, kGabeFall = 8, kGabeKick = 32;
+
+// jkick_tect: the jump kick's strike box.
+void JkickTect(EnemyWorld& w) {
+  if (w.disabTect) return;
+  GetDetBase(w, w.plr, 0x22, 0, -0x24, 0x22, 0x14);
+}
+
+// The shared long/short jump body; the frame-swap
+// dex marks differ per variant.
+void JumpBody(EnemyWorld& w, bool run) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  const int8_t v =
+      w.jumpDex < 48 ? kPara1a[w.jumpDex] : static_cast<int8_t>(-128);
+  if (v < 0) {
+    if (v == -128) {
+      // jump_fin
+      MakeFall(w);
+      w.plrYSpd = 5;
+      w.disabWater = 1;
+      Fall(w);
+      return;
+    }
+    w.plrYSpd = -v;
+    MvPD2(w, i, w.plrYSpd);
+  } else {
+    w.plrYSpd = v;
+    MvPU2(w, i, w.plrYSpd);
+  }
+  w.jumpDex = static_cast<uint8_t>(w.jumpDex + 1);
+  w.jumpXtra = static_cast<int8_t>(w.jumpXtra + 1);
+  if (w.attackFlg) {
+    if (!w.jkicked) {
+      w.jkicked = 0xff;
+      w.gabeAction |= kGabeKick;
+      PlrAnim(w, kJumpKickFrm);
+    }
+    JkickTect(w);
+    return;
+  }
+  const int dex = w.jumpDex;
+  const bool jattHit = dex <= 34 && Jatt(w);
+  if (!jattHit) {
+    if (dex == 4) {
+      PlrAnim(w, kMidJumpFrm);
+      return;
+    }
+    if (run && dex == 12) {
+      PlrAnim(w, kLongJumpFrm);
+      return;
+    }
+    if (dex == (run ? 30 : 16)) {
+      PlrAnim(w, kFallFrm);  // mid_jump_frm2 == fall_frm
+      return;
+    }
+  }
+  if (dex == (run ? 31 : 24)) {
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeJump);
+    w.gabeAction |= kGabeFall;
+    if (PLftRte(w)) PlrAnim(w, kFallFrm);
+  }
+}
+}  // namespace
+
+// make_fall (DETECT.S): enter the fall state.
+bool MakeFall(EnemyWorld& w) {
+  w.fallFlg = 0xff;
+  w.gabeAction |= kGabeFall;
+  w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeJump);
+  w.jumpDex = 0;
+  w.jumpFlg = 0;
+  w.plrYSpd = 0;
+  w.pastFeet = 0;
+  w.fallDex = 4;
+  return true;
+}
+
+// make_fall2 (DETECT.S): make_fall + left/right lock
+// (the lift step-off entry).
+void MakeFall2(EnemyWorld& w) {
+  w.disabLeftright = true;
+  MakeFall(w);
+}
+
+// get_det_base (GAME.S): the player's strike box,
+// flip-adjusted like nme_det_base but with no record.
+void GetDetBase(EnemyWorld& w, int i, int d3, int dx, int dy, int bw,
+                int bh) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    if (dx >= 0) dx = -dx;
+    dx -= d3;
+  }
+  ob.tectx[i] = static_cast<int16_t>(ob.xpos[i] - 0x80 + dx);
+  ob.tecty[i] = static_cast<int16_t>(ob.ypos[i] - 0x80 + dy);
+  ob.tectw[i] = static_cast<int16_t>(bw);
+  ob.tecth[i] = static_cast<int16_t>(bh);
+}
+
+// make_jump (GAME.S): set up a jump (mj2 clears the
+// mode litter and releases any lift carrier).
+void MakeJump(EnemyWorld& w) {
+  PlrAnim(w, kJumpFrm);
+  w.jumpFlg = 0xff;
+  w.jumpDex = 0;
+  w.jumpXtra = -4;
+  w.jumped = 0xff;
+  w.keelFlg = 4;
+  w.plrJmoved = 0;
+  w.jumpLim = 0;
+  w.jumpDebo = 0;
+  w.onLaddFlg = false;
+  w.edgeFFlg = 0;
+  w.edgeLFlg = 0;
+  w.edgeRFlg = 0;
+  w.attackFlg = 0;
+  w.xjmpFlg = 0;
+  w.punchkickDex = 0;
+  w.onLift = false;
+  w.jkicked = 0;
+  w.gabeAction = 0;
+  w.hohFlgr = 0;
+  w.hohFlgl = 0;
+  w.teeterFlg = 0;
+  w.teeterSide = 0;
+  w.feetYP1T = w.feetYP1;
+  w.gabeAction |= kGabeJump;
+  FindCarrier(w);
+  PlaySfx(w.runFlg ? 20 : 18);  // superjump_s / gjump_s
+  w.tectHoh = w.undPlr[22] == 0x1f;  // und_bot+2 == special_1
+}
+
+// jump (GAME.S): one frame of the parabola; the run
+// variant is the long jump.
+void Jump(EnemyWorld& w) { JumpBody(w, w.runFlg != 0); }
+
+// jatt (GAME.S): the mid-jump kick trap. Returns true
+// when the kick was set up.
+bool Jatt(EnemyWorld& w) {
+  if (static_cast<int8_t>(w.attackFlg) == -1) return false;
+  if (!TstDButtonB(w)) return false;
+  PlaySfx(19);  // gjumpkick_s
+  SetPTect(w, w.plr, 2 * 12, 0x24, 2, 4);
+  w.attackFlg = 0xff;
+  w.disabTect = false;
+  return true;
+}
+
+// x_jump / x_jump_d (GAME.S): pre-jump traps — pressing
+// (or double-tapping) C arms xjmp_flg.
+bool XJump(EnemyWorld& w) {
+  if (!TstButtonC(w)) return false;
+  w.xjmpFlg = 0xff;
+  return true;
+}
+
+bool XJumpD(EnemyWorld& w) {
+  if (!TstDButtonC(w)) return false;
+  w.xjmpFlg = 0xff;
+  return true;
+}
+
+// stop_fall (GAME.S): land — clear the air modes and
+// settle into standard or the stand pose.
+void StopFall(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  ClrMode1(w);
+  w.jkicked = 0;
+  w.hohFlg = 0;
+  w.hohFlgl = 0;
+  w.hohFlgr = 0;
+  w.disabLeftright = false;
+  w.keelFlg = 4;
+  NmeDetEndD0(w, i);  // plrdet_end
+  SetLoBit(ob.stat[i], obstat_a::Shadow, true);
+  PlaySfx(21);  // jumpland_s
+  if (!w.runFlg)
+    Standard(w);
+  else
+    PlrAnim(w, kStandFrm);
+}
+
+// fall (GAME.S): gravity while y < feet, then the
+// landing tests (holes, teeter, land, water, obstacle).
+void Fall(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (ob.frm[i] != kFallFrm) PlrAnim(w, kFallFrm);
+  auto fallStep = [&]() {
+    SetLoBit(ob.stat[i], obstat_a::Shadow, false);
+    if (w.fallDex == 0) {
+      w.fallDex = 4;
+      if (w.plrYSpd != 6) w.plrYSpd += 1;  // max_fall_spd
+    }
+    w.fallDex = static_cast<uint8_t>(w.fallDex - 1);
+    MvPD(w, i, w.plrYSpd);
+    // The original adds d7 here, and mv_plr_dn leaves
+    // d7 = the new ypos (via mod_yy) — so fall_distance
+    // accumulates position, not speed. Kept literal.
+    w.fallDistance = static_cast<int16_t>(w.fallDistance + ob.ypos[i]);
+  };
+  if (w.pastFeet) {
+    fallStep();
+    return;
+  }
+  int d7 = ob.feet[i];
+  if (w.hohFlg) d7 -= 0x14;
+  if (ob.ypos[i] < d7) {
+    fallStep();
+    return;
+  }
+  // .do_tests
+  if (w.disabWater) {
+    w.disabWater = static_cast<uint8_t>(w.disabWater - 1);
+    return;
+  }
+  GetUndPlr(w, i);
+  if (TstHoles2(w)) return;
+  if (TstTeeter(w)) return;
+  if (!TstLand(w)) {
+    w.pastFeet = 0xff;
+    fallStep();
+    return;
+  }
+  bool water = false;
+  if (!w.onLift && TstWater(w)) {
+    SetWaterdeath(w);
+    water = true;
+  }
+  if (!water && TstObsticle(w)) return;
+  ob.ypos[i] = ob.feet[i];
+  StopFall(w);
+}
+
 // nr14: explosion. Plays once and turns off; on chopper
 // levels it triggers rifle fire mid-animation.
 void Nr14Explosion(EnemyWorld& w, int i) {
