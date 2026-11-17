@@ -8,10 +8,10 @@
 
 #include "game/enemies.h"
 #include "game/anim_data.h"
+#include "game/ai_data.h"
 using namespace openstallone;
 // Hook stubs for the smoke test.
-void openstallone::NmeDetEndD0(EnemyWorld&, int) {}
-void openstallone::NmeDetEndD1(EnemyWorld&, int) {}
+bool openstallone::KfuParaG(EnemyWorld&, int) { return false; }
 int32_t openstallone::LevScorMul(int32_t v) { return v; }
 void openstallone::PlaySfx(int) {}
 void openstallone::KillSfx() {}
@@ -22,11 +22,6 @@ int g_explodeCalls = 0;
 int g_lastAnim[16];
 void openstallone::NmeAnim(EnemyWorld&, int i, int frame) {
   g_lastAnim[i] = frame;
-}
-int openstallone::GetFreeOb(EnemyWorld& w) {
-  for (int j = 0; j < kMaxObjects; ++j)
-    if (!HiBit(w.ob.stat[j], obstat::On)) return j;
-  return -1;
 }
 void openstallone::Arca(EnemyWorld&, int) {}
 void openstallone::ObFlipAn1(EnemyWorld&, int, int) {}
@@ -88,10 +83,11 @@ int main() {
     assert(w3.ob.xpos[5] == 105);
     RunEnemyFrame(w3);
     assert(w3.ob.xpos[5] == 110);
-    RunEnemyFrame(w3);
-    assert(w3.ob.stat[5] == 0);  // lifetime over, torn down
     assert(w3.ob.tectx[5] == -26);  // 110 - 0x80 - 8
     assert(w3.ob.tectw[5] == 0x1c && w3.ob.tecth[5] == 8);
+    RunEnemyFrame(w3);
+    assert(w3.ob.stat[5] == 0);  // lifetime over, torn down
+    assert(w3.ob.tectx[5] == -1);  // nme_detendd0 parks the box
   }
   // Rifleman: level aim at a player on the same row; the fire
   // pattern's first byte fires a bullet to the right.
@@ -113,12 +109,52 @@ int main() {
     assert(w6.ob.tmp2[5] == 2);  // 3 o'clock
     assert(g_lastAnim[5] == 3);  // recoil frame
     assert(HiByte(w6.ob.tmp3[5]) == 6);
-    assert(w6.ob.type[1] == 9);  // bullet2 in the free slot
-    assert(w6.ob.xpos[1] == 140 && w6.ob.ypos[1] == 64);  // spawned at 136, then nr10 moves it +4 (xspd nibble) the same frame
-    assert(HiByte(w6.ob.stat2[1]) == 64);  // rfl_spdxy[2]
+    assert(w6.ob.type[15] == 9);  // bullet2 in the highest free slot
+    assert(w6.ob.xpos[15] == 136 && w6.ob.ypos[15] == 64);
+    assert(HiByte(w6.ob.stat2[15]) == 64);  // rfl_spdxy[2]
     RunEnemyFrame(w6);  // recovery countdown, no second shot
     assert(HiByte(w6.ob.tmp3[5]) == 5);
-    assert(w6.ob.type[2] == 0);
+    assert(w6.ob.type[14] == 0);
+  }
+  // Uziman: init poses the stand frame and loads the gunauto
+  // table; a light head hit routes to the hit state.
+  {
+    EnemyWorld w7;
+    SetOn(w7, 0, ActorType::Player);
+    SetOn(w7, 7, ActorType::Uziman);
+    w7.ob.stat2[7] = 7;  // id 7, varia 0
+    RunEnemyFrame(w7);
+    assert(w7.ob.types[7] == 19);
+    assert(g_lastAnim[7] == 25);  // uzi_stnd_anm[0]
+    assert(w7.nme[7].aiTable == kAi_AIGUNAUTO_0);
+    SetHiBit(w7.ob.stat[7], obstat::Ouch, true);
+    RunEnemyFrame(w7);
+    assert(LoByte(w7.ob.tmp1[7]) == 2);  // hit state
+    assert(w7.ob.anm[7] == kAnim_uzi_hithi_anm);
+  }
+  // AI helpers: z-limits window and the joytable stepper.
+  {
+    EnemyWorld w8;
+    SetOn(w8, 0, ActorType::Player);
+    SetOn(w8, 3, ActorType::Enemy);
+    w8.ob.stat2[3] = 3;  // id 3 -> record 3
+    w8.plr = 0;
+    w8.ob.feet[0] = 100;
+    w8.ob.feet[3] = 105;
+    assert(InZLimits(w8, 3));
+    w8.ob.feet[3] = 106;
+    assert(!InZLimits(w8, 3));
+    NmeRecord& rec = w8.nme[3];
+    rec.actTab = kAction_GUNAUTO_FIRE;
+    AiJoytable(w8, 3);
+    assert(w8.nmeJoy == 1);  // up -> bits[0]
+    AiJoytable(w8, 3);
+    assert(w8.nmeJoy == 64);  // but_a -> bits[6]
+    AiJoytable(w8, 3);
+    AiJoytable(w8, 3);
+    AiJoytable(w8, 3);  // but_0: wait code
+    assert(w8.nmeJoy == -1);
+    assert(rec.Byte(nme_rec::kDelay) == 12);
   }
   // Knife: fixed 0x50 lifetime, frame is the knife sprite (16).
   {
