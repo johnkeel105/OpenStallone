@@ -432,7 +432,7 @@ wipe_sprts,MAIN.S,,table,render: Blast16 absorbs,reimpl
 clrvram,MISC.S,bsr/jsr,,game logic: convert,todo
 cold_start,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 thestart,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
-add_nme_score,NMES.S,bsr/jsr,,game logic: convert,todo
+add_nme_score,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ai_control,NMES.S,bsr/jsr,,game logic: convert,todo
 ai_control1,NMES.S,bsr/jsr,,game logic: convert,todo
 ai_joytable,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -441,11 +441,11 @@ arca,NMES.S,bsr/jsr,,game logic: convert,todo
 ava_move,NMES.S,bsr/jsr,,game logic: convert,todo
 bat_anim,NMES.S,bsr/jsr,,game logic: convert,todo
 block_down,NMES.S,bsr/jsr,,game logic: convert,todo
-boss_clr,NMES.S,bsr/jsr,,game logic: convert,todo
+boss_clr,NMES.S,bsr/jsr,,game logic: convert,reimpl
 box_anim,NMES.S,bsr/jsr,,game logic: convert,todo
 box_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
 box_bit,NMES.S,bsr/jsr,,game logic: convert,todo
-change_lev,NMES.S,bsr/jsr,,game logic: convert,todo
+change_lev,NMES.S,bsr/jsr,,game logic: convert,reimpl
 chk_offscrn,NMES.S,bsr/jsr,,game logic: convert,todo
 chopi,NMES.S,,table,game logic: convert,todo
 cmp_anim,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -467,8 +467,8 @@ gc2,NMES.S,bsr/jsr,,game logic: convert,todo
 get_1st_frm,NMES.S,bsr/jsr,,game logic: convert,todo
 get_abov_belo,NMES.S,bsr/jsr,,game logic: convert,todo
 get_ai_table,NMES.S,bsr/jsr,,game logic: convert,todo
-get_frm,NMES.S,bsr/jsr,,game logic: convert,todo
-get_frm1,NMES.S,,table,game logic: convert,todo
+get_frm,NMES.S,bsr/jsr,,game logic: convert,reimpl
+get_frm1,NMES.S,,table,game logic: convert,reimpl
 get_map_d3,NMES.S,bsr/jsr,,game logic: convert,todo
 get_nme_data,NMES.S,bsr/jsr,,game logic: convert,todo
 get_nme_data_d1,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -480,7 +480,7 @@ get_plr_bit,NMES.S,bsr/jsr,,game logic: convert,todo
 get_prox_x,NMES.S,bsr/jsr,,game logic: convert,todo
 get_prox_y,NMES.S,bsr/jsr,,game logic: convert,todo
 get_rnd_pos,NMES.S,bsr/jsr,,game logic: convert,todo
-get_varia,NMES.S,bsr/jsr,,game logic: convert,todo
+get_varia,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_x_spd,NMES.S,bsr/jsr,,game logic: convert,todo
 get_xs,NMES.S,bsr/jsr,,game logic: convert,todo
 get_y_spd,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -549,7 +549,7 @@ nme_ccc,NMES.S,bsr/jsr,,game logic: convert,todo
 nme_clr,NMES.S,bsr/jsr,,game logic: convert,todo
 nme_clr_bit,NMES.S,bsr/jsr,,game logic: convert,todo
 nme_clrclr,NMES.S,bsr/jsr,,game logic: convert,todo
-nme_dead,NMES.S,,table,game logic: convert,todo
+nme_dead,NMES.S,,table,game logic: convert,reimpl
 nme_det_base,NMES.S,bsr/jsr,,game logic: convert,todo
 nme_det_base2,NMES.S,bsr/jsr,,game logic: convert,todo
 nme_detendd0,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -587,7 +587,7 @@ nr36,NMES.S,,table,game logic: convert,todo
 nr37,NMES.S,,table,game logic: convert,todo
 nr38,NMES.S,,table,game logic: convert,todo
 nr39,NMES.S,,table,game logic: convert,todo
-nr4,NMES.S,,table,game logic: convert,todo
+nr4,NMES.S,,table,game logic: convert,reimpl
 nr40,NMES.S,,table,game logic: convert,todo
 nr41,NMES.S,,table,game logic: convert,todo
 nr42,NMES.S,,table,game logic: convert,todo
@@ -598,16 +598,16 @@ nr46,NMES.S,,table,game logic: convert,todo
 nr47,NMES.S,,table,game logic: convert,todo
 nr48,NMES.S,,table,game logic: convert,todo
 nr49,NMES.S,,table,game logic: convert,todo
-nr5,NMES.S,,table,game logic: convert,todo
+nr5,NMES.S,,table,game logic: convert,reimpl
 nr50,NMES.S,,table,game logic: convert,todo
 nr51,NMES.S,,table,game logic: convert,todo
 nr52,NMES.S,,table,game logic: convert,todo
 nr53,NMES.S,,table,game logic: convert,todo
-nr6,NMES.S,,table,game logic: convert,todo
-nr7,NMES.S,,table,game logic: convert,todo
+nr6,NMES.S,,table,game logic: convert,reimpl
+nr7,NMES.S,,table,game logic: convert,reimpl
 nr8,NMES.S,,table,game logic: convert,todo
 nr9,NMES.S,,table,game logic: convert,todo
-ob_control,NMES.S,bsr/jsr,,game logic: convert,todo
+ob_control,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ob_fall1,NMES.S,bsr/jsr,,game logic: convert,todo
 ob_flip_an_1,NMES.S,bsr/jsr,,game logic: convert,todo
 ob_homer2,NMES.S,,table,game logic: convert,todo
@@ -734,7 +734,7 @@ tra_fall,NMES.S,,table,game logic: convert,todo
 tra_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
 trig_a_nme,NMES.S,bsr/jsr,,game logic: convert,todo
 tst_side,NMES.S,bsr/jsr,,game logic: convert,todo
-turn_ob_off,NMES.S,bsr/jsr,,game logic: convert,todo
+turn_ob_off,NMES.S,bsr/jsr,,game logic: convert,reimpl
 uzi_anim,NMES.S,bsr/jsr,,game logic: convert,todo
 uzi_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
 uzi_bit,NMES.S,bsr/jsr,,game logic: convert,todo
