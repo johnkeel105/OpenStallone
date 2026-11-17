@@ -111,6 +111,15 @@ struct EnemyWorld {
   bool plrFalldeath = false, disabLeftright = false;
   uint8_t ledgeFallFlg = 0;
   int16_t plrXSpd = 0, plrYSpd = 0;
+  // Prop/generator globals (NMES.S).
+  int8_t logStage = 0;    // log_stage: shared log cycle flag
+  uint8_t batId = 0;      // bat_id: batgen spawn counter
+  bool batsOn = false;    // bats_on
+  bool onLift = false;    // on_lift
+  bool jumpFlg = false;   // jump_flg
+  int16_t pixX = 0;       // pix_x: plane pixel scroll
+  uint8_t chopNrg = 0;    // chop_nrg: chopper boss energy
+  uint8_t cchopThrow = 0; // cchop_throw: chopper throw mode
   bool chopFreak = false;  // chop_freak
   int16_t mapYP = 0;       // map_y_p
   int16_t mapXP = 0;       // map_x_p
@@ -194,8 +203,16 @@ inline constexpr int kSfxKhkHiKick = 56;    // khk_hikick_sfx
 inline constexpr int kJoyUp = 0, kJoyDown = 1, kJoyLeft = 2,
                      kJoyRight = 3, kJoyButB = 4, kJoyButC = 5,
                      kJoyButA = 6, kJoyBut0 = 8;
-// Chopper-level rifle fire (rf_set; chopper batch).
+// Rockfall spawn (rf_set, NMES.S): used by the rockfall
+// generator and as the chopper levels' rifle-fire gate.
 void RfSet(EnemyWorld& w, int i);
+// Music start (the GEMS `music` macro): the audio layer
+// owns song playback; sfx go through PlaySfx.
+void PlayMusic(int id);
+// Stepping off a lift (soff3 / soff_lift, NMES.S): player
+// physics, hooked until the player batch lands.
+void Soff3(EnemyWorld& w, int i);
+void SoffLift(EnemyWorld& w, int i);
 // Lift carry detection (lift_detect, NMES.S) and the player
 // carry nudges (mv_p_l1/mv_p_r1/mv_p_ulft/mv_p_dlft,
 // GAME.S): both belong to the player physics system.
@@ -208,7 +225,7 @@ void MvPDlft(EnemyWorld& w, int i);
 // Sprite table selections (nme_handles et al).
 inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3,
                      kSprKnf = 4, kSprExp = 5, kSprDyn = 6, kSprRok = 7,
-                     kSprCmp = 8;
+                     kSprCmp = 8, kSprLog = 9, kSprBat = 10;
 inline constexpr int kSfxStrThrow = 34, kSfxExplosion2 = 51;
 // Knifeman / dynaman sfx (CLIFHANG.S).
 inline constexpr int kSfxKnfJump = 37, kSfxKnfJumpk = 19,
@@ -266,6 +283,27 @@ void MoveLiftX(EnemyWorld& w, int i);
 void MoveLiftY(EnemyWorld& w, int i);
 void MoveLiftX1(EnemyWorld& w, int i);
 void MoveLiftY1(EnemyWorld& w, int i);
+void Nr31Log(EnemyWorld& w, int i);
+void Nr32Splash(EnemyWorld& w, int i);
+void Nr33Log2(EnemyWorld& w, int i);
+void Nr34Wfall(EnemyWorld& w, int i);
+void Nr35Batgen(EnemyWorld& w, int i);
+void Nr36Bat(EnemyWorld& w, int i);
+void Nr37Stalag(EnemyWorld& w, int i);
+void Nr38Rockgen(EnemyWorld& w, int i);
+void Nr39Rockfall(EnemyWorld& w, int i);
+void Nr41Plank(EnemyWorld& w, int i);
+void Nr42Ledge(EnemyWorld& w, int i);
+void Nr43Ice(EnemyWorld& w, int i);
+void Nr44Case(EnemyWorld& w, int i);
+void Nr50Levchange(EnemyWorld& w, int i);
+void Nr51Cdamage(EnemyWorld& w, int i);
+void Nr52Cflame(EnemyWorld& w, int i);
+void Nr53Cshatter(EnemyWorld& w, int i);
+void SetSplash(EnemyWorld& w, int i, int count);
+void SetShatter(EnemyWorld& w, int i);
+void ObFall1(EnemyWorld& w, int i);
+void MobX(EnemyWorld& w, int i, int spd);
 void SetBigrock(EnemyWorld& w, int i);
 void Nr21Knifeman2(EnemyWorld& w, int i);
 bool ChkOffscrn(EnemyWorld& w, int i);

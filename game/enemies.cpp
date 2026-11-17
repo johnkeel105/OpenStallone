@@ -425,29 +425,29 @@ const ActorFn kActorRout[55] = {
     nullptr,        // 29 nr28 qualen boss
     nullptr,        // 30 nr29 travers boss
     Nr30Rifleman2,  // 31 nr30 rifleman 2
-    nullptr,        // 32 nr31 log
-    nullptr,        // 33 nr32 splash
-    nullptr,        // 34 nr33 log 2
-    nullptr,        // 35 nr34 waterfall splash
-    nullptr,        // 36 nr35 bat generator
-    nullptr,        // 37 nr36 bat
-    nullptr,        // 38 nr37 stalagmite
-    nullptr,        // 39 nr38 rockfall generator
+    Nr31Log,        // 32 nr31 log
+    Nr32Splash,     // 33 nr32 splash
+    Nr33Log2,       // 34 nr33 log 2
+    Nr34Wfall,      // 35 nr34 waterfall splash
+    Nr35Batgen,     // 36 nr35 bat generator
+    Nr36Bat,        // 37 nr36 bat
+    Nr37Stalag,     // 38 nr37 stalagmite
+    Nr38Rockgen,    // 39 nr38 rockfall generator
     nullptr,        // 40 nr39 rockfall
     nullptr,        // 41 nr40 chopper boss
-    nullptr,        // 42 nr41 plank
-    nullptr,        // 43 nr42 ledge
-    nullptr,        // 44 nr43 ice
-    nullptr,        // 45 nr44 money case
-    nullptr,        // 46 nr45 chopper rifleman
+    Nr41Plank,      // 42 nr41 plank
+    Nr42Ledge,      // 43 nr42 ledge
+    Nr43Ice,        // 44 nr43 ice
+    Nr44Case,       // 45 nr44 money case
+    Nr30Rifleman2,  // 46 nr45 chopper rifleman
     nullptr,        // 47 nr46 chopper dynamite
     nullptr,        // 48 nr47 strongman boss
     nullptr,        // 49 nr48 kungfu boss
     nullptr,        // 50 nr49 boxer boss
-    nullptr,        // 51 nr50 level change
-    nullptr,        // 52 nr51 chopper damage
-    nullptr,        // 53 nr52 chopper flame
-    nullptr,        // 54 nr53 chopper glass
+    Nr50Levchange,  // 51 nr50 level change
+    Nr51Cdamage,    // 52 nr51 chopper damage
+    Nr52Cflame,     // 53 nr52 chopper flame
+    Nr53Cshatter,   // 54 nr53 chopper glass
 };
 
 // ---- Enemy data records, animation engine, gunmen ----
@@ -2856,7 +2856,7 @@ void SetExplode(EnemyWorld& w, int i) {
   ob.wido[s] = 8;
   ob.higo[s] = 8;
   ob.ram[s] = static_cast<uint16_t>(ob.ram[i] + 0xa00);  // dyn_len
-  NmeDetBase(w, s, -0x18, -0x20, 0x30, 0x40, 0, -12);
+  NmeDetBase(w, s, 0, -0x18, -0x20, 0x30, 0x40, -12);
 }
 
 namespace {
@@ -3058,7 +3058,7 @@ void Nr17Rock(EnemyWorld& w, int i) {
   }
   const int phase = LoByte(ob.tmp6[i]);
   if (phase == 3) {
-    NmeDetBase(w, i, -0x10, -0x18, 0x20, 0x18, 0, -13);
+    NmeDetBase(w, i, 0, -0x10, -0x18, 0x20, 0x18, -13);
     Arca(w, i);
     RockTst(w, i);
     return;
@@ -3096,7 +3096,7 @@ void Nr17Rock(EnemyWorld& w, int i) {
     SetRokarc(w, i);
     frmIdx = 1;
   } else if (np == 3) {
-    NmeDetBase(w, i, -0x10, -0x18, 0x20, 0x18, 0, -13);
+    NmeDetBase(w, i, 0, -0x10, -0x18, 0x20, 0x18, -13);
     Arca(w, i);
     RockTst(w, i);
     return;
@@ -3267,7 +3267,7 @@ void Nr23Avahead(EnemyWorld& w, int i) {
                                            {0x16c, 0x5c},
                                            {0x178, 0x64}};
   Objects& ob = w.ob;
-  NmeDetBase(w, i, -0x40, -0x30, 0x40, 0x40, 0, -15);
+  NmeDetBase(w, i, 0, -0x40, -0x30, 0x40, 0x40, -15);
   const int idx = HiByte(ob.tmp1[i]);
   ob.xpos[i] = static_cast<int16_t>(w.avaX - kXYMod[idx][0] + 0x18c);
   ob.ypos[i] = static_cast<int16_t>(w.avaY - kXYMod[idx][1] + 0xec);
@@ -3459,6 +3459,533 @@ void Nr2Lift(EnemyWorld& w, int i) {
         return;
     }
   }
+}
+
+namespace {
+// log_frm: the log's single-frame "sequence" (NMES.S data).
+inline constexpr int16_t kLogFrm[] = {0};
+inline constexpr uint8_t kLogDel[] = {0};
+inline constexpr int16_t kBatgenY[] = {0xe8 + 0x78, 0xf8 + 0x78,
+                                       0x108 + 0x78, 0xe8 + 0x78};
+
+void LogAnim2(EnemyWorld& w, int i) {
+  w.spriteSet = kSprLog;
+  w.ob.anm[i] = kLogFrm;
+  w.ob.del[i] = kLogDel;
+  Nme1Frame(w, i, kLogFrm);
+}
+}  // namespace
+
+// mobx: the shared tail of move_ob_x — shift x by a raw
+// speed in the stat1_a XMoveDir sense.
+void MobX(EnemyWorld& w, int i, int spd) {
+  Objects& ob = w.ob;
+  if (LoBit(ob.stat1[i], obstat1_a::XMoveDir))
+    ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - spd);
+  else
+    ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + spd);
+}
+
+// ob_fall1: fall under move_ob_y, speeding up every
+// fourth frame (stat2 speed byte +1).
+void ObFall1(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  MoveObY(w, i);
+  if ((LoByte(ob.tmp1[i]) & 3) == 0)
+    SetHiByte(ob.stat2[i], static_cast<uint8_t>(HiByte(ob.stat2[i]) + 1));
+}
+
+// set_splash: spawn a Splash object at the log's position.
+void SetSplash(EnemyWorld& w, int i, int count) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  ob.xpos[s] = ob.xpos[i];
+  ob.ypos[s] = ob.ypos[i];
+  ob.stat[s] = 0x1100;
+  ob.stat1[s] = 0x0042;
+  ob.stat2[s] = 0;
+  ob.type[s] = static_cast<uint8_t>(ActorType::Splash);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Splash);
+  ob.feet[s] = static_cast<int16_t>(ob.feet[i] + 8);
+  ob.tmp1[s] = 0;
+  SetHiByte(ob.tmp2[s], static_cast<uint8_t>(count));
+  GetFrm(w, s, 0);
+  PlaySfx(31);  // watersplash_s
+}
+
+namespace {
+void SetLog(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiByte(ob.tmp2[i], 0x44);
+  LogAnim2(w, i);
+  ob.feet[i] = -2;
+}
+}  // namespace
+
+// nr31: waterfall log. Falls on a 0x44-frame cycle timed
+// by the shared log_stage global; splashes at 0x10.
+void Nr31Log(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp4[i] = static_cast<uint16_t>(ob.xpos[i]);
+    ob.tmp5[i] = static_cast<uint16_t>(ob.ypos[i]);
+    w.logStage = 0;
+    SetLog(w, i);
+    return;
+  }
+  if (w.logStage != 0) return;
+  SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) - 1));
+  if (HiByte(ob.tmp2[i]) == 0) {
+    w.logStage = -1;
+    ob.xpos[i] = static_cast<int16_t>(ob.tmp4[i]);
+    ob.ypos[i] = static_cast<int16_t>(ob.tmp5[i]);
+    SetLog(w, i);
+    return;
+  }
+  if (HiByte(ob.tmp2[i]) == 0x10) SetSplash(w, i, 4);
+  MoveObY(w, i);
+}
+
+// nr32: splash. Cycles frames every 8 ticks up to the
+// count set_splash stored, then turns off.
+void Nr32Splash(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiByte(ob.tmp1[i], static_cast<uint8_t>((HiByte(ob.tmp1[i]) + 1) & 7));
+  if (HiByte(ob.tmp1[i]) != 0) return;
+  const int idx = LoByte(ob.tmp1[i]);
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>(idx + 1));
+  if (idx == HiByte(ob.tmp2[i])) {
+    ob.stat[i] = 0;
+    ob.stat1[i] = 0;
+    return;
+  }
+  GetFrm(w, i, idx);
+}
+
+namespace {
+void SetLog2(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiByte(ob.tmp9[i], 0x48);
+  w.spriteSet = kSprLog;
+  SetNmeAnim2(w, i, kAnim_log_flt_anm, kAnimDel_log_flt_del);
+  Nme1Frame(w, i, kAnim_log_flt_anm);
+  ob.feet[i] = -1;
+}
+}  // namespace
+
+// nr33: floating log. Rides the shared log_stage: while
+// negative it bobs on its float animation; then it turns
+// into a lift (lp6) until its timer runs out.
+void Nr33Log2(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!LoBit(ob.stat2[i], obstat2_a::ZTect)) {
+    SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
+    ob.tectx[i] = ob.xpos[i];
+    ob.tecty[i] = ob.ypos[i];
+    SetLog2(w, i);
+    return;
+  }
+  if (w.logStage == 0) return;
+  if (w.logStage > 0) {
+    SetHiByte(ob.tmp9[i], static_cast<uint8_t>(HiByte(ob.tmp9[i]) - 1));
+    if (HiByte(ob.tmp9[i]) != 0) {
+      Nr2Lift(w, i);
+      return;
+    }
+    w.logStage = 0;
+    ob.xpos[i] = ob.tectx[i];
+    ob.ypos[i] = ob.tecty[i];
+    if (w.onLift) {
+      Soff3(w, i);
+      SoffLift(w, i);
+    }
+    SetLog2(w, i);
+    return;
+  }
+  // log_stage < 0: bobbing on the water.
+  if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) {
+    w.logStage = 2;
+    SetHiBit(ob.stat[i], obstat::Set, false);
+    ob.wid[i] = 0xa;
+    ob.hig[i] = 0x28;
+    ob.wido[i] = 0xc;
+    ob.higo[i] = 0;
+    ob.liftPath[i] = 28;  // lp6
+    return;
+  }
+  w.spriteSet = kSprLog;
+  NmeAnimater(w, i);
+}
+
+// nr34: waterfall splash. Cycles 4 frames every 8 ticks,
+// flipping on odd frames.
+void Nr34Wfall(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp1[i] = w.nrndnum;
+  }
+  SetHiByte(ob.tmp1[i], static_cast<uint8_t>((HiByte(ob.tmp1[i]) + 1) & 7));
+  if (HiByte(ob.tmp1[i]) != 0) return;
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>((LoByte(ob.tmp1[i]) + 1) & 3));
+  GetFrm(w, i, LoByte(ob.tmp1[i]));
+  if (LoByte(ob.tmp1[i]) & 1)
+    SetHiBit(ob.stat[i], obstat::XFlip, !HiBit(ob.stat[i], obstat::XFlip));
+}
+
+// nr35: bat generator. Walks the ai_tablebats byte script;
+// a nonzero byte spawns a bat at a random height.
+void Nr35Batgen(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    w.batId = 1;
+    return;
+  }
+  if (HiByte(ob.tmp2[i]) != 0) {
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) - 1));
+    return;
+  }
+  GetAiTable(w, i, kAiTable_AI_TABLEBATS);
+  const NmeRecord& rec = w.nme[GetNmeId(w, i)];
+  if (rec.aiPnt == nullptr) {
+    SetHiByte(ob.tmp2[i], 32);
+    return;
+  }
+  for (;;) {
+    int idx = LoByte(ob.tmp2[i]);
+    SetLoByte(ob.tmp2[i], static_cast<uint8_t>(idx + 1));
+    const int8_t b = rec.aiPnt[idx];
+    if (b < 0) {
+      SetLoByte(ob.tmp2[i], 0);
+      continue;
+    }
+    if (b == 0) break;
+    // Spawn the bat.
+    const int s = GetFreeOb(w);
+    if (s >= 0) {
+      PlaySfx(44);  // batsright_s
+      const int feet = kBatgenY[w.nrndnum & 3];
+      ob.feet[s] = static_cast<int16_t>(feet);
+      ob.ypos[s] = static_cast<int16_t>(feet - 0x24);
+      ob.xpos[s] = static_cast<int16_t>(w.mapXP + 0x58);
+      ob.stat[s] = 0x0302;
+      ob.stat1[s] = 0x0040;
+      ob.stat2[s] = static_cast<uint16_t>(0x2050 + w.batId);
+      ob.ram[s] = static_cast<uint16_t>(0x9f00 + (w.batId - 1) * 0x300);
+      if (++w.batId == 4) w.batId = 1;
+      ob.type[s] = static_cast<uint8_t>(ActorType::Bat);
+      ob.types[s] = static_cast<uint16_t>(ActorType::Bat);
+      SetHiByte(ob.tmp1[s], static_cast<uint8_t>(-6));
+      SetLoByte(ob.tmp1[s], static_cast<uint8_t>(-0x14));
+      ob.tmp3[s] = 0;
+    }
+    break;
+  }
+  SetHiByte(ob.tmp2[i], 32);
+}
+
+// nr36: cave bat. Flies at the player end of the cave;
+// past pix_x $34A0 it plays the boss song once (varia 0).
+void Nr36Bat(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    w.batsOn = false;
+    SetShadow(w, i);
+    DeclareType(w, i);
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetNmeAnim2(w, i, kAnim_bat_anm, kAnimDel_bat_del);
+    if (w.pixX < 0x34a0) return;
+    if (GetVaria(w, i) == 0) {
+      PlayMusic(8);  // boss_m
+      PlaySfx(45);   // batsleft_s
+    }
+    w.batsOn = true;
+    ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8);
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - 0x14);
+    SetHiByte(ob.tmp3[i], static_cast<uint8_t>(w.nrndnum & 3));
+    SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
+    return;
+  }
+  if (HiByte(ob.tmp3[i]) != 0) {
+    SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(ob.tmp3[i]) - 1));
+    return;
+  }
+  int d2 = 2;
+  if (ob.xpos[i] - w.mapXP < 0x80 + 28 * 8) {
+    d2 = 1;
+    if (w.jumpFlg) d2 += 1;
+    d2 += 1;
+  }
+  MobX(w, i, d2);
+  w.spriteSet = kSprBat;
+  NmeAnimater(w, i);
+  if (w.pixX < 0x34a0)
+    NmeDetBase(w, i, 0, -0x10, -0x20, 0x20, 0x20, -34);
+  else
+    NmeDetBase(w, i, 0, -0x10, -0x30, 0x60, 0x40, -34);
+}
+
+// nr37: stalactite. Waits until the player is under it,
+// then falls with a growing speed.
+void Nr37Stalag(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    GetFrm(w, i, 0);
+    ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - 4);
+    return;
+  }
+  if (HiByte(ob.tmp1[i]) == 0) {
+    if (!GetProxX(w, i, 0x28)) return;
+    PlaySfx(64);
+    SetHiByte(ob.tmp1[i], 0xff);
+    SetLoByte(ob.tmp1[i], 0);
+    TurnObOff(w, i);
+    return;
+  }
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>(LoByte(ob.tmp1[i]) + 1));
+  ObFall1(w, i);
+  NmeDetBase(w, i, 0, -0xc, -0x24, 0x10, 0x20, -35);
+}
+
+// rf_set: spawn a rockfall. On chopper levels the x is
+// overridden by cchop_throw; the caller's first frame is
+// refreshed (the chopper rifle-fire visual).
+void RfSet(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  int16_t x = ob.xpos[i];
+  if (w.chopFlg) {
+    if (w.cchopThrow == 1)
+      x = 0x20 + 0x80;
+    else if (w.cchopThrow == 2)
+      x = 0x90 + 0x80;
+    else if (w.cchopThrow == 3)
+      x = 0x60 + 0x80;
+  }
+  ob.xpos[s] = x;
+  ob.ypos[s] = static_cast<int16_t>(w.mapYP + 0x88);
+  ob.stat[s] = 0x1100;
+  ob.stat1[s] = 0x0040;
+  ob.stat2[s] = 0x0380;
+  ob.ram[s] = 0;
+  Get1stFrm(w, i);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Rockfall);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Rockfall);
+}
+
+// nr38: rockfall generator. Walks the ai_tablerocks
+// script; a nonzero byte calls rf_set.
+void Nr38Rockgen(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    return;
+  }
+  if (HiByte(ob.tmp2[i]) != 0) {
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) - 1));
+    return;
+  }
+  GetAiTable(w, i, kAiTable_AI_TABLEROCKS);
+  const NmeRecord& rec = w.nme[GetNmeId(w, i)];
+  if (rec.aiPnt != nullptr) {
+    for (;;) {
+      int idx = LoByte(ob.tmp2[i]);
+      SetLoByte(ob.tmp2[i], static_cast<uint8_t>(idx + 1));
+      const int8_t b = rec.aiPnt[idx];
+      if (b < 0) {
+        SetLoByte(ob.tmp2[i], 0);
+        continue;
+      }
+      if (b == 0) break;
+      RfSet(w, i);
+      break;
+    }
+  }
+  SetHiByte(ob.tmp2[i], 32);
+}
+
+// nr39: rockfall. Falls under move_ob_y with a big
+// strike box.
+void Nr39Rockfall(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp3[i] = 0;
+    GetFrm(w, i, 0);
+    PlaySfx(57);  // rockslide_s
+    return;
+  }
+  MoveObY(w, i);
+  NmeDetBase(w, i, 0, -0xc, -0x50, 0x18, 0x48, -36);
+}
+
+// nr41: plank. A lift (lp4) that cracks (woodbreak) once
+// its path switches to the fall macro.
+void Nr41Plank(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!LoBit(ob.stat2[i], obstat2_a::ZTect)) {
+    SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
+    ob.feet[i] = -1;
+    GetFrm(w, i, w.levnum == 4 ? 0 : 2);
+    ob.wid[i] = 6;
+    ob.hig[i] = 0x28;
+    ob.wido[i] = 0xc;
+    ob.higo[i] = 0;
+    ob.liftPath[i] = 20;  // lp4
+    return;
+  }
+  if (ob.liftPath[i] == 12 && !HiBit(ob.stat[i], obstat::Set)) {
+    PlaySfx(47);  // woodbreak_s
+    GetFrm(w, i, w.levnum == 4 ? 1 : 3);
+  }
+  Nr2Lift(w, i);
+}
+
+// nr42: ledge. A lift (lp1) that cracks when the ledge
+// fall flag fires (set by a lift's wt2).
+void Nr42Ledge(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!LoBit(ob.stat2[i], obstat2_a::ZTect)) {
+    SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
+    ob.feet[i] = -1;
+    GetFrm(w, i, 0);
+    ob.wid[i] = 0xa;
+    ob.hig[i] = 0x28;
+    ob.wido[i] = 0xb;
+    ob.higo[i] = 0;
+    ob.liftPath[i] = 0;  // lp1
+    return;
+  }
+  if (w.ledgeFallFlg != 0) {
+    w.ledgeFallFlg = 0;
+    PlaySfx(50);  // ledgecrack_s
+  }
+  Nr2Lift(w, i);
+}
+
+// nr43: ice. A lift whose path is chosen by varia
+// (ice_path: lp2 / lp3).
+void Nr43Ice(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!LoBit(ob.stat2[i], obstat2_a::ZTect)) {
+    SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
+    ob.feet[i] = -1;
+    GetFrm(w, i, 0);
+    ob.wid[i] = 6;
+    ob.hig[i] = 0x18;
+    ob.wido[i] = 0xe;
+    ob.higo[i] = -0xa;
+    ob.liftPath[i] = static_cast<uint16_t>(GetVaria(w, i) == 0 ? 4 : 8);
+    return;
+  }
+  Nr2Lift(w, i);
+}
+
+// nr44: money case. Touch it (proximity) to end the
+// level via change_lev.
+void Nr44Case(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    GetFrm(w, i, w.levnum == 2 ? 0 : w.levnum == 3 ? 1 : 2);
+    return;
+  }
+  if (!GetProxX(w, i, 0x30)) return;
+  ChangeLev(w);
+}
+
+// nr50: level-change trigger (proximity box).
+void Nr50Levchange(EnemyWorld& w, int i) {
+  if (!GetProxY(w, i, 0x10)) return;
+  if (!GetProxX(w, i, 0x30)) return;
+  ChangeLev(w);
+}
+
+// set_shatter: spawn a Cshatter at the damage point.
+void SetShatter(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  ob.stat[s] = 0x3100;
+  ob.stat1[s] = 0x0042;
+  ob.stat2[s] = 0x000f;
+  ob.xpos[s] = ob.xpos[i];
+  ob.ypos[s] = static_cast<int16_t>(ob.ypos[i] + w.mapYP - w.pixYB);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Cshatter);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Cshatter);
+}
+
+// nr51: chopper damage point. At energy thresholds by
+// varia it shatters (spawning a Cshatter).
+void Nr51Cdamage(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetLoBit(ob.stat[i], obstat_a::Null, true);
+    ob.tmp1[i] = 0;
+    if (GetVaria(w, i) != 0) return;
+    ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + 4);
+    return;
+  }
+  if (!LoBit(ob.stat[i], obstat_a::Null)) return;
+  const int v = GetVaria(w, i);
+  const bool trig = v == 0   ? w.chopNrg == 56 - 36 - 9
+                    : v == 1 ? w.chopNrg == 56 - 36
+                             : static_cast<int8_t>(w.chopNrg) <= 56 - 18;
+  if (!trig) return;
+  SetLoBit(ob.stat[i], obstat_a::Null, false);
+  GetFrm(w, i, v);
+  SetShatter(w, i);
+  PlaySfx(49);  // glassbreak_s
+}
+
+// nr52: chopper flame. Ignites at energy thresholds by
+// varia, then flickers random frames.
+void Nr52Cflame(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetLoBit(ob.stat[i], obstat_a::Null, true);
+    ob.tmp1[i] = 0;
+    return;
+  }
+  if (LoBit(ob.stat[i], obstat_a::Null)) {
+    const int v = GetVaria(w, i);
+    const bool trig = v == 0   ? w.chopNrg == 56 - 36 - 14
+                      : v == 1 ? w.chopNrg == 56 - 36 - 9
+                               : static_cast<int8_t>(w.chopNrg) <= 56 - 36;
+    if (!trig) return;
+    SetLoBit(ob.stat[i], obstat_a::Null, false);
+    GetFrm(w, i, w.nrndnum & 1);
+    return;
+  }
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>((LoByte(ob.tmp1[i]) + 1) & 3));
+  if (LoByte(ob.tmp1[i]) != 0) return;
+  GetFrm(w, i, w.nrndnum & 1);
+}
+
+// nr53: chopper glass shatter. Falls, accelerating
+// every 8 frames.
+void Nr53Cshatter(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp1[i] = 0;
+    return;
+  }
+  GetFrm(w, i, 0);
+  SetHiByte(ob.tmp1[i], static_cast<uint8_t>((HiByte(ob.tmp1[i]) + 1) & 7));
+  if (HiByte(ob.tmp1[i]) == 0)
+    SetLoByte(ob.tmp1[i], static_cast<uint8_t>(LoByte(ob.tmp1[i]) + 1));
+  ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + LoByte(ob.tmp1[i]));
 }
 
 // nr14: explosion. Plays once and turns off; on chopper
