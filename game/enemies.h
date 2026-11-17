@@ -76,6 +76,22 @@ inline constexpr int kLastX = 34;    // .w
 inline constexpr int kLastY = 36;    // .w
 }  // namespace nme_rec
 
+// ---- Trigger/spawn system (TRIGGER.S) ----
+// One spawn-table entry (trig_len = 8 bytes in the
+// original layout, TRIGEQUS.S) and its data entry
+// (trig_dat_len = 14). The terminator entry has
+// pal/typ both 0xFF.
+struct TriggerDef {
+  int8_t pal;
+  uint8_t typ;
+  int16_t x, y;
+  uint8_t nrg, varia;
+};
+struct TriggerDat {
+  uint16_t st, st1, st2, ram;
+  uint8_t tmp1, tmp1a, tmp2, tmp2a, tmp3, tmp3a;
+};
+
 struct EnemyWorld {
   Objects ob;
   NmeRecord nme[kMaxObjects];  // nme1_data..nme16_data, by id
@@ -164,6 +180,17 @@ struct EnemyWorld {
   const uint8_t* mapBuff = nullptr;
   int mapWideBytes = 0;
   const uint8_t* detectTab = nullptr;
+  // Trigger system state (TRIGGER.S loose RAM).
+  const TriggerDef* trigList = nullptr;  // trigger_tab
+  const TriggerDat* trigDat = nullptr;   // trigger_tab_dat
+  int otTab = 0, cotTab = 0, otdTab = 0, cotdTab = 0;
+  int tmpsOt = 0, tmpsCot = 0, tmpsOtd = 0, tmpsCotd = 0;
+  uint8_t otSet = 0, otSave = 0, otReset = 0, beenALock = 0;
+  uint8_t obNumber = 0, cobNumber = 0, otCnt = 0;
+  uint8_t tmpsObNum = 0, tmpsCobNum = 0;
+  bool disabScroll = false;   // disab_scroll
+  int16_t tAreaX1 = 0, tAreaX1a = 0, tAreaX2 = 0, tAreaX2a = 0;
+  int16_t tAreaY1 = 0, tAreaY1a = 0, tAreaY2 = 0, tAreaY2a = 0;
   int16_t mapXP = 0;       // map_x_p
   int16_t pixXB = 0;       // pix_x_b
   int16_t pixYB = 0;       // pix_y_b
@@ -345,6 +372,16 @@ void Nr41Plank(EnemyWorld& w, int i);
 void Nr42Ledge(EnemyWorld& w, int i);
 void Nr43Ice(EnemyWorld& w, int i);
 void Nr44Case(EnemyWorld& w, int i);
+// ---- Trigger/spawn system (TRIGGER.S) ----
+void ClrObs(EnemyWorld& w);
+void ClrOnOff(EnemyWorld& w);
+void RestoreLifts(EnemyWorld& w);
+void TrigObs(EnemyWorld& w);
+bool TrigIt(EnemyWorld& w);
+void SaveOldTp(EnemyWorld& w);
+void ObsOff(EnemyWorld& w);
+void GTrigArea(EnemyWorld& w);
+
 void Nr40Chopper(EnemyWorld& w, int i);
 bool N40Homer(EnemyWorld& w, int i, int tx, int ty);
 void TrigANme(EnemyWorld& w, int type);

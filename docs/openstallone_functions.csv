@@ -801,15 +801,15 @@ ex_trapf,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 ex_trapv,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 my_initializer,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 reg_set,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
-clr_obs,TRIGGER.S,bsr/jsr,,game logic: convert,todo
-clr_onoff,TRIGGER.S,,table,game logic: convert,todo
-g_trig_area,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+clr_obs,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
+clr_onoff,TRIGGER.S,,table,game logic: convert,reimpl
+g_trig_area,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
 get_free_ob,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
-obs_off,TRIGGER.S,bsr/jsr,,game logic: convert,todo
-restore_lifts,TRIGGER.S,bsr/jsr,,game logic: convert,todo
-save_old_tp,TRIGGER.S,bsr/jsr,,game logic: convert,todo
-trig_obs,TRIGGER.S,bsr/jsr,,game logic: convert,todo
-trigit,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+obs_off,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
+restore_lifts,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
+save_old_tp,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
+trig_obs,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
+trigit,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
 arcfire,WEAPS.S,,table,game logic: convert,todo
 cryst_p,WEAPS.S,,table,game logic: convert,todo
 fireball1,WEAPS.S,,table,game logic: convert,todo

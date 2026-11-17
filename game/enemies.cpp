@@ -4553,6 +4553,260 @@ bool OuDn(EnemyWorld& w, int i, int d1, int d3) {
   return attr != kUndFullSafe;
 }
 
+namespace {
+// rest_tab (TRIGGER.S): per-level lists of obs_onoff
+// indices restore_lifts re-enables (-1 terminated).
+inline constexpr int8_t kRtab4[] = {7, -1};
+inline constexpr int8_t kRtab6[] = {7, 8, 9, 15, 16, 17, 18, -1};
+inline constexpr int8_t kRtabEmpty[] = {-1};
+inline constexpr const int8_t* kRestTab[15] = {
+    kRtabEmpty, kRtabEmpty, kRtabEmpty, kRtabEmpty, kRtab4,
+    kRtabEmpty, kRtab6,     kRtabEmpty, kRtabEmpty, kRtabEmpty,
+    kRtabEmpty, kRtabEmpty, kRtabEmpty, kRtabEmpty, kRtabEmpty};
+}  // namespace
+
+// restore_lifts: re-enable this level's lift triggers
+// after a restart.
+void RestoreLifts(EnemyWorld& w) {
+  if (w.levnum < 0 || w.levnum >= 15) return;
+  const int8_t* tab = kRestTab[w.levnum];
+  for (int k = 0; tab[k] >= 0; ++k) w.obsOnOff[tab[k]] = 0;
+}
+
+// clr_obs: reset the spawn-id list and trigger flags.
+void ClrObs(EnemyWorld& w) {
+  for (int s = 0; s < 16; ++s) w.obOnList[s] = -1;
+  w.otSet = 0;
+  w.otSave = 0;
+}
+
+// clr_onoff: clear all 128 one-shot spawn flags.
+void ClrOnOff(EnemyWorld& w) {
+  for (int k = 0; k < 128; ++k) w.obsOnOff[k] = 0;
+}
+
+// save_old_tp: snapshot the trigger cursors (the game
+// restores them around player death).
+void SaveOldTp(EnemyWorld& w) {
+  w.tmpsOt = w.otTab;
+  w.tmpsCot = w.cotTab;
+  w.tmpsOtd = w.otdTab;
+  w.tmpsCotd = w.cotdTab;
+  w.tmpsObNum = w.obNumber;
+  w.tmpsCobNum = w.cobNumber;
+}
+
+// trigit: try to spawn the current trigger entry.
+// Returns true when the walk must stop (a scroll-lock
+// entry was involved; the original ends tas yes).
+bool TrigIt(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const TriggerDef& def = w.trigList[w.otTab];
+  const TriggerDat& dat = w.trigDat[w.otdTab];
+  const bool isLock = def.typ == static_cast<int>(ActorType::ScrollLock);
+  auto next = [&]() {
+    if (isLock) {
+      w.beenALock = static_cast<uint8_t>(w.beenALock + 1);
+      w.otReset = 0;
+      return true;
+    }
+    return false;
+  };
+  if (w.obsOnOff[w.obNumber] != 0) return next();
+  int x = def.x;
+  int y = def.y;
+  if (x < w.tAreaX1 || x > w.tAreaX2 || y < w.tAreaY1 || y > w.tAreaY2)
+    return next();
+  const int id = dat.st2 & 0xf;
+  if (id != 0) {
+    for (int s = 0; s < 16; ++s)
+      if (w.obOnList[s] == id) return next();
+  }
+  const int s = GetFreeOb(w);
+  if (s < 0) return next();
+  w.obOnList[s] = static_cast<int16_t>(id);
+  x += 0x80;
+  y += 0x80;
+  ob.type[s] = def.typ;
+  if (def.typ == static_cast<int>(ActorType::Kfuboss))
+    SetKynettePalette(w);  // spawn-time kyn_pal copy
+  ob.xpos[s] = static_cast<int16_t>(x);
+  ob.ypos[s] = static_cast<int16_t>(y);
+  ob.frm[s] = 0;
+  ob.feet[s] = static_cast<int16_t>(y);
+  ob.nrg[s] = def.nrg;
+  // stat: the varia goes into the stat low byte (bits
+  // 4-6); varia bit 6 also sets OtherSide, bit 7 moves
+  // the spawn to the screen's left anchor.
+  ob.stat[s] = static_cast<uint16_t>(
+      (dat.st & 0xff00) |
+      static_cast<uint8_t>(LoByte(dat.st) + ((def.varia << 4) & 0xff)));
+  ob.stat1[s] = dat.st1;
+  ob.stat2[s] = dat.st2;
+  if (def.varia & 0x40) SetLoBit(ob.stat1[s], obstat1_a::OtherSide, true);
+  if (def.varia & 0x80)
+    ob.xpos[s] = static_cast<int16_t>(w.mapXP + 0x58);
+  ob.types[s] = static_cast<uint16_t>((dat.tmp3a << 8) | def.typ);
+  ob.ram[s] = dat.ram;
+  ob.tmp1[s] = static_cast<uint16_t>((dat.tmp1 << 8) | dat.tmp1a);
+  if (dat.tmp2 != 0) {
+    if (dat.tmp2 == 1)
+      w.tlockLeft = true;
+    else if (dat.tmp2 == 2)
+      w.tlockRight = true;
+    else if (dat.tmp2 == 3)
+      w.tlockUp = true;
+    else if (dat.tmp2 == 4)
+      w.tlockDown = true;
+  }
+  ob.tmp2[s] = dat.tmp2a;  // high byte cleared
+  ob.tmp3[s] = static_cast<uint16_t>(dat.tmp3 << 8);  // low = pall, cleared
+  ob.tmp4[s] = 0;
+  ob.tmp5[s] = 0;
+  ob.tmp6[s] = 0;
+  ob.tmp7[s] = 0;
+  ob.tmp8[s] = 0;
+  ob.tmp9[s] = w.obNumber;  // high byte 0, low = ob number
+  ob.wid[s] = 0;
+  ob.hig[s] = 0;
+  ob.wido[s] = 0;
+  ob.higo[s] = 0;
+  ob.tectx[s] = -1;
+  ob.tecty[s] = -1;
+  ob.tectw[s] = 0;
+  ob.tecth[s] = 0;
+  NmeRecord& rec = NmeDataFor(w, s);
+  for (int k = 0; k < 32; ++k) rec.b[k] = 0;  // asm clears 32 of 48
+  rec.aiPnt = nullptr;
+  rec.aiTable = nullptr;
+  rec.actTab = nullptr;
+  if (isLock) {
+    w.beenALock = static_cast<uint8_t>(w.beenALock + 1);
+    w.otReset = 0;
+    w.otTab += 1;
+    w.otdTab += 1;
+    w.obNumber = static_cast<uint8_t>(w.obNumber + 1);
+    w.cotTab = w.otTab;
+    w.cotdTab = w.otdTab;
+    w.cobNumber = w.obNumber;
+    w.otSave = 0;
+    return true;
+  }
+  return false;
+}
+
+// trig_obs: walk the level's trigger list, spawning
+// what has entered the trigger area (ot_cnt per call).
+// disab_trigs is 0 in the source, so no master gate.
+void TrigObs(EnemyWorld& w) {
+  if (w.lockLeft || w.lockRight || w.lockUp || w.lockDown) return;
+  if (w.trigList == nullptr || w.trigDat == nullptr) return;
+  if (!w.otSet) {
+    w.otTab = 0;
+    w.cotTab = 0;
+    w.otdTab = 0;
+    w.cotdTab = 0;
+    w.obNumber = 0;
+    w.cobNumber = 0;
+    w.otReset = 0;
+    w.beenALock = 0;
+    w.otSet = 0xff;
+  }
+  uint8_t otDex = w.otCnt;
+  if (!w.otSave) {
+    w.otSave = 0xff;
+    SaveOldTp(w);
+  }
+  for (;;) {
+    if (!w.otReset) {
+      w.otTab = w.cotTab;
+      w.otdTab = w.cotdTab;
+      w.obNumber = w.cobNumber;
+      w.otReset = 0xff;
+    }
+    const TriggerDef& def = w.trigList[w.otTab];
+    if (def.pal == -1 && def.typ == 0xff) {
+      w.otReset = 0;
+      if (w.beenALock) return;
+      w.otSet = 0;
+      w.otSave = 0;
+      return;
+    }
+    if (TrigIt(w)) return;
+    w.otTab += 1;
+    w.otdTab += 1;
+    w.obNumber = static_cast<uint8_t>(w.obNumber + 1);
+    otDex = static_cast<uint8_t>(otDex - 1);
+    if (otDex == 0) return;
+  }
+}
+
+// obs_off: despawn live objects that have left the
+// trigger area (persistent types are exempt).
+void ObsOff(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  if (w.disabScroll) return;
+  for (int s = 15; s >= 0; --s) {
+    if (s == w.plr) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    const int t = ob.type[s];
+    if (t == static_cast<int>(ActorType::Avalanch) ||
+        t == static_cast<int>(ActorType::Avahead) ||
+        t == static_cast<int>(ActorType::Detect) ||
+        t == static_cast<int>(ActorType::Chopper) ||
+        t == static_cast<int>(ActorType::Choprfl) ||
+        t == static_cast<int>(ActorType::Chopdyn) ||
+        t == static_cast<int>(ActorType::Cdamage) ||
+        t == static_cast<int>(ActorType::Cflame) ||
+        t == static_cast<int>(ActorType::Qualen))
+      continue;
+    const int x2 = ob.xpos[s] - 0x80;
+    const int y2 = ob.ypos[s] - 0x80;
+    bool off = false;
+    if (x2 < w.tAreaX1 || x2 > w.tAreaX2) {
+      off = true;
+    } else {
+      if (t != static_cast<int>(ActorType::RockmanRock) && y2 < w.tAreaY1)
+        off = true;
+      else if (y2 >= w.tAreaY2)
+        off = true;
+    }
+    if (!off) continue;
+    ob.stat[s] = 0;
+    ob.stat1[s] = 0;
+    ob.stat2[s] = 0;
+    w.obOnList[s] = -1;
+    NmeDetEndD1(w, s);
+  }
+}
+
+// g_trig_area: compute the trigger window from the map
+// position (level 11 gets a wider x window).
+void GTrigArea(EnemyWorld& w) {
+  int d0 = w.mapXP - 0x20;
+  w.tAreaX1a = static_cast<int16_t>(d0);
+  d0 -= 0x50 - 0x20;
+  w.tAreaX1 = static_cast<int16_t>(d0);
+  d0 += 0x50 + 0x100;
+  w.tAreaX2a = static_cast<int16_t>(d0);
+  d0 += 0x30;
+  w.tAreaX2 = static_cast<int16_t>(d0);
+  if (w.levnum == 11) {
+    w.tAreaX1 = static_cast<int16_t>(w.tAreaX1 - 0x30);
+    w.tAreaX1a = static_cast<int16_t>(w.tAreaX1a - 0x30);
+    w.tAreaX2 = static_cast<int16_t>(w.tAreaX2 + 0x30);
+    w.tAreaX2a = static_cast<int16_t>(w.tAreaX2a + 0x30);
+  }
+  d0 = w.mapYP - 0x20;
+  w.tAreaY1a = static_cast<int16_t>(d0);
+  d0 -= 0x20;
+  w.tAreaY1 = static_cast<int16_t>(d0);
+  d0 = w.mapYP + 0xe0;
+  w.tAreaY2a = static_cast<int16_t>(d0);
+  d0 += 0x40;
+  w.tAreaY2 = static_cast<int16_t>(d0);
+}
+
 // nr14: explosion. Plays once and turns off; on chopper
 // levels it triggers rifle fire mid-animation.
 void Nr14Explosion(EnemyWorld& w, int i) {
