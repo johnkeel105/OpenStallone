@@ -1,0 +1,11 @@
+# Never commit game data. OpenStallone reads the user's own
+# Cliffhanger ROM at runtime; no ROM or extracted asset belongs
+# in this repository. (ROM files use .gen/.smd/.bin extensions
+# or .md for Mega Drive dumps - keep them out of the tree, or
+# in roms/, which is ignored wholesale.)
+roms/
+*.gen
+*.smd
+*.rom
+build/
+out/
