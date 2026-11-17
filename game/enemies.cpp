@@ -57,7 +57,8 @@ void NmeDead(EnemyWorld& w, int i) {
 // nme_invul: invulnerability flicker; falls through to dispatch.
 void NmeInvul(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
-  if (ob.nmeInv[i] == 0) {
+  NmeRecord& rec = NmeDataFor(w, i);
+  if (rec.Byte(nme_rec::kInv) == 0) {
     SetLoBit(ob.stat[i], obstat_a::Null, false);
     SetHiBit(ob.stat1[i], obstat1::Invul, false);
     SetHiBit(ob.stat[i], obstat::Ouch, false);
@@ -65,17 +66,20 @@ void NmeInvul(EnemyWorld& w, int i) {
     return;
   }
   ob.stat[i] = static_cast<uint16_t>(ob.stat[i] ^ 0x0080);  // obnull_ao
-  ob.nmeInv[i]--;
+  rec.SetByte(nme_rec::kInv,
+              static_cast<uint8_t>(rec.Byte(nme_rec::kInv) - 1));
 }
 
 // nme_hit: hit-reaction countdown; falls through to dispatch.
 void NmeHit(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
-  if (ob.nmeHitDn[i] == 0) {
+  NmeRecord& rec = NmeDataFor(w, i);
+  if (rec.Byte(nme_rec::kHitDn) == 0) {
     SetHiBit(ob.stat1[i], obstat1::Hit, false);  // clr_hit
     return;
   }
-  ob.nmeHitDn[i]--;
+  rec.SetByte(nme_rec::kHitDn,
+              static_cast<uint8_t>(rec.Byte(nme_rec::kHitDn) - 1));
   if (i == w.plr) return;
   if ((w.second & 3) != 0) return;
   KfuMove2A(w, i, 1);
@@ -397,8 +401,8 @@ const ActorFn kActorRout[55] = {
     Nr6GunPickup,   // 5 nr6 gun pickup
     Nr7KnifePickup, // 6 nr7 knife pickup
     Nr8Bullet,      // 7 nr8 uzi bullets
-    nullptr,        // 8 nr9 rifleman
-    nullptr,        // 9 nr10 rifleman bullets
+    Nr9Rifleman,    // 8 nr9 rifleman
+    Nr10RflBullet,  // 9 nr10 rifleman bullets
     Nr11Knife,      // 10 nr11 knife
     nullptr,        // 11 nr12 dynamite man
     Nr13Dynamite,   // 12 nr13 dynamite
@@ -420,7 +424,7 @@ const ActorFn kActorRout[55] = {
     nullptr,        // 28 nr27 judo
     nullptr,        // 29 nr28 qualen boss
     nullptr,        // 30 nr29 travers boss
-    nullptr,        // 31 nr30 rifleman 2
+    Nr30Rifleman2,  // 31 nr30 rifleman 2
     nullptr,        // 32 nr31 log
     nullptr,        // 33 nr32 splash
     nullptr,        // 34 nr33 log 2
@@ -445,5 +449,396 @@ const ActorFn kActorRout[55] = {
     nullptr,        // 53 nr52 chopper flame
     nullptr,        // 54 nr53 chopper glass
 };
+
+// ---- Enemy data records, animation engine, gunmen ----
+
+int GetNmeId(const EnemyWorld& w, int i) {
+  return LoByte(w.ob.stat2[i]) & 0xf;
+}
+NmeRecord& NmeDataFor(EnemyWorld& w, int i) {
+  return w.nme[GetNmeId(w, i)];
+}
+
+void DeclareType(EnemyWorld& w, int i) {
+  w.ob.types[i] = w.ob.type[i];
+}
+void SetType(EnemyWorld& w, int i, int type) {
+  w.ob.types[i] = static_cast<uint16_t>(type);
+}
+
+// set_shadow: the spawn-time tmp1 word (shadow configuration)
+// moves to tmp8; tmp1 becomes the fire-pattern state.
+void SetShadow(EnemyWorld& w, int i) {
+  w.ob.tmp8[i] = w.ob.tmp1[i];
+  w.ob.tmp1[i] = 0;
+}
+
+void GetAiTable(EnemyWorld& w, int i, const int8_t* const* table) {
+  NmeDataFor(w, i).aiPnt = table[GetVaria(w, i)];
+}
+
+// nme_det_base: compute object i's detection box from the dbox
+// parameters. Facing left mirrors the x offset (and subtracts
+// the d3 reach); the box origin is screen-relative (-0x80).
+// The ndt value is saved as the record's hit value.
+void NmeDetBase(EnemyWorld& w, int i, int d3, int dx, int dy, int bw, int bh,
+                int ndt) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    if (dx >= 0) dx = -dx;
+    dx -= d3;
+  }
+  ob.tectx[i] = static_cast<int16_t>(ob.xpos[i] - 0x80 + dx);
+  ob.tecty[i] = static_cast<int16_t>(ob.ypos[i] - 0x80 + dy);
+  ob.tectw[i] = static_cast<uint8_t>(bw);
+  ob.tecth[i] = static_cast<uint8_t>(bh);
+  NmeDataFor(w, i).SetWord(nme_rec::kHitVal, static_cast<uint16_t>(ndt));
+}
+void NmeDetBase2(EnemyWorld& w, int i, int d3, int dx, int dy, int bw, int bh,
+                 int ndt) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    if (dx >= 0) dx = -dx;
+    dx -= d3;
+  }
+  ob.tectx[i] = static_cast<int16_t>(ob.xpos[i] - 0x80 + dx + w.mapXP + w.pixXB);
+  ob.tecty[i] = static_cast<int16_t>(ob.ypos[i] - 0x80 + dy + w.mapYP - w.pixYB);
+  ob.tectw[i] = static_cast<uint8_t>(bw);
+  ob.tecth[i] = static_cast<uint8_t>(bh);
+  NmeDataFor(w, i).SetWord(nme_rec::kHitVal, static_cast<uint16_t>(ndt));
+}
+
+void NmeClr(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 0);
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetByte(nme_rec::kHomeX, 0);
+  rec.SetByte(nme_rec::kHomeZ, 0);
+  rec.SetByte(nme_rec::kWalk, 0);
+  rec.SetByte(nme_rec::kWalkS, 0);
+  rec.SetByte(nme_rec::kChkJoy, 0xff);
+  rec.SetByte(nme_rec::kDelay, 0);
+}
+void NmeClrClr(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 0);
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetByte(nme_rec::kDelay, w.bossOn ? 8 : 16);  // boss/nme hit delay
+  rec.SetWord(nme_rec::kAct, 0);
+  rec.SetWord(nme_rec::kSpd, 0);  // clr.l nme_act
+  rec.SetWord(nme_rec::kWflg, 0);
+  rec.SetByte(nme_rec::kHomeX, 0);
+  rec.SetByte(nme_rec::kHomeZ, 0);
+  rec.SetByte(nme_rec::kWalk, 0);
+  rec.SetByte(nme_rec::kWalkS, 0);
+  rec.SetByte(nme_rec::kChkJoy, 0);
+  rec.SetByte(nme_rec::kAttking, 0);
+}
+void NmeClrBit(NmeRecord& rec) {
+  rec.SetWord(nme_rec::kAct, 0);
+  rec.SetWord(nme_rec::kSpd, 0);
+  rec.SetWord(nme_rec::kWflg, 0);
+  rec.SetByte(nme_rec::kChkJoy, 0);
+  rec.SetByte(nme_rec::kDelay, 0);
+  rec.SetByte(nme_rec::kAttking, 0);
+}
+
+// ---- Animation engine ----
+// Sequences are (frame list, delay list) pairs. A negative
+// frame word is a control code: -1 end, -2 repeat, -3 drop
+// detection, -4..-37 a detection strike (the .det ladder).
+void SetNmeAnim2(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del) {
+  w.ob.anm[i] = anm;
+  w.ob.del[i] = del;
+  w.ob.tmp7[i] = 0;
+}
+void SetNmeAnim(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del) {
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;  // running
+  SetNmeAnim2(w, i, anm, del);
+}
+void Nme1Frame(EnemyWorld& w, int i, const int16_t* anm) {
+  NmeAnim(w, i, anm[0]);
+}
+
+namespace {
+struct DetParams {
+  int dx, dy, bw, bh, d3;
+};
+// The animater's strike ladder, keyed by ndt value. ndt -15,
+// -16, -17, -18, -19, -26 and -29..-36 have no rung: the
+// sequence stalls on them (the original falls out of the
+// chain and returns without advancing).
+const DetParams* DetForNdt(int ndt) {
+  static const DetParams kDet1{0x10, -0x20, 0x1a, 0x14, 0x1a};
+  static const DetParams kDet2{0x10, -0x28, 0x18, 0x14, 0x18};
+  static const DetParams kDet3{0x10, -0x10, 0x1e, 0x0c, 0x1e};
+  static const DetParams kDet4{0x10, -0x30, 0x1e, 0x0c, 0x1e};
+  static const DetParams kDet5{0x10, -0x3c, 0x1a, 0x10, 0x1a};
+  static const DetParams kDet6{0x10, -0x40, 0x14, 0x0c, 0x14};
+  static const DetParams kDet8{0x10, -0x44, 0x28, 0x12, 0x28};
+  static const DetParams kDet9{0, -0x44, 0x20, 0x12, 0x20};
+  static const DetParams kDet10{0, -0x34, 0x2e, 0x12, 0x2e};
+  static const DetParams kDet11{0, -0x34, 0x34, 0x12, 0x34};
+  static const DetParams kDet12{0, -0x40, 0x2c, 0x10, 0x2c};
+  static const DetParams kDet13{0, -0x34, 0x2c, 0x18, 0x2c};
+  static const DetParams kDet14{0, -0x40, 0x26, 0x20, 0x26};
+  static const DetParams kDet15{0, -0x40, 0x30, 0x24, 0x2f};
+  static const DetParams kDet16{0, -0x40, 0x34, 0x28, 0x33};
+  static const DetParams kDet17{0, -0x38, 0x3c, 0x10, 0x3c};
+  static const DetParams kDet18{0, -0x3c, 0x32, 0x10, 0x32};
+  static const DetParams kDet19{0, -0x3c, 0x32, 0x12, 0x32};
+  static const DetParams kDet20{-0x0c, -0x28, 0x30, 0x10, 0x18};
+  switch (ndt) {
+    case -4: return &kDet1;
+    case -5: return &kDet2;
+    case -6: return &kDet3;
+    case -7: return &kDet4;
+    case -8: return &kDet5;
+    case -9: return &kDet6;
+    case -10: return &kDet9;  // ndt_7 shares the boxer rung
+    case -11: return &kDet8;
+    case -12: return &kDet9;
+    case -13: return &kDet10;
+    case -14: return &kDet11;
+    case -20: return &kDet12;
+    case -21: return &kDet13;
+    case -22: return &kDet14;
+    case -23: return &kDet15;
+    case -24: return &kDet16;
+    case -25: return &kDet17;
+    case -27: return &kDet18;
+    case -28: return &kDet19;
+    case -37: return &kDet20;
+    default: return nullptr;
+  }
+}
+}  // namespace
+
+void NmeAnimater(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0 || ob.anm[i] == nullptr) {
+    w.newNmeFrm = false;
+    w.noFlag |= 0x80;  // tas no
+    return;
+  }
+  if (HiByte(ob.tmp7[i]) != 0) {
+    DecHiByte(ob.tmp7[i]);
+    w.newNmeFrm = false;
+    w.noFlag |= 0x80;  // tas no
+    return;
+  }
+  w.newNmeFrm = true;
+  // nan1: step the sequence; control codes chain within the call.
+  for (;;) {
+    const int idx = LoByte(ob.tmp7[i]);
+    SetHiByte(ob.tmp7[i], ob.del[i][idx]);
+    const int frame = ob.anm[i][idx];
+    if (frame >= 0) {
+      SetLoByte(ob.tmp7[i], static_cast<uint8_t>(idx + 1));
+      NmeAnim(w, i, frame);
+      w.yesFlag |= 0x80;  // tas yes
+      return;
+    }
+    if (frame == -1) {  // an_nend
+      SetLoByte(ob.tmp7[i], 0xff);
+      w.noFlag |= 0x80;  // tas no
+      return;
+    }
+    if (frame == -2) {  // an_nrpt
+      SetLoByte(ob.tmp7[i], 0);
+      continue;
+    }
+    if (frame == -3) {  // ndt_end
+      NmeDetEndD0(w, i);
+      SetLoByte(ob.tmp7[i], static_cast<uint8_t>(idx + 1));
+      continue;
+    }
+    const DetParams* det = DetForNdt(frame);
+    if (det == nullptr) return;  // no rung: stall
+    NmeDetBase(w, i, det->d3, det->dx, det->dy, det->bw, det->bh, frame);
+    SetLoByte(ob.tmp7[i], static_cast<uint8_t>(idx + 1));
+  }
+}
+
+// ---- Facing and proximity ----
+void MakeFace(EnemyWorld& w, int i) {
+  if (w.plr < 0) return;
+  SetHiBit(w.ob.stat[i], obstat::XFlip, w.ob.xpos[w.plr] < w.ob.xpos[i]);
+}
+int GetObX(const EnemyWorld& w, int obj) { return w.ob.xpos[obj] - 0x80; }
+int GetObY(const EnemyWorld& w, int obj) { return w.ob.ypos[obj] - 0x80; }
+int GetObZ(const EnemyWorld& w, int obj) { return w.ob.feet[obj] - 0x80; }
+bool GetProxX(const EnemyWorld& w, int i, int dist) {
+  if (w.plr < 0) return false;
+  const int e = GetObX(w, i), p = GetObX(w, w.plr);
+  return p >= e - dist && p <= e + dist;
+}
+bool GetProxY(const EnemyWorld& w, int i, int dist) {
+  if (w.plr < 0) return false;
+  const int e = GetObY(w, i), p = GetObY(w, w.plr);
+  return p >= e - dist && p <= e + dist;
+}
+bool GetProxZ(const EnemyWorld& w, int i, int dist) {
+  if (w.plr < 0) return false;
+  const int e = GetObZ(w, i), p = GetObZ(w, w.plr);
+  return p >= e - dist && p <= e + dist;
+}
+bool GetAbovBelo(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  return GetObY(w, w.plr) >= GetObY(w, i);  // "yes" = player below
+}
+
+// ---- Riflemen ----
+void RflAnim(EnemyWorld& w, int i, const int16_t* anm) {
+  w.curAnm = anm;
+  Nme1Frame(w, i, anm);
+}
+
+// rfl_fire: walk the record's fire pattern (tmp1's low byte is
+// the pattern index, its high byte a cooldown). A positive
+// byte fires: recoil pose, recovery timer, spawn the bullet.
+void RflFire(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (HiByte(ob.tmp1[i]) != 0) {
+    DecHiByte(ob.tmp1[i]);
+    return;
+  }
+  const int8_t* pattern = NmeDataFor(w, i).aiPnt;
+  if (pattern == nullptr) return;
+  for (;;) {
+    const int idx = LoByte(ob.tmp1[i]);
+    SetLoByte(ob.tmp1[i], static_cast<uint8_t>(idx + 1));
+    const int8_t step = pattern[idx];
+    if (step < 0) {
+      SetLoByte(ob.tmp1[i], 0);
+      continue;
+    }
+    if (step == 0) {
+      SetHiByte(ob.tmp1[i], 32);  // .fin cooldown
+      return;
+    }
+    break;
+  }
+  if (w.curAnm != nullptr) NmeAnim(w, i, w.curAnm[1]);  // recoil
+  SetHiByte(ob.tmp3[i], 6);
+  const int b = GetFreeOb(w);
+  if (b < 0) return;
+  PlaySfx(kSfxGunD);
+  const int dir = ob.tmp2[i];
+  ob.type[b] = static_cast<uint8_t>(ActorType::Bullet2);
+  ob.stat[b] = 0x1140;  // On|Flown, stat_a 0x40
+  SetHiByte(ob.stat1[b], 0);
+  SetHiByte(ob.stat2[b], kRflSpdxy[dir]);
+  SetLoByte(ob.stat1[b], kRflDirxy[dir]);
+  SetLoBit(ob.stat1[b], obstat1_a::IsProj, true);
+  SetLoByte(ob.stat2[b], 0x80);
+  int y = ob.ypos[i] + kRflXyoffs[dir * 2 + 1];
+  if (w.chopFlg) {
+    SetHiBit(ob.stat[b], obstat::Prior, true);
+    y += w.mapYP - w.pixYB;
+  }
+  ob.ypos[b] = static_cast<int16_t>(y);
+  int x = ob.xpos[i];
+  const bool flip = HiBit(ob.stat[i], obstat::XFlip);
+  if (dir == 0) x += flip ? 0x15 : -0x15;
+  if (dir == 4) x += flip ? -9 : 9;
+  x += kRflXyoffs[dir * 2];
+  if (w.chopFlg) x += w.mapXP + w.pixXB;
+  ob.xpos[b] = static_cast<int16_t>(x);
+  ob.wid[b] = 4;
+  ob.hig[b] = 4;
+  ob.wido[b] = 2;
+  ob.higo[b] = 2;
+  Get1stFrm(w, b);
+}
+
+// nr9: rifleman. Aims in eight directions by the player's
+// proximity, then fires. Only acts while on_ladd_flg is set.
+void Nr9Rifleman(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    GetAiTable(w, i, kAiTableGunman);
+    RflAnim(w, i, kAnim_rfl2_anm);  // 3/9 o'clock
+    return;
+  }
+  if (!w.onLaddFlg) return;
+  if (HiByte(ob.tmp3[i]) != 0) {
+    DecHiByte(ob.tmp3[i]);
+    return;
+  }
+  if (GetProxY(w, i, 0x20)) {
+    // Level with the player: 3/9 o'clock.
+    MakeFace(w, i);
+    ob.tmp2[i] = HiBit(ob.stat[i], obstat::XFlip) ? 6 : 2;
+    RflAnim(w, i, kAnim_rfl2_anm);
+  } else if (GetProxY(w, i, 0x30) || !GetProxX(w, i, 0x20)) {
+    // Diagonal band (or far in both axes): 1/11 or 5/7 o'clock.
+    MakeFace(w, i);
+    if (GetAbovBelo(w, i)) {
+      ob.tmp2[i] = HiBit(ob.stat[i], obstat::XFlip) ? 5 : 3;
+      RflAnim(w, i, kAnim_rfl1_anm);
+    } else {
+      ob.tmp2[i] = HiBit(ob.stat[i], obstat::XFlip) ? 7 : 1;
+      RflAnim(w, i, kAnim_rfl3_anm);
+    }
+  } else {
+    // Near in x, far in y: straight up or down.
+    if (GetAbovBelo(w, i)) {
+      MakeFace(w, i);
+      ob.tmp2[i] = 4;
+      RflAnim(w, i, kAnim_rfl5_anm);  // 6 o'clock
+    } else {
+      ob.tmp2[i] = 0;
+      RflAnim(w, i, kAnim_rfl4_anm);  // 12 o'clock
+    }
+  }
+  RflFire(w, i);
+}
+
+// nr30: rifleman 2 (the chopper gunner). Level aim only.
+void Nr30Rifleman2(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    if (w.chopFlg) ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - 5);
+    SetShadow(w, i);
+    ob.tmp3[i] = 0;
+    GetAiTable(w, i, kAiTableGunman);
+    return;
+  }
+  if (HiByte(ob.tmp3[i]) != 0) {
+    DecHiByte(ob.tmp3[i]);
+    return;
+  }
+  MakeFace(w, i);
+  ob.tmp2[i] = HiBit(ob.stat[i], obstat::XFlip) ? 6 : 2;
+  RflAnim(w, i, kAnim_rfl2_anm);
+  if (w.chopFlg && !w.chopFire) return;
+  RflFire(w, i);
+}
+
+// nr10: the rifleman's bullet. Flickers its frame every other
+// frame (the advance is commented out in the original, so the
+// frame never actually changes); 0xa0-frame lifetime.
+void Nr10RflBullet(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp1[i] = 0xa000;
+    ob.tmp2[i] = 0;
+  }
+  SetLoByte(ob.tmp1[i], static_cast<uint8_t>(LoByte(ob.tmp1[i]) ^ 1));
+  if (LoByte(ob.tmp1[i]) == 0) GetFrm(w, i, ob.tmp2[i]);
+  DecHiByte(ob.tmp1[i]);
+  if (HiByte(ob.tmp1[i]) == 0) {
+    ProjectileFin(w, i);
+    return;
+  }
+  MoveObX(w, i);
+  MoveObY(w, i);
+  NmeDetBase(w, i, 4, -4, -8, 8, 8, -30);  // ndt_27
+}
 
 }  // namespace openstallone

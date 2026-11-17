@@ -90,17 +90,18 @@ struct Objects {
   uint16_t tmp1[kMaxObjects], tmp2[kMaxObjects], tmp3[kMaxObjects]{};
   uint16_t tmp4[kMaxObjects], tmp5[kMaxObjects], tmp6[kMaxObjects]{};
   uint16_t tmp7[kMaxObjects], tmp8[kMaxObjects], tmp9[kMaxObjects]{};
+  // ob_types: the declared actor type word (declare_type).
+  uint16_t types[kMaxObjects]{};
+  // obanm / obdel: current animation sequence + delay list.
+  // The original stores 16-bit-truncated addresses; the port
+  // stores real pointers.
+  const int16_t* anm[kMaxObjects]{};
+  const uint8_t* del[kMaxObjects]{};
   // Detection boxes (obtectxy / obtectwh)
   int16_t tectx[kMaxObjects]{};
   int16_t tecty[kMaxObjects]{};
   uint8_t tectw[kMaxObjects]{};
   uint8_t tecth[kMaxObjects]{};
-  // Per-object enemy-data counters (the record get_nme_data
-  // points at; only its inv/hitdn bytes are touched by the
-  // enemy core — modelled per object, to be reconciled with
-  // the GAME.S data layout when that batch lands).
-  uint8_t nmeInv[kMaxObjects]{};
-  uint8_t nmeHitDn[kMaxObjects]{};
 };
 
 }  // namespace openstallone

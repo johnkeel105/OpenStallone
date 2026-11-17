@@ -76,4 +76,16 @@ inline constexpr const uint8_t* kAnimVec[55] = {kAnim_ann, kAnim_an1, kAnim_ann,
 inline constexpr const uint8_t* kOffXVec[55] = {kAnim_oxn, kAnim_ox1, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_ox3, kAnim_ox4, kAnim_ox5, kAnim_oxn, kAnim_ox5a, kAnim_ox6, kAnim_oxn, kAnim_ox7, kAnim_oxn, kAnim_oxn, kAnim_ox6, kAnim_oxn, kAnim_ox8, kAnim_oxn, kAnim_oxn, kAnim_ox5, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_ox9, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_ox10, kAnim_oxn, kAnim_ox11, kAnim_oxn, kAnim_oxn, kAnim_ox12, kAnim_oxn, kAnim_ox13, kAnim_oxn, kAnim_ox14, kAnim_ox15, kAnim_ox16, kAnim_ox17, kAnim_oxn, kAnim_ox18, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_oxn, kAnim_ox19, kAnim_ox20, kAnim_ox21};
 inline constexpr const uint8_t* kOffYVec[55] = {kAnim_oyn, kAnim_oy1, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oy3, kAnim_oy4, kAnim_oy5, kAnim_oyn, kAnim_oy5a, kAnim_oy6, kAnim_oyn, kAnim_oy7, kAnim_oyn, kAnim_oyn, kAnim_oy6, kAnim_oyn, kAnim_oy8, kAnim_oyn, kAnim_oyn, kAnim_oy5, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oy9, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oy10, kAnim_oyn, kAnim_oy11, kAnim_oyn, kAnim_oyn, kAnim_oy12, kAnim_oyn, kAnim_oy13, kAnim_oyn, kAnim_oy14, kAnim_oy15, kAnim_oy16, kAnim_oy17, kAnim_oyn, kAnim_oy18, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oyn, kAnim_oy19, kAnim_oy20, kAnim_oy21};
 inline constexpr int32_t kNmeScore[55] = {0, 0, 6500, 0, 0, 0, 0, 0, 1500, 0, 0, 2500, 0, 0, 1500, 0, 2500, 0, 0, 2500, 0, 1500, 3500, 0, 0, 0, 5500, 0, 4500, 10000, 10000, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10000, 0, 0, 0, 0, 0, 0, 10000, 10000, 10000, 0, 0, 0, 0};
+inline constexpr uint8_t kRflSpdxy[] = {4, 51, 64, 51, 4, 51, 64, 51};
+inline constexpr uint8_t kRflDirxy[] = {80, 80, 64, 64, 64, 96, 96, 112};
+inline constexpr int16_t kRflXyoffs[] = {0, -68, 8, -60, 36, -36, 36, -4, 0, 8, -36, -4, -38, -36, -10, -60};
+inline constexpr int16_t kAnim_rfl1_anm[] = {0, 1};
+inline constexpr int16_t kAnim_rfl2_anm[] = {2, 3};
+inline constexpr int16_t kAnim_rfl3_anm[] = {4, 6};
+inline constexpr int16_t kAnim_rfl4_anm[] = {5, 7};
+inline constexpr int16_t kAnim_rfl5_anm[] = {8, 9};
+inline constexpr int16_t kAnim_rflhit_anm[] = {10, 11};
+inline constexpr int8_t kAiGunman0[] = {1, 0, 1, 0, 0, 0, 0, 0, 0, -1};
+inline constexpr int8_t kAiGunman1[] = {1, 0, 1, 0, 0, 0, 0, 0, 0, -1};
+inline constexpr const int8_t* kAiTableGunman[8] = {kAiGunman0, kAiGunman1, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 }  // namespace openstallone
