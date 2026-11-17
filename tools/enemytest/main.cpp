@@ -390,6 +390,39 @@ int main() {
     assert(OuDn(w20, 1, 0, 2));     // cell 9 is not safe
     assert(!OuUp(w20, 1, 0, 2));    // row above is safe
   }
+  // Trigger spawn: entry inside the area spawns with
+  // its stat/varia/id applied; the walk stops at the
+  // per-call budget.
+  {
+    static const TriggerDef defs[] = {
+        {0, 19, 0x100, 0x100, 28, 1},   // uziman in area
+        {0, 8, 0x900, 0x100, 28, 0},    // rifleman far away
+        {-1, 0xff, 0, 0, 0, 0},         // terminator
+    };
+    static const TriggerDat dats[] = {
+        {0x1102, 0x0040, 0x0005, 0x9000, 0, 0, 0, 0, 0, 0},
+        {0x1102, 0x0040, 0x0000, 0x9000, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    };
+    EnemyWorld w21;
+    w21.trigList = defs;
+    w21.trigDat = dats;
+    w21.otCnt = 1;
+    w21.tAreaX1 = 0;
+    w21.tAreaX2 = 0x200;
+    w21.tAreaY1 = 0;
+    w21.tAreaY2 = 0x200;
+    TrigObs(w21);
+    int slot = -1;
+    for (int s = 0; s < 16; ++s)
+      if (w21.ob.type[s] == 19) slot = s;
+    assert(slot >= 0);
+    assert(w21.ob.xpos[slot] == 0x180);  // +0x80
+    assert(w21.ob.nrg[slot] == 28);
+    assert(GetVaria(w21, slot) == 1);
+    assert(w21.obOnList[slot] == 5);     // id from st2
+    assert(w21.obNumber == 1);           // budget spent
+  }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
 }
