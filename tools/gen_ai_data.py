@@ -183,6 +183,7 @@ for key in sorted(conts, key=str):
                        f'{{{ptrs}, nullptr, nullptr, nullptr, nullptr, '
                        'nullptr, nullptr};')
         else:
+            ptrs += ', nullptr' * max(0, 8 - len(conts[key]))  # varia 0-7
             out.append(f'inline constexpr const int8_t* kAiTable_{label}[] = {{{ptrs}}};')
     else:
         ptrs = ', '.join(f'kAi_{p}' for p in conts[key])

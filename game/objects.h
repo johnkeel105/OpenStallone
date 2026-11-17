@@ -98,6 +98,9 @@ struct Objects {
   const int16_t* anm[kMaxObjects]{};
   const uint8_t* del[kMaxObjects]{};
   // Detection boxes (obtectxy / obtectwh)
+  // obram: per-object spawn/slot word, copied to spawned
+  // children (set_dynstk).
+  uint16_t ram[kMaxObjects]{};
   int16_t tectx[kMaxObjects]{};
   int16_t tecty[kMaxObjects]{};
   uint8_t tectw[kMaxObjects]{};
