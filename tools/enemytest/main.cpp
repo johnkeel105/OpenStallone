@@ -19,14 +19,11 @@ void openstallone::PlaySfx(int) {}
 void openstallone::KillSfx() {}
 void openstallone::DarkFader(EnemyWorld&) {}
 void openstallone::Randy(EnemyWorld&) {}
-int g_explodeCalls = 0;
 int g_lastAnim[16];
 void openstallone::NmeAnim(EnemyWorld&, int i, int frame) {
   g_lastAnim[i] = frame;
 }
-void openstallone::Arca(EnemyWorld&, int) {}
 void openstallone::ObFlipAn1(EnemyWorld&, int, int) {}
-void openstallone::SetExplode(EnemyWorld&, int) { ++g_explodeCalls; }
 static void SetOn(EnemyWorld& w, int i, ActorType t) {
   w.ob.type[i] = static_cast<uint8_t>(t);
   SetHiBit(w.ob.stat[i], obstat::On, true);
@@ -231,8 +228,25 @@ int main() {
     RunEnemyFrame(w5);  // init frame
     assert(w5.ob.frm[7] == 19);  // an7[2] = dyna3 (levnum 0)
     RunEnemyFrame(w5);           // feet 52 -> 50, ypos >= feet
-    assert(g_explodeCalls == 1);
+    // set_explode spawned a real explosion in the top slot
+    assert(w5.ob.types[15] == 13);
+    assert(w5.ob.stat[15] == 0x0182);
     assert(w5.ob.stat[7] == 0);
+  }
+  // Rockman family: thrower inits with its script table,
+  // the rockpile is static scenery.
+  {
+    EnemyWorld w12;
+    SetOn(w12, 0, ActorType::Player);
+    SetOn(w12, 5, ActorType::Rockman);
+    w12.ob.stat2[5] = 5;
+    RunEnemyFrame(w12);
+    assert(w12.ob.types[5] == 16);
+    assert(w12.nme[5].aiPnt == kBytes_AISTGTHRW_0);
+    SetOn(w12, 6, ActorType::Rockpile);
+    RunEnemyFrame(w12);
+    assert(w12.ob.types[6] == 18);
+    assert(w12.ob.wid[6] == 0x50);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;

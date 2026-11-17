@@ -409,16 +409,16 @@ const ActorFn kActorRout[55] = {
     Nr14Explosion,  // 13 nr14 explosion
     Nr15Knifeman1,  // 14 nr15 knifethrower (dumb)
     Nr11Knife,      // 15 nr11 (alias) thrower's knife
-    nullptr,        // 16 nr16 rockthrower
-    nullptr,        // 17 nr17 rock
-    nullptr,        // 18 nr18 rockpile
+    Nr16Rockman,    // 16 nr16 rockthrower
+    Nr17Rock,       // 17 nr17 rock
+    Nr18Rockpile,   // 18 nr18 rockpile
     Nr19Uziman,     // 19 nr19 uzi gunman
     Nr8Bullet,      // 20 nr8 (alias) uzi bullets
     Nr20Enemy,      // 21 nr20 generic enemy
     Nr21Knifeman2,  // 22 nr21 knifethrower (smart)
     nullptr,        // 23 nr22 avalanche boss
     nullptr,        // 24 nr23 avalanche head
-    nullptr,        // 25 nr24 campfire
+    Nr24Campfire,   // 25 nr24 campfire
     nullptr,        // 26 nr25 strongman
     nullptr,        // 27 nr26 boxer
     nullptr,        // 28 nr27 judo
@@ -2788,6 +2788,379 @@ void Nr12Dynaman(EnemyWorld& w, int i) {
     SetType(w, i, static_cast<int>(ActorType::KungFu));
     KfuAnim2(w, i, kAnim_kfu_stnd_anm);
   }
+}
+
+// arca: the shared arc physics (mobx + fixed-point gravity).
+// tmp2 packs velocity: low byte = speed, high byte = gravity
+// accumulator; tmp3's low byte is gravity; tmp1's high byte
+// is the up/down direction, flipping at the apex.
+void Arca(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int dx = HiByte(ob.tmp4[i]);
+  if (LoBit(ob.stat1[i], obstat1_a::XMoveDir))
+    ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - dx);
+  else
+    ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + dx);
+  if (HiByte(ob.tmp1[i]) == 0) {
+    const int vel = LoByte(ob.tmp2[i]);
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + vel);
+    if (static_cast<int8_t>(vel) < 6) {
+      const int sum = HiByte(ob.tmp2[i]) + LoByte(ob.tmp3[i]);
+      SetHiByte(ob.tmp2[i], static_cast<uint8_t>(sum));
+      if (sum > 0xff) SetLoByte(ob.tmp2[i], static_cast<uint8_t>(vel + 1));
+    }
+  } else {
+    const int diff = HiByte(ob.tmp2[i]) - LoByte(ob.tmp3[i]);
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(diff));
+    if (diff < 0) {
+      const int nv = static_cast<int8_t>(LoByte(ob.tmp2[i])) - 1;
+      SetLoByte(ob.tmp2[i], static_cast<uint8_t>(nv));
+      if (nv <= 0) {
+        SetHiByte(ob.tmp1[i], static_cast<uint8_t>(HiByte(ob.tmp1[i]) ^ 1));
+        ob.tmp2[i] = 0x8000;
+      }
+    }
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - LoByte(ob.tmp2[i]));
+  }
+}
+
+// set_explode: spawn an explosion on the thrower.
+void SetExplode(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  PlaySfx(kSfxExplosion2);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Explosion);
+  ob.stat[s] = 0x0182;
+  ob.stat1[s] = 0x0848;
+  SetHiByte(ob.stat2[s], 0);
+  SetLoByte(ob.stat2[s], static_cast<uint8_t>(0x30 | (GetNmeId(w, i) + 1)));
+  ob.xpos[s] = ob.xpos[i];
+  if (w.chopFlg) {
+    SetLoBit(ob.stat2[s], obstat2_a::ZTect, true);
+    if (!w.chopFreak) {
+      ob.ypos[s] = ob.ypos[i];
+    } else {
+      ob.feet[s] = ob.feet[i];
+      ob.ypos[s] = ob.feet[i];
+    }
+  } else {
+    ob.feet[s] = ob.feet[i];
+    ob.ypos[s] = ob.feet[i];
+  }
+  ob.frm[s] = 0;
+  SetHiByte(ob.tmp8[s], static_cast<uint8_t>(-6));
+  SetLoByte(ob.tmp8[s], static_cast<uint8_t>(-16));
+  ob.wid[s] = 0x20;
+  ob.hig[s] = 0x30;
+  ob.wido[s] = 8;
+  ob.higo[s] = 8;
+  ob.ram[s] = static_cast<uint16_t>(ob.ram[i] + 0xa00);  // dyn_len
+  NmeDetBase(w, s, -0x18, -0x20, 0x30, 0x40, 0, -12);
+}
+
+namespace {
+// Single-word frame "sequences" (NANIMDAT.S dc.w data).
+constexpr int16_t kRokStndFrm[] = {16};
+constexpr int16_t kRokPileFrm[] = {0};
+void RokAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprRok;
+  NmeAnimater(w, i);
+}
+void RokAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprRok;
+  Nme1Frame(w, i, anm);
+}
+void SetRokHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+               int sfx, bool ko) {
+  SetHiByte(w.ob.tmp1[i], ko ? 2 : 1);
+  PlaySfx(sfx);
+  if (ko) SetHiByte(w.ob.tmp2[i], 0);
+  SetNmeAnim2(w, i, anm, del);
+}
+void SetRokDead(EnemyWorld& w, int i) {
+  SetHiByte(w.ob.tmp1[i], 3);
+  SetNmeAnim2(w, i, kAnim_rok_dead_anm, kAnimDel_rok_dead_del);
+  PlaySfx(kSfxHitGround);
+}
+void RokHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const bool ko = HiBit(ob.stat[i], obstat::Dead) || HiByte(ob.tmp5[i]) >= 8;
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (ko)
+      SetRokHit(w, i, kAnim_rok_kohi_anm, kAnimDel_rok_kohi_del, kSfxStrongHead, true);
+    else
+      SetRokHit(w, i, kAnim_rok_hithi_anm, kAnimDel_rok_hithi_del, kSfxLightHead, false);
+  } else {
+    if (ko)
+      SetRokHit(w, i, kAnim_rok_kolo_anm, kAnimDel_rok_kolo_del, kSfxStrongBody, true);
+    else
+      SetRokHit(w, i, kAnim_rok_hitlo_anm, kAnimDel_rok_hitlo_del, kSfxLightBody, false);
+  }
+}
+}  // namespace
+
+// set_bigrock: the rockman's rock (nr17).
+void SetBigrock(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  int x = ob.xpos[i];
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat1[s] = 0x0868;
+    ob.stat[s] = 0x1300;
+    x += 4;
+  } else {
+    ob.stat1[s] = 0x0848;
+    ob.stat[s] = 0x1100;
+    x -= 4;
+  }
+  ob.xpos[s] = static_cast<int16_t>(x);
+  ob.stat2[s] = 0x40b0;
+  ob.types[s] = static_cast<uint16_t>(ActorType::RockmanRock);
+  ob.ypos[s] = static_cast<int16_t>(ob.ypos[i] - 0x48);
+  ob.feet[s] = ob.feet[i];
+  ob.wid[s] = 0x10;
+  ob.hig[s] = 4;
+  ob.wido[s] = 8;
+  ob.higo[s] = 2;
+  ob.tmp8[s] = ob.tmp8[i];
+  SetHiByte(ob.tmp5[s], static_cast<uint8_t>(i));  // thrower slot
+}
+
+// nr16: rockman (strongman's rock thrower, scripted).
+void Nr16Rockman(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    DeclareType(w, i);
+    RokAnim2(w, i, kRokStndFrm);
+    ob.wid[i] = 0x20;
+    ob.hig[i] = 0x40;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    GetAiTable(w, i, kAiTable_AI_TABLESTGTHRW);
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    switch (HiByte(ob.tmp1[i])) {
+      case 1:  // rok_hit_c
+        RokAnim(w, i);
+        if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) {
+          ob.tmp1[i] = 0;
+          SetHiBit(ob.stat1[i], obstat1::Hit, false);
+          SetHiBit(ob.stat[i], obstat::Ouch, false);
+        }
+        return;
+      case 2:  // rok_ko_c
+        if (KfuParaG(w, i, kKnfKotab)) {
+          SetRokDead(w, i);
+          return;
+        }
+        KfuMove2A(w, i, 1);
+        RokAnim(w, i);
+        return;
+      case 3:  // rok_dead_c
+        RokAnim(w, i);
+        if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) MakeNmeDie(w, i);
+        return;
+      default:
+        RokHurt(w, i);
+        return;
+    }
+  }
+  if (LoByte(ob.tmp3[i]) != 0) {
+    RokAnim(w, i);
+    if (HiByte(ob.tmp7[i]) == 0 && LoByte(ob.tmp7[i]) == 3) {
+      PlaySfx(kSfxStrThrow);
+      SetBigrock(w, i);
+    }
+    if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) SetLoByte(ob.tmp3[i], 0);
+    return;
+  }
+  MakeFace(w, i);
+  if (HiByte(ob.tmp3[i]) != 0) {
+    SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(ob.tmp3[i]) - 1));
+    return;
+  }
+  if (!ChkOffscrn(w, i)) return;
+  const int8_t* script = NmeDataFor(w, i).aiPnt;
+  if (script == nullptr) return;
+  int b;
+  for (;;) {
+    const int idx = LoByte(ob.tmp2[i]);
+    SetLoByte(ob.tmp2[i], static_cast<uint8_t>(idx + 1));
+    b = script[idx];
+    if (b >= 0) break;
+    SetLoByte(ob.tmp2[i], 0);
+  }
+  if (b == 0) {
+    SetHiByte(ob.tmp3[i], 32);
+    SetLoByte(ob.tmp3[i], 0);
+    return;
+  }
+  SetNmeAnim2(w, i, kAnim_rok_thrw_anm, kAnimDel_rok_thrw_del);
+  SetLoByte(ob.tmp3[i], 0xff);
+}
+
+namespace {
+void SetRokarc(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int plr = w.plr;
+  int d1, d2;
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    d1 = ob.xpos[i];
+    d2 = ob.xpos[plr];
+  } else {
+    d1 = ob.xpos[plr];
+    d2 = ob.xpos[i];
+  }
+  d1 += 0x28;
+  d2 += 0x10;
+  d1 -= d2;
+  if (d1 < 0) d1 = 0;
+  d1 >>= 4;
+  d1 -= 3;
+  if (d1 < 0) d1 = 0;
+  if (d1 > 18) d1 = 18;
+  const int base = d1 * 3;
+  int d5 = kN12Arcs[base + 2];
+  if (!HiBit(ob.stat[i], obstat::XFlip)) d5 &= 0xff00;
+  SetArca(w, i, kN12Arcs[base + 1], kN12Arcs[base], d5);
+}
+void RockTst(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (LoBit(ob.stat[i], obstat_a::Shadow) && ob.ypos[i] >= ob.feet[i])
+    SetLoBit(ob.stat[i], obstat_a::Shadow, false);
+  if (ob.frm[i] == 17 || ob.frm[i] == 18) return;  // rck1 / rck1a
+  if (HiByte(ob.tmp1[i]) != 0) return;
+  GetFrm(w, i, (w.levnum == 5 || w.levnum == 8) ? 2 : 0);
+}
+void RockFall(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + HiByte(ob.tmp2[i]));
+  SetLoByte(ob.tmp2[i], static_cast<uint8_t>((LoByte(ob.tmp2[i]) + 1) & 3));
+  if (LoByte(ob.tmp2[i]) == 0)
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) + 1));
+  RockTst(w, i);
+}
+}  // namespace
+
+// nr17: the rockman's rock: wind-up steps, arc flight, fall.
+void Nr17Rock(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp6[i] = 0x09ff;
+    NmeDetEndD0(w, i);
+    return;
+  }
+  const int phase = LoByte(ob.tmp6[i]);
+  if (phase == 3) {
+    NmeDetBase(w, i, -0x10, -0x18, 0x20, 0x18, 0, -13);
+    Arca(w, i);
+    RockTst(w, i);
+    return;
+  }
+  if (phase == 4) {
+    RockFall(w, i);
+    return;
+  }
+  const int thr = HiByte(ob.tmp5[i]);
+  if (thr >= 0 && thr < kMaxObjects && HiBit(ob.stat[thr], obstat::Ouch)) {
+    SetLoByte(ob.tmp6[i], 4);
+    ob.tmp2[i] = 0;
+    RockFall(w, i);
+    return;
+  }
+  const int limit = (phase == 2) ? 6 : 11;
+  SetHiByte(ob.tmp6[i], static_cast<uint8_t>(HiByte(ob.tmp6[i]) + 1));
+  if (HiByte(ob.tmp6[i]) != limit) return;
+  const int np = static_cast<uint8_t>(phase + 1);
+  SetLoByte(ob.tmp6[i], static_cast<uint8_t>(np));
+  SetHiByte(ob.tmp6[i], 0);
+  int frmIdx = 0;
+  if (np == 1) {
+    if (HiBit(ob.stat[i], obstat::XFlip))
+      ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + 0xb);
+    else
+      ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - 0xb);
+    frmIdx = 1;
+  } else if (np == 2) {
+    if (HiBit(ob.stat[i], obstat::XFlip))
+      ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - 0x38);
+    else
+      ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + 0x38);
+    SetLoBit(ob.stat[i], obstat_a::Shadow, true);
+    SetRokarc(w, i);
+    frmIdx = 1;
+  } else if (np == 3) {
+    NmeDetBase(w, i, -0x10, -0x18, 0x20, 0x18, 0, -13);
+    Arca(w, i);
+    RockTst(w, i);
+    return;
+  }
+  if (w.levnum == 5 || w.levnum == 8) frmIdx += 2;
+  GetFrm(w, i, frmIdx);
+}
+
+// nr18: rockpile (static scenery with a type).
+void Nr18Rockpile(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[i], obstat::Set)) return;
+  SetHiBit(ob.stat[i], obstat::Set, true);
+  DeclareType(w, i);
+  RokAnim2(w, i, kRokPileFrm);
+  ob.wid[i] = 0x50;
+  ob.hig[i] = 0;
+  ob.wido[i] = 8;
+  ob.higo[i] = 0;
+}
+
+namespace {
+void CmpAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprCmp;
+  NmeAnimater(w, i);
+}
+void CmpAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprCmp;
+  Nme1Frame(w, i, anm);
+}
+}  // namespace
+
+// nr24: campfire. Lights when the player gets close above.
+void Nr24Campfire(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int varia = GetVaria(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    DeclareType(w, i);
+    if (varia != 0) {
+      CmpAnim2(w, i, kAnim_cmp_out_anm);
+      return;
+    }
+    SetNmeAnim2(w, i, kAnim_cmp_fire_anm, kAnimDel_cmp_fire_del);
+    return;
+  }
+  if (varia != 0) return;
+  if (w.campfireOn == 0 && !w.onLaddFlg) {
+    if (GetProxY(w, i, 0x30)) {  // player within ±0x30 in y
+      w.campfireOn = 0xff;
+      w.campfireY = static_cast<int16_t>(ob.ypos[i] + 9);
+      if (WhichSide(w, i)) {
+        w.campfireX = static_cast<int16_t>(ob.xpos[i] - 0x20);
+        w.campfireLr = 0;
+      } else {
+        w.campfireX = static_cast<int16_t>(ob.xpos[i] + 0x20);
+        w.campfireLr = 0xff;
+      }
+      w.campfireUpdn = 0;
+      if (!GetAbovBelo(w, i)) w.campfireUpdn = 0xff;
+    }
+  }
+  CmpAnim(w, i);
 }
 
 // nr14: explosion. Plays once and turns off; on chopper
