@@ -150,14 +150,14 @@ void KillSfx();
 void DarkFader(EnemyWorld& w);
 // MAIN.S/GAME.S random source used to reseed the counters.
 void Randy(EnemyWorld& w);
-// NMES.S kungfu helper used by the hit reaction (kungfu batch).
-void KfuMove2A(EnemyWorld& w, int i, int d7);
+// DETECT.S background probes used by the kungfu movers:
+// true when the object's edge is blocked.
+bool OuLft(EnemyWorld& w, int i, int d1, int d3);
+bool OuRte(EnemyWorld& w, int i, int d1, int d4);
 // The sprite engine's frame draw (nme_anim): shows sequence
 // frame `frame` on object i using the current sprite tables.
 void NmeAnim(EnemyWorld& w, int i, int frame);
-// NMES.S kungfu parabolic KO flight (kfu_para_g, knf_kotab):
-// true once the flight ends (the enemy dies).
-bool KfuParaG(EnemyWorld& w, int i);
+// (kfu_para_g is ported in enemies.cpp; see below.)
 // NMES.S helpers owned by later batches: the dynamite arc, the
 // frame-flip animation step, and the explosion spawner.
 void Arca(EnemyWorld& w, int i);
@@ -172,6 +172,10 @@ inline constexpr int kSfxLightHead = 25;    // lighthead_s
 inline constexpr int kSfxLightBody = 26;    // lightbody_s
 inline constexpr int kSfxStrongBody = 28;   // strongbody_s
 inline constexpr int kSfxHitGround = 29;    // hitground_s
+inline constexpr int kSfxStrongHead = 27;   // stronghead_s
+inline constexpr int kSfxKhkPunch = 54;     // khk_punch_sfx
+inline constexpr int kSfxKhkLoKick = 14;    // khk_lokick_sfx
+inline constexpr int kSfxKhkHiKick = 56;    // khk_hikick_sfx
 
 // Joypad bit indices (CLIFHANG.S): action lists hold these,
 // ai_joytable expands them through the bits table to masks.
@@ -179,7 +183,12 @@ inline constexpr int kJoyUp = 0, kJoyDown = 1, kJoyLeft = 2,
                      kJoyRight = 3, kJoyButB = 4, kJoyButC = 5,
                      kJoyButA = 6, kJoyBut0 = 8;
 // Sprite table selections (nme_handles et al).
-inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2;
+inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3;
+// Kungfu sfx (CLIFHANG.S).
+inline constexpr int kSfxKfuJump = 37, kSfxKfuJumpk = 19,
+                     kSfxKfuBackf = 37, kSfxKfuGroin = 10,
+                     kSfxKfuSweep = 53, kSfxKfuPunch = 54,
+                     kSfxKfuLoKick = 56, kSfxKfuHiKick = 13;
 
 // ---- The enemy core (NMES.S) ----
 // One frame of enemy control (ob_control + nm_l1 + nm_nxt).
@@ -211,8 +220,25 @@ void Nr9Rifleman(EnemyWorld& w, int i);
 void Nr10RflBullet(EnemyWorld& w, int i);
 void Nr11Knife(EnemyWorld& w, int i);
 void Nr13Dynamite(EnemyWorld& w, int i);
+void Nr3KungFu(EnemyWorld& w, int i);
 void Nr19Uziman(EnemyWorld& w, int i);
+void Nr20Enemy(EnemyWorld& w, int i);
 void Nr30Rifleman2(EnemyWorld& w, int i);
+
+// Kungfu movement family: parabolic flight tables, directional
+// movers (screen-edge + background-probe limited, bailing via
+// nme_wbail) and the vertical movers.
+bool KfuParaG(EnemyWorld& w, int i, const int8_t* table);
+bool KfuPara(EnemyWorld& w, int i);
+bool KfuXmove(EnemyWorld& w, int i, int d7);
+bool KfuXmoveF(EnemyWorld& w, int i, int d7);
+bool KfuXmoveA(EnemyWorld& w, int i, int d7);
+bool KfuMove2(EnemyWorld& w, int i, int d7);
+bool KfuMove2A(EnemyWorld& w, int i, int d7);
+void KfuYmove(EnemyWorld& w, int i, int d7);
+void KfuYmove2(EnemyWorld& w, int i, int d7);
+void KfuAnim(EnemyWorld& w, int i);
+void KfuAnim2(EnemyWorld& w, int i, const int16_t* anm);
 
 // TRIGGER.S get_free_ob: the HIGHEST free object slot (the
 // original scans 15 down and signals with the tas idiom),

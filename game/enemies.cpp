@@ -395,7 +395,7 @@ void Nr7KnifePickup(EnemyWorld& w, int i) { GetFrm(w, i, 0); }
 const ActorFn kActorRout[55] = {
     nullptr,        // 0 player (GAME.S)
     nullptr,        // 1 nr2 lift
-    nullptr,        // 2 nr3 kungfu
+    Nr3KungFu,      // 2 nr3 kungfu
     Nr4ScrollLock,  // 3 nr4 scroll lock
     Nr5Detect,      // 4 nr5 debug (compiled out)
     Nr6GunPickup,   // 5 nr6 gun pickup
@@ -414,7 +414,7 @@ const ActorFn kActorRout[55] = {
     nullptr,        // 18 nr18 rockpile
     Nr19Uziman,     // 19 nr19 uzi gunman
     Nr8Bullet,      // 20 nr8 (alias) uzi bullets
-    nullptr,        // 21 nr20 generic enemy
+    Nr20Enemy,      // 21 nr20 generic enemy
     nullptr,        // 22 nr21 knifethrower (smart)
     nullptr,        // 23 nr22 avalanche boss
     nullptr,        // 24 nr23 avalanche head
@@ -1244,7 +1244,7 @@ void UziHitC(EnemyWorld& w, int i) {
   SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
 }
 void UziKoC(EnemyWorld& w, int i) {
-  if (KfuParaG(w, i)) {
+  if (KfuParaG(w, i, kKfuKotab)) {
     SetUziDead(w, i);
     return;
   }
@@ -1441,6 +1441,636 @@ void Nr10RflBullet(EnemyWorld& w, int i) {
   MoveObX(w, i);
   MoveObY(w, i);
   NmeDetBase(w, i, 4, -4, -8, 8, 8, -30);  // ndt_27
+}
+
+namespace {
+// ---- Generic enemy (nr20, "khk") ----
+// Shares the uzi man's sprite tables and AI shape, with
+// punch/kick/roundhouse attacks and no gun to drop.
+void KhkSetHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void SetKhkHitlo(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 1);
+  PlaySfx(kSfxLightBody);
+  KhkSetHit(w, i, kAnim_khk_hitlo_anm, kAnimDel_khk_hitlo_del);
+}
+void SetKhkHithi(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 1);
+  PlaySfx(kSfxLightHead);
+  KhkSetHit(w, i, kAnim_khk_hithi_anm, kAnimDel_khk_hithi_del);
+}
+void SetKhkKolo(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 2);
+  PlaySfx(kSfxStrongBody);
+  SetHiByte(w.ob.tmp2[i], 0);
+  KhkSetHit(w, i, kAnim_khk_kolo_anm, kAnimDel_khk_kolo_del);
+}
+void SetKhkKohi(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 2);
+  PlaySfx(kSfxStrongHead);
+  SetHiByte(w.ob.tmp2[i], 0);
+  KhkSetHit(w, i, kAnim_khk_kohi_anm, kAnimDel_khk_kohi_del);
+}
+void SetKhkDead(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 3);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+  KhkSetHit(w, i, kAnim_uzi_dead_anm, kAnimDel_uzi_dead_del);
+}
+void SetKhkPnch(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 4);
+  PlaySfx(kSfxKhkPunch);
+  KhkSetHit(w, i, kAnim_khk_pnch_anm, kAnimDel_khk_pnch_del);
+}
+void SetKhkKick(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 5);
+  PlaySfx(kSfxKhkLoKick);
+  KhkSetHit(w, i, kAnim_khk_kick_anm, kAnimDel_khk_kick_del);
+}
+void SetKhkRndh(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 6);
+  PlaySfx(kSfxKhkHiKick);
+  KhkSetHit(w, i, kAnim_khk_rndh_anm, kAnimDel_khk_rndh_del);
+}
+void KhkHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const bool big = HiByte(ob.tmp5[i]) >= 8;
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (dead || big) SetKhkKohi(w, i); else SetKhkHithi(w, i);
+  } else {
+    if (dead || big) SetKhkKolo(w, i); else SetKhkHitlo(w, i);
+  }
+}
+void KhkAttackC(EnemyWorld& w, int i) {  // pnch/kick/rndh share this
+  UziAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  UziClr(w, i);
+}
+void KhkHitC(EnemyWorld& w, int i) {
+  UziAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  NmeClrClr(w, i);
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+}
+void KhkKoC(EnemyWorld& w, int i) {
+  if (KfuParaG(w, i, kKfuKotab)) {
+    SetKhkDead(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);  // ko_xspd
+  UziAnim(w, i);
+}
+void KhkDeadC(EnemyWorld& w, int i) {
+  UziAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  if (!HiBit(w.ob.stat[i], obstat::Dead)) {
+    NmeClrClr(w, i);
+    SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+void KhkStand(EnemyWorld& w, int i) {
+  if (w.ob.frm[i] != 25) {
+    UziAnim2(w, i, kAnim_khk_stnd_anm);
+    NmeDetEndD0(w, i);
+  }
+  MakeFace(w, i);
+}
+}  // namespace
+
+// nr20: generic enemy ("khk"). Same AI driver shape as the
+// uziman; attacks are punch (but_a), kick (but_b) and
+// roundhouse (but_c).
+void Nr20Enemy(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    DeclareType(w, i);
+    NmeDataFor(w, i).SetWord(nme_rec::kKfuWspd, 1);
+    ob.wid[i] = 0x18;
+    ob.hig[i] = 0x40;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    GetAiTableEntries(w, i, kAiCont_AI_CONTENEMY);
+    UziAnim2(w, i, kAnim_khk_stnd_anm);
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    KhkHurt(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  switch (LoByte(ob.tmp1[i])) {
+    case 1: KhkHitC(w, i); return;
+    case 2: KhkKoC(w, i); return;
+    case 3: KhkDeadC(w, i); return;
+    case 4:
+    case 5:
+    case 6: KhkAttackC(w, i); return;
+    default: break;
+  }
+  // s_khk_ai (same shape as s_uzi_ai; .act2 does not re-flag
+  // attking here, and stand re-poses before facing)
+  if (w.onLaddFlg) {
+    KhkStand(w, i);
+    return;
+  }
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        KhkStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      KhkStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_uzi_walk_anm;
+    w.aiWalkDel = kAnimDel_uzi_walk_del;
+    w.aiAnmRout = &UziAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    KhkStand(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetKhkPnch(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetKhkKick(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetKhkRndh(w, i);
+    return;
+  }
+  KhkStand(w, i);
+}
+
+// ---- Kungfu movement family (NMES.S) ----
+// kfu_para_g: step the parabolic flight table (tmp2's high
+// byte is the index); -128 (0x80) ends the flight.
+bool KfuParaG(EnemyWorld& w, int i, const int8_t* table) {
+  const int idx = HiByte(w.ob.tmp2[i]);
+  SetHiByte(w.ob.tmp2[i], static_cast<uint8_t>(idx + 1));
+  const int v = table[idx];
+  if (v == -128) return true;
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + v);
+  return false;
+}
+bool KfuPara(EnemyWorld& w, int i) { return KfuParaG(w, i, kKfuJumptab); }
+
+namespace {
+bool KfuMlft(EnemyWorld& w, int i, int d7, int bound) {
+  Objects& ob = w.ob;
+  if (ob.xpos[i] - w.mapXP <= bound) {
+    w.nmeWbail = true;
+    return true;
+  }
+  if (OuLft(w, i, 0, 2)) {
+    w.nmeWbail = true;
+    return true;
+  }
+  ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - d7);
+  w.nmeWbail = false;
+  return false;
+}
+bool KfuMrte(EnemyWorld& w, int i, int d7, int bound) {
+  Objects& ob = w.ob;
+  if (ob.xpos[i] - w.mapXP > bound) {
+    w.nmeWbail = true;
+    return true;
+  }
+  if (OuRte(w, i, 0, 6)) {
+    w.nmeWbail = true;
+    return true;
+  }
+  ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + d7);
+  w.nmeWbail = false;
+  return false;
+}
+}  // namespace
+bool KfuXmoveF(EnemyWorld& w, int i, int d7) {
+  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMrte(w, i, d7, 0x198)
+                                            : KfuMlft(w, i, d7, 0x52);
+}
+bool KfuXmove(EnemyWorld& w, int i, int d7) {
+  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x52)
+                                            : KfuMrte(w, i, d7, 0x198);
+}
+bool KfuMove2(EnemyWorld& w, int i, int d7) {
+  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, 0x198)
+                                             : KfuMlft(w, i, d7, 0x52);
+}
+bool KfuXmoveA(EnemyWorld& w, int i, int d7) {
+  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x92)
+                                            : KfuMrte(w, i, d7, 0x168);
+}
+bool KfuMove2A(EnemyWorld& w, int i, int d7) {
+  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, 0x168)
+                                             : KfuMlft(w, i, d7, 0x92);
+}
+void KfuYmove(EnemyWorld& w, int i, int d7) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + d7);
+  w.ob.feet[i] = static_cast<int16_t>(w.ob.feet[i] + d7);
+}
+void KfuYmove2(EnemyWorld& w, int i, int d7) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + d7);
+}
+void KfuAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprKfu;
+  NmeAnimater(w, i);
+}
+void KfuAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprKfu;
+  Nme1Frame(w, i, anm);
+}
+
+namespace {
+// Kungfu state codes (NMES.S equates).
+constexpr int kKfuJumpc = 1, kKfuKicklc = 2, kKfuPunchc = 3,
+              kKfuCrouchc = 4, kKfuBflipc = 5, kKfuGroinc = 6,
+              kKfuSweepc = 7, kKfuSomec = 8, kKfuJkickc = 9,
+              kKfuKickhc = 10, kKfuHitc = 11, kKfuKoc = 12,
+              kKfuDeadc = 13, kKfuGetupc = 14, kKfuFallc = 15;
+
+void SetKfuHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+               int sfx) {
+  PlaySfx(sfx);
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kKfuHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+}
+void SetKfuKo(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+              int sfx) {
+  PlaySfx(sfx);
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kKfuKoc);
+  SetHiByte(w.ob.tmp2[i], 0);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+}
+void SetKfuFall(EnemyWorld& w, int i) {
+  NmeDataFor(w, i).SetWord(nme_rec::kKfuDex, 0);
+  SetLoByte(w.ob.tmp1[i], kKfuFallc);
+  NmeDetEndD0(w, i);
+}
+void SetKfuDead(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_dead_anm, kAnimDel_kfu_dead_del);
+  SetLoByte(w.ob.tmp1[i], kKfuDeadc);
+  NmeDetEndD0(w, i);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+void SetKfuGetup(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_getu_anm, kAnimDel_kfu_getu_del);
+  SetLoByte(w.ob.tmp1[i], kKfuGetupc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void SetKfuJump(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_jump_anm, kAnimDel_kfu_jump_del);
+  SetLoByte(w.ob.tmp1[i], kKfuJumpc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxKfuJump);
+}
+void SetKfuKickl(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_kckl_anm, kAnimDel_kfu_kckl_del);
+  SetLoByte(w.ob.tmp1[i], kKfuKicklc);
+  MakeFace(w, i);
+  PlaySfx(kSfxKfuLoKick);
+}
+void SetKfuKickh(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_kckh_anm, kAnimDel_kfu_kckh_del);
+  SetLoByte(w.ob.tmp1[i], kKfuKickhc);
+  MakeFace(w, i);
+  PlaySfx(kSfxKfuHiKick);
+}
+void SetKfuPunch(EnemyWorld& w, int i) {
+  // Alternates right/left punch animations on tmp1's high byte.
+  SetHiByte(w.ob.tmp1[i], static_cast<uint8_t>(HiByte(w.ob.tmp1[i]) ^ 1));
+  if (HiByte(w.ob.tmp1[i]) != 0)
+    SetNmeAnim2(w, i, kAnim_kfu_plft_anm, kAnimDel_kfu_plft_del);
+  else
+    SetNmeAnim2(w, i, kAnim_kfu_prte_anm, kAnimDel_kfu_prte_del);
+  SetLoByte(w.ob.tmp1[i], kKfuPunchc);
+  MakeFace(w, i);
+  PlaySfx(kSfxKfuPunch);
+}
+void SetKfuCrouch(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_crch_anm, kAnimDel_kfu_crch_del);
+  SetLoByte(w.ob.tmp1[i], kKfuCrouchc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void SetKfuBckflip(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_back_anm, kAnimDel_kfu_back_del);
+  SetLoByte(w.ob.tmp1[i], kKfuBflipc);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxKfuBackf);
+}
+void SetKfuGroin(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_cpch_anm, kAnimDel_kfu_cpch_del);
+  SetLoByte(w.ob.tmp1[i], kKfuGroinc);
+  MakeFace(w, i);
+  PlaySfx(kSfxKfuGroin);
+}
+void SetKfuSweep(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_swep_anm, kAnimDel_kfu_swep_del);
+  SetLoByte(w.ob.tmp1[i], kKfuSweepc);
+  MakeFace(w, i);
+  PlaySfx(kSfxKfuSweep);
+}
+void SetKfuSommer(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_some_anm, kAnimDel_kfu_some_del);
+  SetLoByte(w.ob.tmp1[i], kKfuSomec);
+  SetHiByte(w.ob.tmp2[i], 0);
+  NmeDetEndD0(w, i);
+}
+void SetKfuJkick(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_kfu_jkck_anm, kAnimDel_kfu_jkck_del);
+  SetLoByte(w.ob.tmp1[i], kKfuJkickc);
+  MakeFace(w, i);
+  PlaySfx(kSfxKfuJumpk);
+}
+// kfu_hurt_c: airborne states are knocked down by any hit.
+bool KfuHurtC(const EnemyWorld& w, int i) {
+  const int s = LoByte(w.ob.tmp1[i]);
+  return s == kKfuFallc || s == kKfuJumpc || s == kKfuSomec || s == kKfuJkickc;
+}
+void KfuHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const int limit = w.bossOn ? 4 : 8;
+  const bool ko = dead || KfuHurtC(w, i) || HiByte(ob.tmp5[i]) >= limit;
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (ko)
+      SetKfuKo(w, i, kAnim_kfu_kohi_anm, kAnimDel_kfu_kohi_del, kSfxStrongHead);
+    else
+      SetKfuHit(w, i, kAnim_kfu_hith_anm, kAnimDel_kfu_hith_del, kSfxLightHead);
+  } else {
+    if (ko)
+      SetKfuKo(w, i, kAnim_kfu_kolo_anm, kAnimDel_kfu_kolo_del, kSfxStrongBody);
+    else
+      SetKfuHit(w, i, kAnim_kfu_hitl_anm, kAnimDel_kfu_hitl_del, kSfxLightBody);
+  }
+}
+bool KfuSeqDone(const EnemyWorld& w, int i) {
+  return static_cast<int8_t>(LoByte(w.ob.tmp7[i])) < 0;
+}
+void KfuHitC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (!KfuSeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClrClr(w, i);
+}
+void KfuKoC2(EnemyWorld& w, int i) {
+  if (KfuParaG(w, i, kKfuKotab)) {
+    SetKfuFall(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);
+  KfuAnim(w, i);
+}
+void KfuFallC2(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (ob.feet[i] <= ob.ypos[i]) {
+    ob.ypos[i] = ob.feet[i];
+    SetKfuDead(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetByte(nme_rec::kKfuDel,
+              static_cast<uint8_t>((rec.Byte(nme_rec::kKfuDel) + 1) & 3));
+  if (rec.Byte(nme_rec::kKfuDel) == 0)
+    rec.SetByte(nme_rec::kKfuDex,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kKfuDex) + 1));
+  KfuYmove2(w, i, rec.Byte(nme_rec::kKfuDex));
+  KfuMove2A(w, i, 1);
+  KfuAnim(w, i);
+}
+void KfuDeadC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (!KfuSeqDone(w, i)) return;
+  if (!HiBit(w.ob.stat[i], obstat::Dead)) {
+    SetKfuGetup(w, i);
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+void KfuJumpC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (KfuSeqDone(w, i)) SetKfuSommer(w, i);
+}
+void KfuCrouchC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (!KfuSeqDone(w, i)) return;
+  AiJoytable(w, i);
+  if (w.nmeJoy != -1) {
+    if ((w.nmeJoy >> kJoyButC) & 1) {
+      SetKfuGroin(w, i);
+      return;
+    }
+    if ((w.nmeJoy >> kJoyButB) & 1) {
+      SetKfuSweep(w, i);
+      return;
+    }
+  }
+  NmeClr(w, i);
+}
+void KfuBackflipC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (w.newNmeFrm) {
+    const int idx = LoByte(w.ob.tmp7[i]) - 1;
+    if (idx >= 0 && idx < 7) KfuXmoveF(w, i, kKfuBacktab[idx]);
+    return;
+  }
+  if (KfuSeqDone(w, i)) NmeClr(w, i);
+}
+void KfuGetupC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (!KfuSeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClrClr(w, i);
+}
+void KfuAttackC2(EnemyWorld& w, int i) {
+  KfuAnim(w, i);
+  if (KfuSeqDone(w, i)) NmeClr(w, i);
+}
+void KfuSommerC2(EnemyWorld& w, int i) {
+  if (KfuPara(w, i)) {
+    KfuAnim2(w, i, kAnim_kfu_stnd_anm);
+    NmeDetEndD0(w, i);
+    NmeClrClr(w, i);
+    return;
+  }
+  KfuXmove(w, i, 2);
+  KfuAnim(w, i);
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetByte(nme_rec::kWalk, 0);
+  if (!NmeAiControl1(w, i, rec.aiTable)) return;
+  if (w.nmeJoy == 0) return;
+  if ((w.nmeJoy >> kJoyButB) & 1) SetKfuJkick(w, i);
+}
+void KfuJkickC2(EnemyWorld& w, int i) {
+  if (KfuPara(w, i)) {
+    SetLoByte(w.ob.tmp7[i], 0xff);
+    NmeClr(w, i);
+    return;
+  }
+  KfuXmove(w, i, 2);
+  KfuAnim(w, i);
+  if (KfuSeqDone(w, i)) {
+    SetLoByte(w.ob.tmp7[i], 0xff);
+    NmeClr(w, i);
+  }
+}
+void KfuStand(EnemyWorld& w, int i) {
+  if (w.ob.frm[i] != 7)  // kfustndfrm
+    KfuAnim2(w, i, kAnim_kfu_stnd_anm);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+}
+}  // namespace
+
+// nr3: kung fu guy. Fifteen states; the hurt setters return
+// into the dispatch (the original bsr's kfu_hurt), so a fresh
+// hit state animates the same frame.
+void Nr3KungFu(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    SetLoByte(ob.tmp7[i], 0xff);
+    SetHiByte(ob.tmp7[i], 0);
+    NmeDataFor(w, i).SetWord(nme_rec::kKfuWspd, 1);
+    GetAiTableEntries(w, i, kAiCont_AI_CONTKUNGFU);
+    ob.wid[i] = 0x18;
+    ob.hig[i] = 0x30;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    KfuAnim2(w, i, kAnim_kfu_stnd_anm);
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) KfuHurt(w, i);
+  NmeRecord& rec = NmeDataFor(w, i);
+  switch (LoByte(ob.tmp1[i])) {
+    case kKfuJumpc: KfuJumpC2(w, i); return;
+    case kKfuKicklc:
+    case kKfuPunchc:
+    case kKfuGroinc:
+    case kKfuSweepc:
+    case kKfuKickhc: KfuAttackC2(w, i); return;
+    case kKfuCrouchc: KfuCrouchC2(w, i); return;
+    case kKfuBflipc: KfuBackflipC2(w, i); return;
+    case kKfuSomec: KfuSommerC2(w, i); return;
+    case kKfuJkickc: KfuJkickC2(w, i); return;
+    case kKfuHitc: KfuHitC2(w, i); return;
+    case kKfuKoc: KfuKoC2(w, i); return;
+    case kKfuDeadc: KfuDeadC2(w, i); return;
+    case kKfuGetupc: KfuGetupC2(w, i); return;
+    case kKfuFallc: KfuFallC2(w, i); return;
+    default: break;
+  }
+  // s_kfu_ai
+  if (w.onLaddFlg) {
+    KfuStand(w, i);
+    return;
+  }
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        KfuStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      KfuStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_kfu_walk_anm;
+    w.aiWalkDel = kAnimDel_kfu_walk_del;
+    w.aiAnmRout = &KfuAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    KfuStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetKfuJump(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetKfuKickl(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyUp) & 1) {
+    SetKfuKickh(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetKfuPunch(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyDown) & 1) {
+    SetKfuCrouch(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyLeft) & 1) {
+    SetKfuBckflip(w, i);
+    return;
+  }
+  KfuStand(w, i);
 }
 
 }  // namespace openstallone
