@@ -9,7 +9,7 @@ def ev(expr):
     if re.search(r'[A-Za-z_]', expr): raise ValueError(expr)
     return eval(expr.replace('/', '//'), {}, {})
 for _pass in range(4):
-    for fname in ('CLIFHANG.S','NMES.S','GAME.S','MAIN.S','DETECT.S'):
+    for fname in ('CLIFHANG.S','NMES.S','GAME.S','MAIN.S','DETECT.S','TRIGEQUS.S'):
         for line in open(base+'/'+fname, errors='ignore'):
             m=re.match(r'^(\w+)\s+equ\s+(.+?)\s*$', line.rstrip('\n'))
             if m and m.group(1) not in eq:
@@ -69,6 +69,49 @@ for vname, vec in vecs.items():
     ptrs=', '.join(names[l] for l in vec)
     out.append(f'inline constexpr const uint8_t* {cname}[55] = {{{ptrs}}};')
 out.append('inline constexpr int32_t kNmeScore[55] = {' + ', '.join(str(s) for s in score) + '};')
+
+def get_dcb(name, src_lines):
+    i=[k for k,l in enumerate(src_lines) if l.startswith(name)][0]
+    vals=[]
+    for j, ln in enumerate(src_lines[i:]):
+        m=re.search(r'dc\.b\s+(.+)$', ln)
+        # continuation lines are indented; a new label ends the table
+        if m and (j == 0 or ln[0] in ' \t'):
+            vals += [ev(t) for t in m.group(1).split(';')[0].split(',') if t.strip()]
+        elif vals: break
+    return vals
+
+def get_dcw(name, src_lines):
+    i=[k for k,l in enumerate(src_lines) if l.startswith(name)][0]
+    vals=[]
+    for j, ln in enumerate(src_lines[i:]):
+        m=re.search(r'dc\.w\s+(.+)$', ln)
+        if m and (j == 0 or ln[0] in ' \t'):
+            vals += [ev(t) for t in m.group(1).split(';')[0].split(',') if t.strip()]
+        elif vals: break
+    return vals
+
+# rifleman direction tables (NMES.S; s_* values from TRIGEQUS.S)
+for nm in ('rfl_spdxy', 'rfl_dirxy'):
+    vals=get_dcb(nm, lines)
+    cname='kRfl' + nm[4:].capitalize()
+    out.append(f'inline constexpr uint8_t {cname}[] = {{{", ".join(str(v & 0xff) for v in vals)}}};')
+vals=get_dcw('rfl_xyoffs', lines)
+out.append(f'inline constexpr int16_t kRflXyoffs[] = {{{", ".join(str(v) for v in vals)}}};')
+
+# animation sequences (NANIMDAT.S dc.w frame lists)
+nan=open(base+'/NANIMDAT.S').read().split('\n')
+for nm in ('rfl1_anm', 'rfl2_anm', 'rfl3_anm', 'rfl4_anm', 'rfl5_anm', 'rflhit_anm'):
+    vals=get_dcw(nm, nan)
+    cname='kAnim_' + nm
+    out.append(f'inline constexpr int16_t {cname}[] = {{{", ".join(str(v) for v in vals)}}};')
+
+# ai_tablegunman: source not shipped; varia lists extracted from
+# the retail ROM via the SYM address 0xa29e. Only varia 0 and 1
+# have lists in the ROM table.
+out.append('inline constexpr int8_t kAiGunman0[] = {1, 0, 1, 0, 0, 0, 0, 0, 0, -1};')
+out.append('inline constexpr int8_t kAiGunman1[] = {1, 0, 1, 0, 0, 0, 0, 0, 0, -1};')
+out.append('inline constexpr const int8_t* kAiTableGunman[8] = {kAiGunman0, kAiGunman1, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};')
 out.append('}  // namespace openstallone')
 dest=os.path.expanduser('~/workspace/daybreak-work/openstallone/game/anim_data.h')
 open(dest,'w').write('\n'.join(out)+'\n')

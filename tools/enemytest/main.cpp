@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "game/enemies.h"
+#include "game/anim_data.h"
 using namespace openstallone;
 // Hook stubs for the smoke test.
 void openstallone::NmeDetEndD0(EnemyWorld&, int) {}
@@ -17,10 +18,15 @@ void openstallone::KillSfx() {}
 void openstallone::DarkFader(EnemyWorld&) {}
 void openstallone::Randy(EnemyWorld&) {}
 void openstallone::KfuMove2A(EnemyWorld&, int, int) {}
-int g_detBaseCalls = 0;
 int g_explodeCalls = 0;
-void openstallone::NmeDetBase(EnemyWorld&, int, int, int, int, int, int, int) {
-  ++g_detBaseCalls;
+int g_lastAnim[16];
+void openstallone::NmeAnim(EnemyWorld&, int i, int frame) {
+  g_lastAnim[i] = frame;
+}
+int openstallone::GetFreeOb(EnemyWorld& w) {
+  for (int j = 0; j < kMaxObjects; ++j)
+    if (!HiBit(w.ob.stat[j], obstat::On)) return j;
+  return -1;
 }
 void openstallone::Arca(EnemyWorld&, int) {}
 void openstallone::ObFlipAn1(EnemyWorld&, int, int) {}
@@ -84,7 +90,35 @@ int main() {
     assert(w3.ob.xpos[5] == 110);
     RunEnemyFrame(w3);
     assert(w3.ob.stat[5] == 0);  // lifetime over, torn down
-    assert(g_detBaseCalls == 2);
+    assert(w3.ob.tectx[5] == -26);  // 110 - 0x80 - 8
+    assert(w3.ob.tectw[5] == 0x1c && w3.ob.tecth[5] == 8);
+  }
+  // Rifleman: level aim at a player on the same row; the fire
+  // pattern's first byte fires a bullet to the right.
+  {
+    EnemyWorld w6;
+    SetOn(w6, 0, ActorType::Player);
+    w6.ob.xpos[0] = 200;
+    w6.ob.ypos[0] = 100;
+    SetOn(w6, 5, ActorType::Rifleman);
+    w6.ob.xpos[5] = 100;
+    w6.ob.ypos[5] = 100;
+    w6.ob.stat2[5] = 5;  // id 5, varia 0
+    w6.onLaddFlg = true;
+    RunEnemyFrame(w6);  // init frame
+    assert(w6.ob.types[5] == 8);
+    assert(g_lastAnim[5] == 2);  // rfl2_anm[0]
+    assert(w6.nme[5].aiPnt == kAiTableGunman[0]);
+    RunEnemyFrame(w6);  // aim + fire
+    assert(w6.ob.tmp2[5] == 2);  // 3 o'clock
+    assert(g_lastAnim[5] == 3);  // recoil frame
+    assert(HiByte(w6.ob.tmp3[5]) == 6);
+    assert(w6.ob.type[1] == 9);  // bullet2 in the free slot
+    assert(w6.ob.xpos[1] == 140 && w6.ob.ypos[1] == 64);  // spawned at 136, then nr10 moves it +4 (xspd nibble) the same frame
+    assert(HiByte(w6.ob.stat2[1]) == 64);  // rfl_spdxy[2]
+    RunEnemyFrame(w6);  // recovery countdown, no second shot
+    assert(HiByte(w6.ob.tmp3[5]) == 5);
+    assert(w6.ob.type[2] == 0);
   }
   // Knife: fixed 0x50 lifetime, frame is the knife sprite (16).
   {
