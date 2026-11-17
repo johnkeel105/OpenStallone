@@ -77,9 +77,17 @@ already-written output. Test vectors:
 1. ~~**decompressswd** — unlocks every asset in the ROM.~~ Done.
 2. **Level load** (MAIN.S/GAME.S set_scrl/set_charset family) —
    levels drawing and scrolling from the ROM alone, verified by
-   frame hash against reference renders. (Level 1's background
-   already renders ROM-only in romtest; the general loader,
-   plane A, and scrolling are the work here.)
+   frame hash against reference renders. Status: the data path
+   is DONE for all 13 levels — romtest walks the game's own
+   pointer vectors (char_a_v/char_b_v/blk_v/b_blk_v/map_v/
+   b_map_v), decompresses every level's six assets, and renders
+   Level 1's start window as a two-plane composite from the ROM
+   alone, pixel-exact against an independent decode (hash
+   85ef3ba564ac6261). The four set_charset/set_scrl functions
+   are marked reimpl in the function map on the strength of
+   this loader. What remains here is the *streaming* half:
+   unzip_scrl_a/unzip_scrl_b (the camera window updates) land
+   with the object system, when something can scroll.
 3. **Object system + player** (GAME.S) — Gabe moving in the
    level under pad input.
 4. **Enemies, collision, triggers** (NMES.S, DETECT.S,

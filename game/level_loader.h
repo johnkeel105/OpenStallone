@@ -1,19 +1,29 @@
-// OpenStallone — level data -> Blast16 wiring.
+// OpenStallone — level data: from the ROM, through SWD, into
+// Blast16 planes.
 //
-// The formats were read out of the original source (GAME.S
-// prnt_scrl_b / set_scrl_b, MAIN.S set_charsetb):
-//  - patterns: raw Genesis 4bpp tiles, loaded verbatim;
-//  - a plane's map is a grid of 16-bit BLOCK BYTE-OFFSETS
-//    (32x16 blocks for a level background);
-//  - a block is 4 name-table words in TL TR BL BR order;
-//  - palettes are 4 banks of 16 big-endian CRAM words.
+// The game keeps per-level pointer vectors in ROM (MAIN.S:
+// char_a_v, char_b_v, blk_v, b_blk_v, map_v, b_map_v), indexed
+// by level number. Each entry points at a packed block in the
+// ROM; decompressswd unpacks it. A level's two scroll planes
+// are each: a pattern set, a block set (a block is 2x2 tiles,
+// stored as four hardware name words), and a map (one big-endian
+// word per block: the block's byte offset into the block set).
 //
-// This file is the data plumbing only. Where the bytes come
-// from (the ROM, via DecompressSwd) is the loader's business;
-// keeping the wiring separate means it can be verified against
-// known-good unpacked data today.
+// In the hardware the two planes' pattern sets live in separate
+// VRAM regions (plane A at $0000, plane B at $6000), so a name
+// word's tile index is relative to its plane's pattern base.
+// Blast16 has one pattern space, so the loader loads each
+// plane's patterns at a base tile and biases its name words by
+// that base — the rendered result is identical.
+//
+// Palettes live in a pool of 32-byte banks in the ROM; a level's
+// four CRAM banks are consecutive pool entries (for Level 1 the
+// set starts at $D1C3C). Which banks a plane's tiles actually
+// use is visible in the block data: Level 1's plane A blocks
+// all select bank 0, its plane B blocks bank 1.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -22,44 +32,71 @@
 
 namespace openstallone {
 
-// One plane's worth of unpacked level art.
-struct LevelArt {
-  std::span<const uint8_t> patterns;  // Genesis 4bpp tiles
-  std::span<const uint8_t> blocks;    // 8-byte blocks of name words
-  std::span<const uint8_t> map;       // big-endian block offsets
-  std::span<const uint8_t> palettes;  // 128 bytes: 4 banks x 16 words
-  int mapBlocksWide = 32;
-  int mapBlocksHigh = 16;
+// The ROM pointer vectors (addresses from the extracted symbol
+// table, docs/openstallone_symbols.csv) and the level count:
+// each vector holds 13 entries before the next table begins.
+inline constexpr size_t kCharAVector = 0x105a;
+inline constexpr size_t kCharBVector = 0x10b4;
+inline constexpr size_t kBlockAVector = 0x114a;
+inline constexpr size_t kBlockBVector = 0x11c2;
+inline constexpr size_t kMapAVector = 0x110e;
+inline constexpr size_t kMapBVector = 0x1186;
+inline constexpr int kLevelCount = 13;
+
+// One level's six packed-asset ROM offsets.
+struct LevelVectors {
+  uint32_t patternsA, patternsB, blocksA, blocksB, mapA, mapB;
 };
+LevelVectors ReadLevelVectors(const class RomImage& rom, int level);
 
-// Builds the level background on plane B and clears plane A to
-// a transparent empty tile (the game's own tables are cleared
-// the same way - a zeroed nametable would draw tile 0, which is
-// solid in these pattern sets).
-void BuildLevelBackground(daybreak::render::blast16::Blast16Renderer& renderer,
-                          const LevelArt& art);
-
-// Packed-asset locations inside the known US retail ROM.
-// These are facts about that dump (the packed files sit in the
-// ROM verbatim; the game's pointer vectors - char_b_v, b_blk_v,
-// b_map_v in MAIN.S - resolve to the same places). They get
-// replaced by live vector reads as the level-load conversion
-// proceeds.
+// One packed asset: where it sits in the ROM and the size it
+// unpacks to. Level 1's assets, kept as named test vectors.
 struct PackedAsset {
   size_t romOffset;
   size_t packedSize;
   size_t unpackedSize;
 };
+inline constexpr PackedAsset kLevel1PatternsA{0x40000, 0x30b8, 14592};
+inline constexpr PackedAsset kLevel1BlocksA{0xc0000, 0x1064, 1912};
+inline constexpr PackedAsset kLevel1MapA{0xc06b8, 0x932, 6400};
 inline constexpr PackedAsset kLevel1BackgroundPatterns{0x41d8e, 4906, 8128};
 inline constexpr PackedAsset kLevel1BackgroundBlocks{0xc0d34, 590, 640};
 inline constexpr PackedAsset kLevel1BackgroundMap{0xc0f82, 226, 1024};
-// Level 1's background palette bank sits unpacked in the ROM
-// here. It is the only bank the background uses: all 320 name
-// words in the Level 1 block set select palette 1 (checked
-// against the data), so a background render needs this bank
-// plus three empty ones. The l11_pal_list vector, despite the
-// name, lists the level's SPRITE palettes.
-inline constexpr size_t kLevel1PaletteBank1Offset = 0xd1c5c;
-inline constexpr int kLevel1BackgroundPaletteBank = 1;
+
+// Level 1's palette set: four consecutive 32-byte banks in the
+// ROM palette pool. (The l11_pal_list vector, despite the name,
+// lists the level's SPRITE palettes.)
+inline constexpr size_t kLevel1PalettePoolOffset = 0xd1c3c;
+
+// Level 1's plane widths, in blocks: the background map is the
+// full 32x16-block plane; the foreground map is a 200x16-block
+// level that the game streams a 32-block window from.
+inline constexpr int kLevel1BackgroundMapBlocksWide = 32;
+inline constexpr int kLevel1ForegroundMapBlocksWide = 200;
+
+// A level plane's unpacked parts.
+struct LevelArt {
+  std::span<const uint8_t> patterns;  // 32 bytes per tile
+  std::span<const uint8_t> blocks;    // 8 bytes per block
+  std::span<const uint8_t> map;       // 2 bytes per block
+  std::span<const uint8_t> palettes;  // 4 banks x 32 bytes CRAM
+};
+
+// Builds one window of a plane: loads the patterns at tileBase,
+// expands the map window at (windowBlockX, windowBlockY) sized
+// planeBlocksWide x planeBlocksHigh into the plane, biasing
+// name words by tileBase, and loads the palettes (shared by
+// both planes; call for either plane, it is idempotent).
+void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
+                daybreak::render::blast16::Plane plane,
+                const LevelArt& art, int mapBlocksWide, int tileBase,
+                int windowBlockX = 0, int windowBlockY = 0,
+                int planeBlocksWide = 32, int planeBlocksHigh = 16);
+
+// The Level 1 background as originally verified (plane B only,
+// patterns at base 0). Kept as the regression anchor; the
+// composite path is BuildPlane for both planes.
+void BuildLevelBackground(daybreak::render::blast16::Blast16Renderer& renderer,
+                          const LevelArt& art);
 
 }  // namespace openstallone

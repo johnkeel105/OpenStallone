@@ -298,45 +298,45 @@ waterdeath,GAME.S,bsr/jsr,,game logic: convert,todo
 work_map_pos,GAME.S,bsr/jsr,,game logic: convert,todo
 x_jump,GAME.S,bsr/jsr,,game logic: convert,todo
 x_jump_d,GAME.S,bsr/jsr,,game logic: convert,todo
-brians_init,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsdmaend,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsdmastart,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsholdz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsinit,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsloadz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemspauseall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsputcbyte,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsputptr,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsreleasez80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsresumeall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemssamprate,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsstartsong,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsstartz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsstopall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-gemsstopsong,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-go_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-stdcmdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-stdsetup,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-stdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
-stop_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+brians_init,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsdmaend,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsdmastart,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsholdz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsinit,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsloadz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemspauseall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsputcbyte,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsputptr,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsreleasez80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsresumeall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemssamprate,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsstartsong,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsstartz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsstopall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+gemsstopsong,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+go_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+stdcmdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+stdsetup,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+stdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
+stop_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
 a2f,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 blim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 cbfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-clr_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-clr_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+clr_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+clr_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 col_anim,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 col_cycle,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 colour,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-dark_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+dark_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 decompressswd,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 dig1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 digit,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-dma_data,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-dma_nme,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-dma_plr,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+dma_data,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+dma_nme,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+dma_plr,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 dnld_bits,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 ext_setup,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-fade_routs,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+fade_routs,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 frame_delay,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 frame_delay2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 fx2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
@@ -348,7 +348,7 @@ fx7,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",
 fx8,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 get_address,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 get_saddress,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-get_vram_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+get_vram_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 h_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 hex_print_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 hex_print_w,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
@@ -358,20 +358,20 @@ joy_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main 
 kill_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 kluge1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 kluge2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-lite_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+lite_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 maincode,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 numbers,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 pause,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 playrecord_demo,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 randy,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 rlim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-serv_scrl_ab_x,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-serv_scrl_ab_y,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+serv_scrl_ab_x,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+serv_scrl_ab_y,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 set_anims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_avalanche,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_blackout,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_charseta,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_charsetb,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_charseta,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_charsetb,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_continues,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_dims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_game,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
@@ -382,20 +382,20 @@ set_lives,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main
 set_maplines,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_p_default,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_p_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_palette,MAIN.S,,table,render: Blast16 absorbs,todo
+set_palette,MAIN.S,,table,render: Blast16 absorbs,reimpl
 set_panel,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_plr,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_plr1b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_plr_ob,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_plr_und,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_plrfrmoffs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-set_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+set_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+set_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 set_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_tab2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 set_tables,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-setup_palette,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+setup_palette,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 slev21,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 slev31,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
 slev32,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
@@ -420,18 +420,18 @@ tst_d_button_a,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load,
 tst_d_button_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 tst_d_button_c,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 v_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-vdp_set,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-vram_sw,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-vram_sw_2,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
-wait_fade,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+vdp_set,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+vram_sw,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+vram_sw_2,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
+wait_fade,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 wait_frm,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 wait_frm2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 wipe_bot,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 wipe_obs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-wipe_sprts,MAIN.S,,table,render: Blast16 absorbs,todo
+wipe_sprts,MAIN.S,,table,render: Blast16 absorbs,reimpl
 clrvram,MISC.S,bsr/jsr,,game logic: convert,todo
-cold_start,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-thestart,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+cold_start,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+thestart,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 add_nme_score,NMES.S,bsr/jsr,,game logic: convert,todo
 ai_control,NMES.S,bsr/jsr,,game logic: convert,todo
 ai_control1,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -767,40 +767,40 @@ t_lev62,NTRIGDAT.S,,table,game logic: convert,todo
 t_lev62_dat,NTRIGDAT.S,,table,game logic: convert,todo
 t_lev71,NTRIGDAT.S,,table,game logic: convert,todo
 t_lev71_dat,NTRIGDAT.S,,table,game logic: convert,todo
-ex_address,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_buserror,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_chk,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_divideby0,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_illegal,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_level1,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_level2,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_level3,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_level5,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_level7,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_linea,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_linef,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_priviledge,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_spurious,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trace,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap0,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap1,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap2,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap3,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap4,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap5,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap6,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap7,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap8,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trap9,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trapa,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trapb,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trapc,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trapd,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trape,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trapf,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-ex_trapv,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-my_initializer,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
-reg_set,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_address,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_buserror,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_chk,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_divideby0,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_illegal,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_level1,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_level2,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_level3,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_level5,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_level7,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_linea,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_linef,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_priviledge,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_spurious,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trace,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap0,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap1,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap2,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap3,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap4,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap5,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap6,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap7,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap8,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trap9,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trapa,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trapb,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trapc,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trapd,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trape,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trapf,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+ex_trapv,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+my_initializer,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
+reg_set,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 clr_obs,TRIGGER.S,bsr/jsr,,game logic: convert,todo
 clr_onoff,TRIGGER.S,,table,game logic: convert,todo
 g_trig_area,TRIGGER.S,bsr/jsr,,game logic: convert,todo
@@ -847,3 +847,4 @@ traject3,WEAPS.S,,table,game logic: convert,todo
 traject4,WEAPS.S,,table,game logic: convert,todo
 traject_s,WEAPS.S,,table,game logic: convert,todo
 wp_nxt,WEAPS.S,,table,game logic: convert,todo
+decompressswd,(library),11,,"engine core: convert (object system, level load, main loop)",reimpl
