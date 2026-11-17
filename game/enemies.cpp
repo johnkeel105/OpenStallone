@@ -176,6 +176,166 @@ void ChangeLev(EnemyWorld& w) {
   DarkFader(w);
 }
 
+int GetXSpd(const EnemyWorld& w, int i) {
+  return (HiByte(w.ob.stat2[i]) >> 4) & 0xf;
+}
+int GetYSpd(const EnemyWorld& w, int i) {
+  return HiByte(w.ob.stat2[i]) & 0xf;
+}
+void MoveObX(EnemyWorld& w, int i) {
+  const int s = GetXSpd(w, i);
+  w.ob.xpos[i] = static_cast<int16_t>(
+      LoBit(w.ob.stat1[i], obstat1_a::XMoveDir) ? w.ob.xpos[i] - s
+                                                : w.ob.xpos[i] + s);
+}
+void MoveObX1(EnemyWorld& w, int i) {
+  const int s = GetXSpd(w, i);
+  w.ob.xpos[i] = static_cast<int16_t>(
+      LoBit(w.ob.stat1[i], obstat1_a::XMoveDir) ? w.ob.xpos[i] + s
+                                                : w.ob.xpos[i] - s);
+}
+void MoveObY(EnemyWorld& w, int i) {
+  const int s = GetYSpd(w, i);
+  w.ob.ypos[i] = static_cast<int16_t>(
+      LoBit(w.ob.stat1[i], obstat1_a::YMoveDir) ? w.ob.ypos[i] - s
+                                                : w.ob.ypos[i] + s);
+}
+void MoveObYF(EnemyWorld& w, int i) {
+  const int s = GetYSpd(w, i);
+  const int d =
+      LoBit(w.ob.stat1[i], obstat1_a::YMoveDir) ? -s : s;
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + d);
+  w.ob.feet[i] = static_cast<int16_t>(w.ob.feet[i] + d);
+}
+void MoveObY1(EnemyWorld& w, int i) {
+  const int s = GetYSpd(w, i);
+  w.ob.ypos[i] = static_cast<int16_t>(
+      LoBit(w.ob.stat1[i], obstat1_a::YMoveDir) ? w.ob.ypos[i] + s
+                                                : w.ob.ypos[i] - s);
+}
+void MoveXFace(EnemyWorld& w, int i, int d7) {
+  w.ob.xpos[i] = static_cast<int16_t>(
+      HiBit(w.ob.stat[i], obstat::XFlip) ? w.ob.xpos[i] - d7
+                                         : w.ob.xpos[i] + d7);
+}
+void MoveXNface(EnemyWorld& w, int i, int d7) {
+  w.ob.xpos[i] = static_cast<int16_t>(
+      HiBit(w.ob.stat[i], obstat::XFlip) ? w.ob.xpos[i] + d7
+                                         : w.ob.xpos[i] - d7);
+}
+void Get1stFrm(EnemyWorld& w, int obj) { GetFrm(w, obj, 0); }
+
+namespace {
+// Shared projectile teardown: clear both status words and drop
+// the detection registrations.
+void ProjectileFin(EnemyWorld& w, int i) {
+  w.ob.stat[i] = 0;
+  w.ob.stat1[i] = 0;
+  NmeDetEndD0(w, i);
+}
+void SetHiByte(uint16_t& w, uint8_t v) {
+  w = static_cast<uint16_t>((w & 0x00ff) | (v << 8));
+}
+void SetLoByte(uint16_t& w, uint8_t v) {
+  w = static_cast<uint16_t>((w & 0xff00) | v);
+}
+}  // namespace
+
+// nr8: uzi bullets (the player's, type 7, and the uzi gunman's,
+// type 20 — one routine). Lifetime is tmp1's high byte, set by
+// the spawner; the opening frame comes from tmp2.
+void Nr8Bullet(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    GetFrm(w, i, ob.tmp2[i]);
+  }
+  DecHiByte(ob.tmp1[i]);
+  if (HiByte(ob.tmp1[i]) == 0) {
+    ProjectileFin(w, i);
+    return;
+  }
+  MoveObX(w, i);
+  MoveObYF(w, i);
+  NmeDetBase(w, i, 10, -8, -8, 0x1c, 8, -32);  // ndt_29
+}
+
+// nr11: the knife (the player's, type 10, and the thrower's,
+// type 15 — one routine). Fixed 0x50-frame lifetime.
+void Nr11Knife(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetHiByte(ob.tmp1[i], 0x50);
+    GetFrm(w, i, 0);
+  }
+  DecHiByte(ob.tmp1[i]);
+  if (HiByte(ob.tmp1[i]) == 0) {
+    ProjectileFin(w, i);
+    return;
+  }
+  MoveObX(w, i);
+  NmeDetBase(w, i, 8, -4, -8, 0x10, 8, -31);  // ndt_28
+}
+
+// nr13: thrown dynamite. Spins as it arcs; gravity steps the
+// feet anchor down on a delay counter (tmp6) until the stick
+// reaches it, then it explodes. On the chopper level the
+// camera-relative height decides instead.
+void Nr13Dynamite(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiByte(ob.tmp6[i], 0);
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    int d1 = 2;
+    if (w.levnum == 7) d1 = 0;
+    if (w.levnum == 9) d1 = 1;
+    if (w.levnum == 11) d1 = 2;
+    if (w.levnum == 13) d1 = 3;
+    GetFrm(w, i, d1);
+    return;
+  }
+  if (!w.chopFlg) {
+    const uint8_t delay = LoByte(ob.tmp6[i]);
+    bool gravity = false;
+    if (delay == 0) {
+      gravity = true;
+    } else if (static_cast<int8_t>(delay) > 0) {
+      SetHiByte(ob.tmp6[i], static_cast<uint8_t>(HiByte(ob.tmp6[i]) + 1));
+      if (HiByte(ob.tmp6[i]) == delay) gravity = true;
+    }
+    if (gravity) {
+      SetHiByte(ob.tmp6[i], 0);
+      const int s = GetYSpd(w, i);
+      ob.feet[i] = static_cast<int16_t>(
+          LoBit(ob.stat1[i], obstat1_a::YMoveDir) ? ob.feet[i] - s
+                                                  : ob.feet[i] + s);
+    }
+  }
+  SetLoByte(ob.tmp4[i], static_cast<uint8_t>((LoByte(ob.tmp4[i]) + 1) & 3));
+  if (LoByte(ob.tmp4[i]) == 0) {
+    if (LoBit(ob.stat1[i], obstat1_a::XMoveDir)) {
+      SetHiByte(ob.tmp5[i], static_cast<uint8_t>(HiByte(ob.tmp5[i]) + 1));
+    } else {
+      SetHiByte(ob.tmp5[i], static_cast<uint8_t>(HiByte(ob.tmp5[i]) - 1));
+    }
+    ObFlipAn1(w, i, HiByte(ob.tmp5[i]));
+  }
+  w.noFlag |= 0x80;  // tas no
+  Arca(w, i);
+  if (!w.chopFreak && w.chopFlg) {
+    if (static_cast<int16_t>(ob.ypos[i] - w.mapYP) >= 0x80 + 0xe0) {
+      SetExplode(w, i);
+      ob.stat[i] = 0;
+    }
+    return;
+  }
+  if (ob.ypos[i] >= ob.feet[i]) {
+    SetExplode(w, i);
+    ob.stat[i] = 0;
+  }
+}
+
 // nr4: scroll lock. While any live enemy (bar riflemen and
 // ignored objects) is on screen the camera stays locked; the
 // unlocking countdown releases it. Note the scan does not skip
@@ -236,20 +396,20 @@ const ActorFn kActorRout[55] = {
     Nr5Detect,      // 4 nr5 debug (compiled out)
     Nr6GunPickup,   // 5 nr6 gun pickup
     Nr7KnifePickup, // 6 nr7 knife pickup
-    nullptr,        // 7 nr8 uzi bullets
+    Nr8Bullet,      // 7 nr8 uzi bullets
     nullptr,        // 8 nr9 rifleman
     nullptr,        // 9 nr10 rifleman bullets
-    nullptr,        // 10 nr11 knife
+    Nr11Knife,      // 10 nr11 knife
     nullptr,        // 11 nr12 dynamite man
-    nullptr,        // 12 nr13 dynamite
+    Nr13Dynamite,   // 12 nr13 dynamite
     nullptr,        // 13 nr14 explosion
     nullptr,        // 14 nr15 knifethrower (dumb)
-    nullptr,        // 15 nr11 (alias) thrower's knife
+    Nr11Knife,      // 15 nr11 (alias) thrower's knife
     nullptr,        // 16 nr16 rockthrower
     nullptr,        // 17 nr17 rock
     nullptr,        // 18 nr18 rockpile
     nullptr,        // 19 nr19 uzi gunman
-    nullptr,        // 20 nr8 (alias) uzi bullets
+    Nr8Bullet,      // 20 nr8 (alias) uzi bullets
     nullptr,        // 21 nr20 generic enemy
     nullptr,        // 22 nr21 knifethrower (smart)
     nullptr,        // 23 nr22 avalanche boss

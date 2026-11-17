@@ -78,11 +78,14 @@ struct Objects {
   uint16_t stat[kMaxObjects]{};
   uint16_t stat1[kMaxObjects]{};
   uint16_t stat2[kMaxObjects]{};
-  // obwh / obxyoff
+  // obwh / obwho / obxyoff / obfeet
   int16_t wid[kMaxObjects]{};
   int16_t hig[kMaxObjects]{};
+  int16_t wido[kMaxObjects]{};
+  int16_t higo[kMaxObjects]{};
   int8_t xoff[kMaxObjects]{};
   int8_t yoff[kMaxObjects]{};
+  int16_t feet[kMaxObjects]{};
   // obtmp123 / obtmp456 / obtmp789 (word + two byte views each)
   uint16_t tmp1[kMaxObjects], tmp2[kMaxObjects], tmp3[kMaxObjects]{};
   uint16_t tmp4[kMaxObjects], tmp5[kMaxObjects], tmp6[kMaxObjects]{};

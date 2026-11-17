@@ -17,6 +17,14 @@ void openstallone::KillSfx() {}
 void openstallone::DarkFader(EnemyWorld&) {}
 void openstallone::Randy(EnemyWorld&) {}
 void openstallone::KfuMove2A(EnemyWorld&, int, int) {}
+int g_detBaseCalls = 0;
+int g_explodeCalls = 0;
+void openstallone::NmeDetBase(EnemyWorld&, int, int, int, int, int, int, int) {
+  ++g_detBaseCalls;
+}
+void openstallone::Arca(EnemyWorld&, int) {}
+void openstallone::ObFlipAn1(EnemyWorld&, int, int) {}
+void openstallone::SetExplode(EnemyWorld&, int) { ++g_explodeCalls; }
 static void SetOn(EnemyWorld& w, int i, ActorType t) {
   w.ob.type[i] = static_cast<uint8_t>(t);
   SetHiBit(w.ob.stat[i], obstat::On, true);
@@ -59,6 +67,53 @@ int main() {
   SetOn(w2, 4, ActorType::KnifePickup);
   RunEnemyFrame(w2);
   assert(w2.ob.frm[4] == 16);
+  // Bullet: lifetime 3 (tmp1 high byte, set by the spawner),
+  // x speed 5 from stat2's top nibble; flies, then despawns.
+  {
+    EnemyWorld w3;
+    SetOn(w3, 0, ActorType::Player);
+    SetOn(w3, 5, ActorType::Bullet1);
+    w3.ob.stat2[5] = static_cast<uint16_t>(0x50 << 8);
+    w3.ob.tmp2[5] = 0;
+    w3.ob.tmp1[5] = static_cast<uint16_t>(3 << 8);
+    w3.ob.xpos[5] = 100;
+    RunEnemyFrame(w3);
+    assert(w3.ob.frm[5] == 13);  // an5[0] = uzi_bul
+    assert(w3.ob.xpos[5] == 105);
+    RunEnemyFrame(w3);
+    assert(w3.ob.xpos[5] == 110);
+    RunEnemyFrame(w3);
+    assert(w3.ob.stat[5] == 0);  // lifetime over, torn down
+    assert(g_detBaseCalls == 2);
+  }
+  // Knife: fixed 0x50 lifetime, frame is the knife sprite (16).
+  {
+    EnemyWorld w4;
+    SetOn(w4, 0, ActorType::Player);
+    SetOn(w4, 6, ActorType::Knife);
+    w4.ob.stat2[6] = static_cast<uint16_t>(0x40 << 8);
+    w4.ob.xpos[6] = 0;
+    RunEnemyFrame(w4);
+    assert(w4.ob.frm[6] == 16);
+    assert(w4.ob.xpos[6] == 4);
+    assert(HiByte(w4.ob.tmp1[6]) == 0x4f);
+  }
+  // Dynamite: gravity walks the feet anchor up to the stick
+  // (y direction bit set), then it explodes.
+  {
+    EnemyWorld w5;
+    SetOn(w5, 0, ActorType::Player);
+    SetOn(w5, 7, ActorType::Dynamite);
+    w5.ob.stat2[7] = static_cast<uint16_t>(0x02 << 8);  // y speed 2
+    SetLoBit(w5.ob.stat1[7], obstat1_a::YMoveDir, true);
+    w5.ob.ypos[7] = 50;
+    w5.ob.feet[7] = 52;
+    RunEnemyFrame(w5);  // init frame
+    assert(w5.ob.frm[7] == 19);  // an7[2] = dyna3 (levnum 0)
+    RunEnemyFrame(w5);           // feet 52 -> 50, ypos >= feet
+    assert(g_explodeCalls == 1);
+    assert(w5.ob.stat[7] == 0);
+  }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
 }
