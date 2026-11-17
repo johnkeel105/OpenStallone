@@ -18,9 +18,14 @@
 
 #include <cstdint>
 
+#include "game/ai_data.h"
 #include "game/objects.h"
 
 namespace openstallone {
+
+struct EnemyWorld;
+// Actor routine signature (the nme_rout dispatch entries).
+using ActorFn = void (*)(EnemyWorld& w, int i);
 
 // Game-world state the enemy code reads and writes. Fields the
 // wider game owns (score, lives, level) live here too — this is
@@ -31,7 +36,9 @@ namespace openstallone {
 // Words are big-endian in the byte array, as on the 68000.
 struct NmeRecord {
   uint8_t b[48]{};
-  const int8_t* aiPnt = nullptr;  // nme_ai_pnt (offset 22)
+  const int8_t* aiPnt = nullptr;     // nme_ai_pnt (offset 22)
+  const AiEntry* aiTable = nullptr;  // aiPnt as a move table
+  const uint8_t* actTab = nullptr;   // nme_act as a joy list
   uint16_t Word(int off) const {
     return static_cast<uint16_t>((b[off] << 8) | b[off + 1]);
   }
@@ -104,6 +111,21 @@ struct EnemyWorld {
   uint8_t yesFlag = 0;     // yes
   uint8_t noFlag = 0;      // no
 
+  // Master-AI state: the fake joypad byte the AI produces, the
+  // player's current action word (gabe_action), the multi-
+  // enemy counters, and walk_to's vector registers.
+  int8_t nmeJoy = 0;             // nme_joy
+  uint16_t gabeAction = 0;       // gabe_action
+  uint8_t aiNode = 0;            // ai_node
+  uint8_t aiNode2 = 0;           // ai_node2
+  bool nmeWbail = false;         // nme_wbail
+  const AiEntry* aiTableVec = nullptr;    // ai_table_vec
+  const int16_t* aiWalkAnm = nullptr;     // ai_walk_anm_vec
+  const uint8_t* aiWalkDel = nullptr;     // ai_walk_del_vec
+  ActorFn aiAnmRout = nullptr;            // ai_anm_rout_vec
+  int spriteSet = 0;             // nme_handles selection
+  uint8_t knivesDropped = 0;     // knives_dropped
+
   // Scroll-lock state (nr4 and the camera code).
   uint8_t unlocking = 0;   // unlocking
   bool lockRight = false, lockLeft = false;
@@ -120,9 +142,6 @@ struct EnemyWorld {
 };
 
 // ---- Engine services (defined by other batches) ----
-// DETECT.S: tear down object i's detection registrations.
-void NmeDetEndD0(EnemyWorld& w, int i);
-void NmeDetEndD1(EnemyWorld& w, int i);
 // GAME.S: score multiplier for the current level.
 int32_t LevScorMul(int32_t value);
 // Sound: the sfx macro and the chopper/level-change helpers.
@@ -136,8 +155,9 @@ void KfuMove2A(EnemyWorld& w, int i, int d7);
 // The sprite engine's frame draw (nme_anim): shows sequence
 // frame `frame` on object i using the current sprite tables.
 void NmeAnim(EnemyWorld& w, int i, int frame);
-// GAME.S get_free_ob: a free object slot, or -1 when full.
-int GetFreeOb(EnemyWorld& w);
+// NMES.S kungfu parabolic KO flight (kfu_para_g, knf_kotab):
+// true once the flight ends (the enemy dies).
+bool KfuParaG(EnemyWorld& w, int i);
 // NMES.S helpers owned by later batches: the dynamite arc, the
 // frame-flip animation step, and the explosion spawner.
 void Arca(EnemyWorld& w, int i);
@@ -147,6 +167,19 @@ void SetExplode(EnemyWorld& w, int i);
 // Sound ids (CLIFHANG.S equates).
 inline constexpr int kSfxExtraMan = -1;  // TODO: value from GEMS batch
 inline constexpr int kSfxGunD = 63;      // gun_d_s
+inline constexpr int kSfxMachineGun = 23;   // machinegun_s
+inline constexpr int kSfxLightHead = 25;    // lighthead_s
+inline constexpr int kSfxLightBody = 26;    // lightbody_s
+inline constexpr int kSfxStrongBody = 28;   // strongbody_s
+inline constexpr int kSfxHitGround = 29;    // hitground_s
+
+// Joypad bit indices (CLIFHANG.S): action lists hold these,
+// ai_joytable expands them through the bits table to masks.
+inline constexpr int kJoyUp = 0, kJoyDown = 1, kJoyLeft = 2,
+                     kJoyRight = 3, kJoyButB = 4, kJoyButC = 5,
+                     kJoyButA = 6, kJoyBut0 = 8;
+// Sprite table selections (nme_handles et al).
+inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2;
 
 // ---- The enemy core (NMES.S) ----
 // One frame of enemy control (ob_control + nm_l1 + nm_nxt).
@@ -166,9 +199,7 @@ void AddScore(EnemyWorld& w, int32_t value);
 void BossClr(EnemyWorld& w);
 void ChangeLev(EnemyWorld& w);
 
-// Actor routines (nme_rout entries). Signature matches the
-// dispatch table; i is the object index.
-using ActorFn = void (*)(EnemyWorld& w, int i);
+// Actor routines (nme_rout entries).
 extern const ActorFn kActorRout[55];
 
 void Nr4ScrollLock(EnemyWorld& w, int i);
@@ -180,7 +211,49 @@ void Nr9Rifleman(EnemyWorld& w, int i);
 void Nr10RflBullet(EnemyWorld& w, int i);
 void Nr11Knife(EnemyWorld& w, int i);
 void Nr13Dynamite(EnemyWorld& w, int i);
+void Nr19Uziman(EnemyWorld& w, int i);
 void Nr30Rifleman2(EnemyWorld& w, int i);
+
+// TRIGGER.S get_free_ob: the HIGHEST free object slot (the
+// original scans 15 down and signals with the tas idiom),
+// or -1 when the pool is full.
+int GetFreeOb(EnemyWorld& w);
+// Detection teardown (nme_detend family): box parked at -1.
+void NmeDetEndD0(EnemyWorld& w, int i);
+void NmeDetEndD1(EnemyWorld& w, int idx);
+void NmeDetEndD7(EnemyWorld& w, int idx);
+// Death and pickup spawns.
+void MakeNmeDie(EnemyWorld& w, int i);
+void BlockDown(EnemyWorld& w, int i);
+void SetNmeInv(EnemyWorld& w, int i);
+void SetGun(EnemyWorld& w, int x, int y);
+void SetKnife(EnemyWorld& w, int x, int y);
+void SetKnives(EnemyWorld& w, int i);
+// Side and range tests (tas idiom -> bool).
+bool WhichSide(const EnemyWorld& w, int other);
+bool WhichSide2(const EnemyWorld& w, int i);
+bool TstSide(const EnemyWorld& w, int i);
+bool InXLimits(const EnemyWorld& w, int i);
+bool InXLimits2(const EnemyWorld& w, int i);
+bool InXLimits2a(const EnemyWorld& w, int i);
+bool InXLimits3(const EnemyWorld& w, int i);
+bool InXLimits4(const EnemyWorld& w, int i, const AiEntry& e);
+bool InZLimits(const EnemyWorld& w, int i);
+bool PlrFacing(const EnemyWorld& w, int i);
+// Master AI engine.
+void AiJoytable(EnemyWorld& w, int i);
+bool AiControl(EnemyWorld& w, int i, const AiEntry* table);
+bool AiControl1(EnemyWorld& w, int i, const AiEntry* table);
+bool NmeAiControl(EnemyWorld& w, int i, const AiEntry* table);
+bool NmeAiControl1(EnemyWorld& w, int i, const AiEntry* table);
+bool MultiAi1(EnemyWorld& w, int i);
+bool NeOthers(EnemyWorld& w, int i);
+bool WalkTo(EnemyWorld& w, int i);
+void GetAiTableEntries(EnemyWorld& w, int i, const AiEntry* const* table);
+// Uzi gunman support.
+void UziAnim(EnemyWorld& w, int i);
+void UziAnim2(EnemyWorld& w, int i, const int16_t* anm);
+void SetUziBullet(EnemyWorld& w, int i);
 
 // Enemy data records and type declaration.
 int GetNmeId(const EnemyWorld& w, int i);

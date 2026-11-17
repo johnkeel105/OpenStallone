@@ -412,7 +412,7 @@ const ActorFn kActorRout[55] = {
     nullptr,        // 16 nr16 rockthrower
     nullptr,        // 17 nr17 rock
     nullptr,        // 18 nr18 rockpile
-    nullptr,        // 19 nr19 uzi gunman
+    Nr19Uziman,     // 19 nr19 uzi gunman
     Nr8Bullet,      // 20 nr8 (alias) uzi bullets
     nullptr,        // 21 nr20 generic enemy
     nullptr,        // 22 nr21 knifethrower (smart)
@@ -817,6 +817,608 @@ void Nr30Rifleman2(EnemyWorld& w, int i) {
   RflAnim(w, i, kAnim_rfl2_anm);
   if (w.chopFlg && !w.chopFire) return;
   RflFire(w, i);
+}
+
+// ---- Detection teardown, death, pickups (NMES.S) ----
+// get_free_ob (TRIGGER.S): scan slots 15 down for On clear.
+int GetFreeOb(EnemyWorld& w) {
+  for (int j = kMaxObjects - 1; j >= 0; --j)
+    if (!HiBit(w.ob.stat[j], obstat::On)) return j;
+  return -1;
+}
+void NmeDetEndD0(EnemyWorld& w, int i) {
+  w.ob.tectx[i] = -1;
+  w.ob.tecty[i] = -1;
+  w.ob.tectw[i] = 0;
+  w.ob.tecth[i] = 0;
+}
+void NmeDetEndD1(EnemyWorld& w, int idx) { NmeDetEndD0(w, idx); }
+void NmeDetEndD7(EnemyWorld& w, int idx) { NmeDetEndD0(w, idx); }
+
+// make_nme_die: begin the death sequence (the Died pre-check
+// in the frame loop takes over from here).
+void MakeNmeDie(EnemyWorld& w, int i) {
+  SetHiByte(w.ob.tmp6[i], 0x20);
+  SetLoByte(w.ob.tmp6[i], 0x10);
+  SetLoBit(w.ob.stat[i], obstat_a::Died, true);
+  SetLoBit(w.ob.stat1[i], obstat1_a::NoTect, true);
+}
+
+// block_down: hit-reaction timer; clears the Hit bit at zero.
+void BlockDown(EnemyWorld& w, int i) {
+  if (LoByte(w.ob.tmp4[i]) == 0) return;
+  DecLoByte(w.ob.tmp4[i]);
+  if (LoByte(w.ob.tmp4[i]) == 0)
+    SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+}
+
+// set_nme_inv: nme_inv_time frames of invulnerability.
+void SetNmeInv(EnemyWorld& w, int i) {
+  SetHiBit(w.ob.stat1[i], obstat1::Invul, true);
+  NmeDataFor(w, i).SetByte(nme_rec::kInv, 32);
+}
+
+namespace {
+// set_gun / set_knife shared spawn: a dropped pickup at (x, y).
+// The original takes the free slot unchecked; the port guards.
+void SpawnPickup(EnemyWorld& w, int x, int y, ActorType t) {
+  const int b = GetFreeOb(w);
+  if (b < 0) return;
+  Objects& ob = w.ob;
+  ob.frm[b] = 0;
+  ob.stat[b] = 0x1102;   // On|Flown, stat_a Shadow|Static... (as shipped)
+  ob.stat1[b] = 0x0042;
+  ob.stat2[b] = 0x0020;  // varia 2
+  ob.type[b] = static_cast<uint8_t>(t);
+  ob.xpos[b] = static_cast<int16_t>(x);
+  ob.ypos[b] = static_cast<int16_t>(y);
+  ob.feet[b] = static_cast<int16_t>(y + 2);
+  ob.wid[b] = 8;
+  ob.hig[b] = 8;
+  ob.wido[b] = 4;
+  ob.higo[b] = 4;
+  ob.tmp8[b] = 0xf8f8;  // shadow offsets -8, -8
+}
+}  // namespace
+void SetGun(EnemyWorld& w, int x, int y) {
+  SpawnPickup(w, x, y, ActorType::GunPickup);
+}
+void SetKnife(EnemyWorld& w, int x, int y) {
+  SpawnPickup(w, x, y, ActorType::KnifePickup);
+}
+void SetKnives(EnemyWorld& w, int i) {
+  if (w.knivesDropped >= 2) return;
+  ++w.knivesDropped;
+  SetKnife(w, w.ob.xpos[i], w.ob.ypos[i]);
+}
+
+// ---- Side and range tests ----
+bool WhichSide(const EnemyWorld& w, int other) {
+  if (w.plr < 0) return false;
+  return GetObX(w, w.plr) > GetObX(w, other);
+}
+bool WhichSide2(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  return GetObX(w, w.plr) > GetObX(w, i);
+}
+bool TstSide(const EnemyWorld& w, int i) { return WhichSide2(w, i); }
+bool InXLimits(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  const NmeRecord& rec = w.nme[GetNmeId(w, i)];
+  const int px = w.ob.xpos[w.plr], sx = w.ob.xpos[i];
+  const int xfrm = static_cast<int16_t>(rec.Word(nme_rec::kXfrm));
+  const int xto = static_cast<int16_t>(rec.Word(nme_rec::kXto));
+  if (TstSide(w, i)) return sx >= px - xto && sx <= px - xfrm;
+  return sx >= px + xto && sx <= px + xfrm;
+}
+bool InXLimits2(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  const NmeRecord& rec = w.nme[GetNmeId(w, i)];
+  const int px = w.ob.xpos[w.plr], sx = w.ob.xpos[i];
+  const int xto = static_cast<int16_t>(rec.Word(nme_rec::kXto));
+  if (TstSide(w, i)) return sx >= px - xto;
+  return sx <= px + xto;
+}
+bool InXLimits2a(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  const NmeRecord& rec = w.nme[GetNmeId(w, i)];
+  const int px = w.ob.xpos[w.plr], sx = w.ob.xpos[i];
+  const int xto = static_cast<int16_t>(rec.Word(nme_rec::kXto));
+  if (static_cast<int8_t>(rec.Byte(nme_rec::k2lr)) < 0) return sx >= px - xto;
+  return sx <= px + xto;
+}
+bool InXLimits3(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  const NmeRecord& rec = w.nme[GetNmeId(w, i)];
+  const int px = w.ob.xpos[w.plr], sx = w.ob.xpos[i];
+  const int xfrm = static_cast<int16_t>(rec.Word(nme_rec::kXfrm));
+  const int xto = static_cast<int16_t>(rec.Word(nme_rec::kXto));
+  if (TstSide(w, i)) return sx >= px - xto && sx <= px - xfrm;
+  return sx >= px + xfrm && sx <= px + xto;
+}
+bool InXLimits4(const EnemyWorld& w, int i, const AiEntry& e) {
+  if (w.plr < 0) return false;
+  const int px = w.ob.xpos[w.plr], sx = w.ob.xpos[i];
+  if (TstSide(w, i)) return sx >= px - e.xto && sx <= px - e.xfrom;
+  return sx >= px + e.xfrom && sx <= px + e.xto;
+}
+bool InZLimits(const EnemyWorld& w, int i) {
+  if (w.levnum == 14) return true;  // level 14: always in range
+  if (w.plr < 0) return false;
+  const int pf = w.ob.feet[w.plr], sf = w.ob.feet[i];
+  return sf >= pf - 5 && sf <= pf + 5;
+}
+bool PlrFacing(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  const bool flip = HiBit(w.ob.stat[w.plr], obstat::XFlip);
+  if (GetObX(w, w.plr) < GetObX(w, i)) return flip;
+  return !flip;
+}
+
+// ---- Master AI engine ----
+// ai_joytable: step the record's action list; the byte is a
+// button index expanded through the bits table into nme_joy.
+void AiJoytable(EnemyWorld& w, int i) {
+  NmeRecord& rec = NmeDataFor(w, i);
+  if (rec.actTab == nullptr) {
+    w.nmeJoy = 0;
+    return;
+  }
+  const int idx = rec.Byte(nme_rec::kJoydex);
+  const int8_t code = static_cast<int8_t>(rec.actTab[idx]);
+  if (code < 0) {
+    rec.SetWord(nme_rec::kWflg, 0);
+    w.nmeJoy = 0;
+    return;
+  }
+  if (code == kJoyBut0) rec.SetByte(nme_rec::kDelay, 12);
+  static constexpr int8_t kBits[9] = {1, 2, 4, 8, 16, 32, 64, -128, -1};
+  w.nmeJoy = kBits[code];
+  rec.SetByte(nme_rec::kJoydex, static_cast<uint8_t>(idx + 1));
+}
+
+namespace {
+bool AiEntryPasses(EnemyWorld& w, int i, const AiEntry& e) {
+  if ((w.nrndnum & static_cast<uint16_t>(e.rnd)) != 0) return false;
+  if (e.last >= 0 && e.last != LoByte(w.ob.tmp1[i])) return false;
+  if (e.hit != 0) return false;
+  if (e.gabeM != 0 && (w.gabeAction & static_cast<uint16_t>(e.gabeM)) == 0)
+    return false;
+  if (e.gabeA >= 0) return false;
+  if (e.gabeF != 0 && !PlrFacing(w, i)) return false;
+  return true;
+}
+// .ai_bak: commit the stored entry into the record.
+bool AiBak(EnemyWorld& w, int i, const AiEntry* stored) {
+  if (stored == nullptr) {
+    w.nmeJoy = 0;
+    return false;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.actTab = stored->action;
+  rec.SetWord(nme_rec::kSpd, static_cast<uint16_t>(stored->speed));
+  rec.SetByte(nme_rec::kWflg, 0xff);
+  rec.SetByte(nme_rec::kJoydex, 0);
+  rec.SetWord(nme_rec::kXfrm, static_cast<uint16_t>(stored->xfrom));
+  rec.SetWord(nme_rec::kXto, static_cast<uint16_t>(stored->xto));
+  rec.SetByte(nme_rec::kOside, 0);
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if (TstSide(w, i)) {
+    rec.SetByte(nme_rec::k2lr, 0xff);
+    if (!LoBit(w.ob.stat1[i], obstat1_a::OtherSide)) return true;
+    if (NeOthers(w, i)) return true;
+    rec.SetByte(nme_rec::kOside, 0xff);
+    rec.SetByte(nme_rec::k2lr, 0);
+    return true;
+  }
+  rec.SetByte(nme_rec::k2lr, 0);
+  if (!LoBit(w.ob.stat1[i], obstat1_a::OtherSide)) return true;
+  if (NeOthers(w, i)) return true;
+  rec.SetByte(nme_rec::kOside, 0xff);
+  rec.SetByte(nme_rec::k2lr, 0xff);
+  return true;
+}
+// .ai_exit2: retry the commit if the current entry is in
+// range after all. (At the end-of-list call site the original
+// reads the terminator's fields; the port uses the stored
+// entry's, via `cur` being the terminator only there.)
+bool AiExit2(EnemyWorld& w, int i, const AiEntry& cur, const AiEntry* stored) {
+  if (!InZLimits(w, i)) {
+    w.nmeJoy = 0;
+    return false;
+  }
+  if (!InXLimits4(w, i, cur)) {
+    w.nmeJoy = 0;
+    return false;
+  }
+  return AiBak(w, i, stored);
+}
+bool NmeAiTail(EnemyWorld& w, int i) {
+  if (!InZLimits(w, i)) return false;
+  if (!InXLimits3(w, i)) return false;
+  AiJoytable(w, i);
+  if (w.nmeJoy == 0) return false;
+  if (w.nmeJoy == -1) {
+    NmeDataFor(w, i).SetWord(nme_rec::kWflg, 0);
+    return false;
+  }
+  return true;
+}
+}  // namespace
+
+bool AiControl1(EnemyWorld& w, int i, const AiEntry* table) {
+  if (table == nullptr) {
+    w.nmeJoy = 0;
+    return false;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  const AiEntry* stored = nullptr;
+  for (int k = 0;; ++k) {
+    const AiEntry& e = table[k];
+    if (e.rnd < 0) {  // end of list (ai_exit1)
+      if (rec.Byte(nme_rec::kWalk) != 0) return AiExit2(w, i, e, stored);
+      if (stored != nullptr) {
+        if (!MultiAi1(w, i)) return AiExit2(w, i, e, stored);
+        return AiBak(w, i, stored);
+      }
+      w.nmeJoy = 0;
+      return false;
+    }
+    if (!AiEntryPasses(w, i, e)) continue;
+    stored = &e;
+    if (!InZLimits(w, i)) continue;
+    if (!InXLimits4(w, i, e)) continue;
+    if (!MultiAi1(w, i)) return AiExit2(w, i, e, stored);
+    return AiBak(w, i, stored);
+  }
+}
+bool AiControl(EnemyWorld& w, int i, const AiEntry* table) {
+  if (NmeDataFor(w, i).Byte(nme_rec::kWflg) != 0) {
+    w.nmeJoy = 0;
+    return false;
+  }
+  return AiControl1(w, i, table);
+}
+bool NmeAiControl(EnemyWorld& w, int i, const AiEntry* table) {
+  if (!AiControl(w, i, table)) return false;
+  return NmeAiTail(w, i);
+}
+bool NmeAiControl1(EnemyWorld& w, int i, const AiEntry* table) {
+  if (!AiControl1(w, i, table)) return false;
+  return NmeAiTail(w, i);
+}
+
+// multi_ai_1: count live attackers; the move is allowed when
+// nobody is attacking from this side, or exactly one is and
+// exactly one is on the other side.
+bool MultiAi1(EnemyWorld& w, int i) {
+  (void)i;
+  w.aiNode = 0;
+  w.aiNode2 = 0;
+  for (int j = kMaxObjects - 1; j >= 0; --j) {
+    if (j == w.plr) continue;
+    if (!HiBit(w.ob.stat[j], obstat::On)) continue;
+    if (LoBit(w.ob.stat1[j], obstat1_a::Ignore)) continue;
+    if (LoBit(w.ob.stat1[j], obstat1_a::OtherSide)) {
+      ++w.aiNode2;
+      continue;
+    }
+    if (w.nme[GetNmeId(w, j)].Byte(nme_rec::kAttking) != 0) ++w.aiNode;
+  }
+  return w.aiNode < 1 || (w.aiNode == 1 && w.aiNode2 == 1);
+}
+
+// ne_others: is another live enemy standing on the far side
+// (relative to this record's expected side)?
+bool NeOthers(EnemyWorld& w, int i) {
+  NmeRecord& rec = NmeDataFor(w, i);
+  const int px = GetObX(w, w.plr);
+  int count = 0;
+  for (int j = kMaxObjects - 1; j >= 0; --j) {
+    if (j == w.plr || j == i) continue;
+    if (!HiBit(w.ob.stat[j], obstat::On)) continue;
+    if (LoBit(w.ob.stat1[j], obstat1_a::Ignore)) continue;
+    const uint8_t side = px > GetObX(w, j) ? 0xff : 0;
+    if (side == rec.Byte(nme_rec::k2lr)) continue;
+    ++count;
+  }
+  return count != 0;
+}
+
+void GetAiTableEntries(EnemyWorld& w, int i, const AiEntry* const* table) {
+  NmeDataFor(w, i).aiTable = table[GetVaria(w, i)];
+}
+
+// walk_to: home in on the player, running the walk animation;
+// returns true when an action should be picked instead.
+bool WalkTo(EnemyWorld& w, int i) {
+  NmeRecord& rec = NmeDataFor(w, i);
+  if (rec.Byte(nme_rec::kHomeZ) != 0) {
+    rec.SetByte(nme_rec::kHomeX, 0xff);
+    rec.SetByte(nme_rec::kOside, 0);
+    w.nmeWbail = false;
+    rec.SetByte(nme_rec::kWalk, 0xff);
+    if (!AiControl1(w, i, w.aiTableVec)) {
+      if (w.ob.xpos[i] == static_cast<int16_t>(rec.Word(nme_rec::kLastX))) {
+        if (w.ob.ypos[i] == static_cast<int16_t>(rec.Word(nme_rec::kLastY))) {
+          rec.SetByte(nme_rec::kWalkS, 0);
+          AiJoytable(w, i);
+          return true;
+        }
+        rec.SetWord(nme_rec::kLastY, static_cast<uint16_t>(w.ob.ypos[i]));
+      } else {
+        rec.SetWord(nme_rec::kLastX, static_cast<uint16_t>(w.ob.xpos[i]));
+      }
+      if (rec.Byte(nme_rec::kWalkS) == 0) {
+        rec.SetByte(nme_rec::kWalkS, 0xff);
+        SetNmeAnim2(w, i, w.aiWalkAnm, w.aiWalkDel);
+      }
+      if (w.aiAnmRout != nullptr) w.aiAnmRout(w, i);
+      return false;
+    }
+  }
+  rec.SetByte(nme_rec::kWalkS, 0);
+  AiJoytable(w, i);
+  return true;
+}
+
+// ---- Uzi gunman (nr19) ----
+void UziAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprUzi;
+  NmeAnimater(w, i);
+}
+void UziAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprUzi;
+  Nme1Frame(w, i, anm);
+}
+
+namespace {
+void UziClr(EnemyWorld& w, int i) {
+  NmeClr(w, i);
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+}
+void SetUziHitlo(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 2);
+  PlaySfx(kSfxLightBody);
+  SetNmeAnim2(w, i, kAnim_uzi_hitlo_anm, kAnimDel_uzi_hitlo_del);
+}
+void SetUziHithi(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 2);
+  PlaySfx(kSfxLightHead);
+  SetNmeAnim2(w, i, kAnim_uzi_hithi_anm, kAnimDel_uzi_hithi_del);
+}
+void SetUziKoko(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 3);
+  SetHiByte(w.ob.tmp2[i], 0);
+  PlaySfx(kSfxStrongBody);
+  SetNmeAnim2(w, i, kAnim_uzi_koko_anm, kAnimDel_uzi_koko_del);
+}
+void SetUziFire(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 1);
+  SetNmeAnim2(w, i, kAnim_uzi_fire_anm, kAnimDel_uzi_fire_del);
+}
+void SetUziDraw(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 5);
+  SetNmeAnim2(w, i, kAnim_uzi_draw_anm, kAnimDel_uzi_draw_del);
+}
+void SetUziAway(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 6);
+  SetNmeAnim2(w, i, kAnim_uzi_away_anm, kAnimDel_uzi_away_del);
+}
+void SetUziDead(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 4);
+  SetNmeAnim2(w, i, kAnim_uzi_dead_anm, kAnimDel_uzi_dead_del);
+  SetGun(w, w.ob.xpos[i], w.ob.ypos[i]);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+void UziHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const bool big = HiByte(ob.tmp5[i]) >= 8;
+  if (dead || big) {
+    SetUziKoko(w, i);
+  } else if (HiByte(ob.tmp4[i]) == 0) {
+    SetUziHithi(w, i);
+  } else {
+    SetUziHitlo(w, i);
+  }
+}
+void UziFireC(EnemyWorld& w, int i) {
+  UziAnim(w, i);
+  if (HiByte(w.ob.tmp7[i]) == 0 && LoByte(w.ob.tmp7[i]) == 4)
+    SetUziBullet(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  UziClr(w, i);
+}
+void UziDrawAwayC(EnemyWorld& w, int i) {
+  UziAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  UziClr(w, i);
+}
+void UziHitC(EnemyWorld& w, int i) {
+  UziAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  NmeClrClr(w, i);
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+}
+void UziKoC(EnemyWorld& w, int i) {
+  if (KfuParaG(w, i)) {
+    SetUziDead(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);  // ko_xspd
+  UziAnim(w, i);
+}
+void UziGetupC(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.type[i] = static_cast<uint8_t>(ActorType::Enemy);
+  DeclareType(w, i);
+  NmeDataFor(w, i).SetWord(nme_rec::kKfuWspd, 1);
+  ob.wid[i] = 0x18;
+  ob.hig[i] = 0x40;
+  ob.wido[i] = 8;
+  ob.higo[i] = 4;
+  GetAiTableEntries(w, i, kAiCont_AI_CONTENEMY);
+  NmeClrClr(w, i);
+  UziClr(w, i);
+}
+void UziDeadC(EnemyWorld& w, int i) {
+  UziAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  if (!HiBit(w.ob.stat[i], obstat::Dead)) {
+    UziGetupC(w, i);
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+void UziStand(EnemyWorld& w, int i) {
+  if (w.ob.frm[i] != 25) UziAnim2(w, i, kAnim_uzi_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+}  // namespace
+
+// set_uzi_bullet: spawn the uzi's bullet (type Bullet3) with
+// its facing-dependent status words; on boss levels the
+// shadow direction rides in stat2 (the Travers special case
+// rewrites the shooter's own stat2 high byte too).
+void SetUziBullet(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int b = GetFreeOb(w);
+  if (b < 0) return;
+  int y = ob.ypos[i] - 0x2b;
+  int x = ob.xpos[i];
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat[b] = 0x1302;
+    ob.stat1[b] = 0x0068;
+    x -= 8;
+  } else {
+    ob.stat[b] = 0x1102;
+    ob.stat1[b] = 0x0048;
+    x += 4;
+  }
+  ob.xpos[b] = static_cast<int16_t>(x);
+  uint16_t s2 = 0x4060;
+  const int t2 = HiByte(ob.tmp2[i]);
+  if (w.bossOn && (t2 & 1) == 0) s2 = t2 == 0 ? 0x4000 : 0x4070;
+  ob.stat2[b] = s2;
+  SetHiByte(ob.tmp1[b], 0x38);
+  ob.tmp2[b] = 0;
+  if (ob.type[i] == static_cast<uint8_t>(ActorType::Travers) &&
+      (t2 & 1) == 0) {
+    SetHiByte(ob.stat2[i], 0x30);
+    SetLoBit(ob.stat2[b], 0, true);
+    if (t2 == 2) {
+      ob.tmp2[b] = 2;
+    } else {
+      ob.tmp2[b] = 1;
+      SetLoBit(ob.stat1[b], obstat1_a::YMoveDir, true);
+      y += 4;
+    }
+  }
+  ob.ypos[b] = static_cast<int16_t>(y);
+  ob.type[b] = static_cast<uint8_t>(ActorType::Bullet3);
+  ob.feet[b] = ob.feet[i];
+  ob.wid[b] = 0x10;
+  ob.hig[b] = 4;
+  ob.wido[b] = 8;
+  ob.higo[b] = 2;
+  ob.tmp8[b] = ob.tmp8[i];
+  PlaySfx(kSfxMachineGun);
+}
+
+// nr19: uzi gunman. A state machine on tmp1's low byte
+// (0 = AI, 1 fire, 2 hit, 3 KO, 4 dead, 5 draw, 6 away),
+// driven by the master AI; when killed outright it gets up
+// again as a generic enemy.
+void Nr19Uziman(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    DeclareType(w, i);
+    NmeDataFor(w, i).SetWord(nme_rec::kKfuWspd, 1);
+    ob.wid[i] = 0x20;
+    ob.hig[i] = 0x40;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    GetAiTableEntries(w, i, kAiCont_AI_CONTGUNAUTO);
+    UziAnim2(w, i, kAnim_uzi_stnd_anm);
+    return;
+  }
+  MakeFace(w, i);
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    UziHurt(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  switch (LoByte(ob.tmp1[i])) {
+    case 1: UziFireC(w, i); return;
+    case 2: UziHitC(w, i); return;
+    case 3: UziKoC(w, i); return;
+    case 4: UziDeadC(w, i); return;
+    case 5:
+    case 6: UziDrawAwayC(w, i); return;
+    default: break;
+  }
+  // s_uzi_ai
+  if (w.onLaddFlg) {
+    UziStand(w, i);
+    return;
+  }
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        UziStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      UziStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_uzi_walk_anm;
+    w.aiWalkDel = kAnimDel_uzi_walk_del;
+    w.aiAnmRout = &UziAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  // .act: a chosen action's joy byte dispatches the setters.
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    UziStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetUziFire(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyUp) & 1) {
+    SetUziDraw(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyDown) & 1) {
+    SetUziAway(w, i);
+    return;
+  }
+  UziStand(w, i);
 }
 
 // nr10: the rifleman's bullet. Flickers its frame every other
