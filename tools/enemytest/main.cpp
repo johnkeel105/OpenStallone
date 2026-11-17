@@ -11,7 +11,9 @@
 #include "game/ai_data.h"
 using namespace openstallone;
 // Hook stubs for the smoke test.
-void openstallone::RfSet(EnemyWorld&, int) {}
+void openstallone::PlayMusic(int) {}
+void openstallone::Soff3(EnemyWorld&, int) {}
+void openstallone::SoffLift(EnemyWorld&, int) {}
 void openstallone::LiftDetect(EnemyWorld&, int) {}
 void openstallone::MvPL1(EnemyWorld&, int) {}
 void openstallone::MvPR1(EnemyWorld&, int) {}
@@ -284,6 +286,38 @@ int main() {
     RunEnemyFrame(w14);  // bumps to the wt1 setup
     RunEnemyFrame(w14);  // wait runs down / next setup
     assert(HiByte(w14.ob.tmp2[6]) != 0 || w14.ob.tmp1[6] > 4);
+  }
+  // Stalactite: player within prox-x triggers the fall.
+  {
+    EnemyWorld w15;
+    SetOn(w15, 0, ActorType::Player);
+    SetOn(w15, 8, ActorType::Stalag);
+    w15.ob.stat2[8] = 8;  // id 8
+    w15.ob.xpos[0] = 0x100;
+    w15.ob.xpos[8] = 0x110;
+    w15.ob.ypos[8] = 0x80;
+    w15.ob.feet[0] = 0x100;
+    w15.ob.feet[8] = 0x100;
+    RunEnemyFrame(w15);  // init (xpos -4)
+    assert(w15.ob.xpos[8] == 0x10c);
+    RunEnemyFrame(w15);  // trigger
+    assert(HiByte(w15.ob.tmp1[8]) == 0xff);
+    RunEnemyFrame(w15);  // falling, det box live
+    assert(static_cast<int16_t>(w15.nme[8].Word(nme_rec::kHitVal)) == -35);
+  }
+  // Rockgen: its script's first byte spawns a rockfall
+  // through the real rf_set.
+  {
+    EnemyWorld w16;
+    SetOn(w16, 0, ActorType::Player);
+    SetOn(w16, 9, ActorType::Rockgen);
+    w16.ob.xpos[9] = 0x222;
+    RunEnemyFrame(w16);  // init
+    RunEnemyFrame(w16);  // script step
+    bool rock = false;
+    for (int s = 0; s < 16; ++s)
+      if (w16.ob.type[s] == 39) rock = true;
+    assert(rock);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
