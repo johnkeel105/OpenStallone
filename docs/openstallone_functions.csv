@@ -1,0 +1,849 @@
+name,file,called,dispatch,bucket,status
+anims,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+bstats,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+btmp123,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+bxyfrm,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+chop_pal,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+chop_pal_f,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+clear_vars,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+clear_vars2,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+nface,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+nnface,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obstats,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obtectxy,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obtmp123,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obtmp456,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obtmp789,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obwh,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obwho,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+obxyfrm,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal21,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal31,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal32,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal33,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal41,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal42,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal43,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal44,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal51,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal61,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal62,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+pal71,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+panel,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+rb,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+savesafe,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+thestack,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+und_plr,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+wface,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+z80code,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+dma_blk,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_blk,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_feetz,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_nme_bodyxy,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_nme_hitxy,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_plr_bodyx,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_plr_bodyxy,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_plr_hitxy,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_und_addrs,DETECT.S,,table,game logic: convert,todo
+get_und_nme,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_und_plr,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_und_plr2,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_und_plr_old,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_x,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_x_ob,DETECT.S,,table,game logic: convert,todo
+get_xy,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_y,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_y_ob,DETECT.S,,table,game logic: convert,todo
+gua2,DETECT.S,bsr/jsr,,game logic: convert,todo
+gundob,DETECT.S,bsr/jsr,,game logic: convert,todo
+gup1,DETECT.S,bsr/jsr,,game logic: convert,todo
+make_fall,DETECT.S,bsr/jsr,,game logic: convert,todo
+make_fall2,DETECT.S,bsr/jsr,,game logic: convert,todo
+nme_2_plr_hit,DETECT.S,bsr/jsr,,game logic: convert,todo
+plr_2_nme_body,DETECT.S,bsr/jsr,,game logic: convert,todo
+plr_2_nme_hit,DETECT.S,bsr/jsr,,game logic: convert,todo
+prj_2_nme_hit,DETECT.S,bsr/jsr,,game logic: convert,todo
+set_plr_wham,DETECT.S,bsr/jsr,,game logic: convert,todo
+set_xy_regs,DETECT.S,bsr/jsr,,game logic: convert,todo
+stopplrdown,DETECT.S,bsr/jsr,,game logic: convert,todo
+stopplrleft,DETECT.S,bsr/jsr,,game logic: convert,todo
+stopplrright,DETECT.S,bsr/jsr,,game logic: convert,todo
+stopplrup,DETECT.S,bsr/jsr,,game logic: convert,todo
+sub_nme_nrg,DETECT.S,bsr/jsr,,game logic: convert,todo
+sub_nme_nrg1,DETECT.S,bsr/jsr,,game logic: convert,todo
+sub_p_nrg,DETECT.S,bsr/jsr,,game logic: convert,todo
+sub_plr_nrg,DETECT.S,bsr/jsr,,game logic: convert,todo
+sub_plr_nrgd1,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_cfall_down,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_cl,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_climb_down,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_climb_left,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_climb_right,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_climb_up,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_cr,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_edge,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_feet_dn,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_feet_left,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_feet_right,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_feet_up,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_full_stopd,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_full_stopd1,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_full_stopl,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_full_stopr,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_full_stopu,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_full_stopu1,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_half_stopd,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_half_stopl,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_half_stopr,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_half_stopu,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_hoh_left,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_hoh_right,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_holes,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_holes2,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_ignore,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_land,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_obsticle,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_on_ladd1,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_on_ladd2,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_s2s_dn,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_s2s_left,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_s2s_right,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_s2s_up,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_swing_left,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_swing_right,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_teeter,DETECT.S,bsr/jsr,,game logic: convert,todo
+tst_water,DETECT.S,bsr/jsr,,game logic: convert,todo
+cont_prn,FLUFF.S,bsr/jsr,,game logic: convert,todo
+continue,FLUFF.S,bsr/jsr,,game logic: convert,todo
+creditstextvect,FLUFF.S,,table,game logic: convert,todo
+dolegals,FLUFF.S,bsr/jsr,,game logic: convert,todo
+dosegalogo,FLUFF.S,bsr/jsr,,game logic: convert,todo
+dosonylogo,FLUFF.S,bsr/jsr,,game logic: convert,todo
+dotitleab,FLUFF.S,bsr/jsr,,game logic: convert,todo
+fluff,FLUFF.S,bsr/jsr,,game logic: convert,todo
+frame_palette,FLUFF.S,,table,game logic: convert,todo
+frame_print,FLUFF.S,bsr/jsr,,game logic: convert,todo
+intro,FLUFF.S,bsr/jsr,,game logic: convert,todo
+printer,FLUFF.S,bsr/jsr,,game logic: convert,todo
+prnt_legal,FLUFF.S,bsr/jsr,,game logic: convert,todo
+prnt_opts,FLUFF.S,bsr/jsr,,game logic: convert,todo
+prnt_start,FLUFF.S,bsr/jsr,,game logic: convert,todo
+set_fluff_regs,FLUFF.S,bsr/jsr,,game logic: convert,todo
+windowblock,FLUFF.S,bsr/jsr,,game logic: convert,todo
+work_scrn_a,FLUFF.S,bsr/jsr,,game logic: convert,todo
+work_scrn_b,FLUFF.S,bsr/jsr,,game logic: convert,todo
+an_seqfrm,GAME.S,bsr/jsr,,game logic: convert,todo
+anim_1,GAME.S,bsr/jsr,,game logic: convert,todo
+anim_3,GAME.S,bsr/jsr,,game logic: convert,todo
+anim_7,GAME.S,bsr/jsr,,game logic: convert,todo
+anim_walk,GAME.S,bsr/jsr,,game logic: convert,todo
+animater,GAME.S,bsr/jsr,,game logic: convert,todo
+attack,GAME.S,bsr/jsr,,game logic: convert,todo
+blit_lr_edge,GAME.S,bsr/jsr,,game logic: convert,todo
+blit_tb_edge,GAME.S,bsr/jsr,,game logic: convert,todo
+block,GAME.S,bsr/jsr,,game logic: convert,todo
+bulldozer,GAME.S,bsr/jsr,,game logic: convert,todo
+cfall_anim,GAME.S,bsr/jsr,,game logic: convert,todo
+cflp1,GAME.S,bsr/jsr,,game logic: convert,todo
+climb,GAME.S,bsr/jsr,,game logic: convert,todo
+climb_anim,GAME.S,bsr/jsr,,game logic: convert,todo
+climb_dn_d,GAME.S,bsr/jsr,,game logic: convert,todo
+climb_off,GAME.S,bsr/jsr,,game logic: convert,todo
+climb_on,GAME.S,bsr/jsr,,game logic: convert,todo
+climb_shuf,GAME.S,bsr/jsr,,game logic: convert,todo
+climb_swing,GAME.S,,table,game logic: convert,todo
+climb_up_d,GAME.S,bsr/jsr,,game logic: convert,todo
+clr_kick,GAME.S,bsr/jsr,,game logic: convert,todo
+clr_knifegun,GAME.S,bsr/jsr,,game logic: convert,todo
+clr_mode1,GAME.S,bsr/jsr,,game logic: convert,todo
+clr_punch,GAME.S,bsr/jsr,,game logic: convert,todo
+clrsprend,GAME.S,bsr/jsr,,game logic: convert,todo
+control,GAME.S,bsr/jsr,,game logic: convert,todo
+dma_bot,GAME.S,bsr/jsr,,game logic: convert,todo
+dma_lft,GAME.S,bsr/jsr,,game logic: convert,todo
+dma_rte,GAME.S,bsr/jsr,,game logic: convert,todo
+dma_top,GAME.S,bsr/jsr,,game logic: convert,todo
+dml,GAME.S,bsr/jsr,,game logic: convert,todo
+dmp_panel,GAME.S,bsr/jsr,,game logic: convert,todo
+dnld_dyna,GAME.S,bsr/jsr,,game logic: convert,todo
+dnld_face,GAME.S,bsr/jsr,,game logic: convert,todo
+do_bakh,GAME.S,,table,game logic: convert,todo
+do_campfire,GAME.S,bsr/jsr,,game logic: convert,todo
+do_gun,GAME.S,bsr/jsr,,game logic: convert,todo
+do_gun2,GAME.S,,table,game logic: convert,todo
+do_jab1,GAME.S,,table,game logic: convert,todo
+do_jab2,GAME.S,,table,game logic: convert,todo
+do_jab3,GAME.S,,table,game logic: convert,todo
+do_jab4,GAME.S,,table,game logic: convert,todo
+do_knife,GAME.S,bsr/jsr,,game logic: convert,todo
+do_knife2,GAME.S,,table,game logic: convert,todo
+do_knife3,GAME.S,,table,game logic: convert,todo
+do_nme_meter,GAME.S,bsr/jsr,,game logic: convert,todo
+do_plr_meter,GAME.S,bsr/jsr,,game logic: convert,todo
+do_suprkick,GAME.S,,table,game logic: convert,todo
+double_spd,GAME.S,bsr/jsr,,game logic: convert,todo
+edge_teeter,GAME.S,bsr/jsr,,game logic: convert,todo
+fall,GAME.S,bsr/jsr,,game logic: convert,todo
+frame,GAME.S,bsr/jsr,,game logic: convert,todo
+get_det_base,GAME.S,bsr/jsr,,game logic: convert,todo
+get_feet_feet,GAME.S,bsr/jsr,,game logic: convert,todo
+get_feet_x,GAME.S,bsr/jsr,,game logic: convert,todo
+hoh_shuf,GAME.S,bsr/jsr,,game logic: convert,todo
+j_ud,GAME.S,bsr/jsr,,game logic: convert,todo
+jatt,GAME.S,bsr/jsr,,game logic: convert,todo
+jf_lr,GAME.S,bsr/jsr,,game logic: convert,todo
+jt_hoh,GAME.S,bsr/jsr,,game logic: convert,todo
+jump,GAME.S,bsr/jsr,,game logic: convert,todo
+keel,GAME.S,bsr/jsr,,game logic: convert,todo
+lock_test,GAME.S,bsr/jsr,,game logic: convert,todo
+long_jump,GAME.S,,table,game logic: convert,todo
+make_jump,GAME.S,bsr/jsr,,game logic: convert,todo
+mj2,GAME.S,bsr/jsr,,game logic: convert,todo
+mod_feet,GAME.S,bsr/jsr,,game logic: convert,todo
+mod_feet2,GAME.S,bsr/jsr,,game logic: convert,todo
+mod_lr_addrs,GAME.S,bsr/jsr,,game logic: convert,todo
+mod_tb_addrs,GAME.S,bsr/jsr,,game logic: convert,todo
+mod_xx,GAME.S,bsr/jsr,,game logic: convert,todo
+mod_yy,GAME.S,bsr/jsr,,game logic: convert,todo
+move_down,GAME.S,bsr/jsr,,game logic: convert,todo
+move_left,GAME.S,bsr/jsr,,game logic: convert,todo
+move_right,GAME.S,bsr/jsr,,game logic: convert,todo
+move_up,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_dn,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_lft,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_d,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_d1,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_d2,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_l,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_l2,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_l2a,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_r,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_r2,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_r2a,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_u,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_u1,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_p_u2,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_plr_dn,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_plr_dn2,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_plr_lft,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_plr_rte,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_plr_up,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_plr_up2,GAME.S,bsr/jsr,,game logic: convert,todo
+mv_rte,GAME.S,bsr/jsr,,game logic: convert,todo
+nme_anim,GAME.S,bsr/jsr,,game logic: convert,todo
+off_bom_dead,GAME.S,bsr/jsr,,game logic: convert,todo
+off_edge,GAME.S,bsr/jsr,,game logic: convert,todo
+p_lft_rte,GAME.S,bsr/jsr,,game logic: convert,todo
+p_up_dn,GAME.S,bsr/jsr,,game logic: convert,todo
+phmov2a,GAME.S,bsr/jsr,,game logic: convert,todo
+pickup,GAME.S,bsr/jsr,,game logic: convert,todo
+plr_anim,GAME.S,bsr/jsr,,game logic: convert,todo
+plr_dn_ok,GAME.S,bsr/jsr,,game logic: convert,todo
+plr_hurt,GAME.S,bsr/jsr,,game logic: convert,todo
+plr_lft_ok,GAME.S,bsr/jsr,,game logic: convert,todo
+plr_rte_ok,GAME.S,bsr/jsr,,game logic: convert,todo
+plrdet_end,GAME.S,bsr/jsr,,game logic: convert,todo
+print_block,GAME.S,bsr/jsr,,game logic: convert,todo
+print_name,GAME.S,bsr/jsr,,game logic: convert,todo
+prnt_gabex,GAME.S,bsr/jsr,,game logic: convert,todo
+prnt_scrl_b,GAME.S,bsr/jsr,,game logic: convert,todo
+ptxt,GAME.S,bsr/jsr,,game logic: convert,todo
+rest_restart,GAME.S,bsr/jsr,,game logic: convert,todo
+sanimater,GAME.S,bsr/jsr,,game logic: convert,todo
+save_rest,GAME.S,bsr/jsr,,game logic: convert,todo
+save_restart,GAME.S,bsr/jsr,,game logic: convert,todo
+sc1,GAME.S,bsr/jsr,,game logic: convert,todo
+sc2,GAME.S,bsr/jsr,,game logic: convert,todo
+service_scroll,GAME.S,bsr/jsr,,game logic: convert,todo
+set_block,GAME.S,bsr/jsr,,game logic: convert,todo
+set_bullet,GAME.S,bsr/jsr,,game logic: convert,todo
+set_kick,GAME.S,bsr/jsr,,game logic: convert,todo
+set_nme_pan,GAME.S,bsr/jsr,,game logic: convert,todo
+set_punch,GAME.S,bsr/jsr,,game logic: convert,todo
+set_suprkick,GAME.S,bsr/jsr,,game logic: convert,todo
+set_teeter,GAME.S,bsr/jsr,,game logic: convert,todo
+set_waterdeath,GAME.S,bsr/jsr,,game logic: convert,todo
+setclr_kick,GAME.S,bsr/jsr,,game logic: convert,todo
+sframe,GAME.S,bsr/jsr,,game logic: convert,todo
+short_jump,GAME.S,,table,game logic: convert,todo
+slope_dn,GAME.S,bsr/jsr,,game logic: convert,todo
+slope_up,GAME.S,bsr/jsr,,game logic: convert,todo
+sort_obs,GAME.S,bsr/jsr,,game logic: convert,todo
+standard,GAME.S,bsr/jsr,,game logic: convert,todo
+stop_fall,GAME.S,bsr/jsr,,game logic: convert,todo
+swing_anim,GAME.S,bsr/jsr,,game logic: convert,todo
+tidy_ob_x,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_4_block,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_4_super,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_gun,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_knife,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_pickup,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_platform,GAME.S,,table,game logic: convert,todo
+tst_slope,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_unzip_bot,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_unzip_lft,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_unzip_rte,GAME.S,bsr/jsr,,game logic: convert,todo
+tst_unzip_top,GAME.S,bsr/jsr,,game logic: convert,todo
+unzip_left,GAME.S,bsr/jsr,,game logic: convert,todo
+unzip_lr_edge,GAME.S,bsr/jsr,,game logic: convert,todo
+unzip_right,GAME.S,bsr/jsr,,game logic: convert,todo
+unzip_scrl_a,GAME.S,bsr/jsr,,game logic: convert,todo
+unzip_tb_edge,GAME.S,bsr/jsr,,game logic: convert,todo
+unzip_top,GAME.S,bsr/jsr,,game logic: convert,todo
+walk_dn,GAME.S,bsr/jsr,,game logic: convert,todo
+walk_lft,GAME.S,bsr/jsr,,game logic: convert,todo
+walk_rte,GAME.S,bsr/jsr,,game logic: convert,todo
+walk_up,GAME.S,bsr/jsr,,game logic: convert,todo
+waterdeath,GAME.S,bsr/jsr,,game logic: convert,todo
+work_map_pos,GAME.S,bsr/jsr,,game logic: convert,todo
+x_jump,GAME.S,bsr/jsr,,game logic: convert,todo
+x_jump_d,GAME.S,bsr/jsr,,game logic: convert,todo
+brians_init,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsdmaend,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsdmastart,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsholdz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsinit,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsloadz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemspauseall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsputcbyte,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsputptr,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsreleasez80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsresumeall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemssamprate,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsstartsong,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsstartz80,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsstopall,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+gemsstopsong,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+go_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+stdcmdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+stdsetup,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+stdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+stop_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),todo
+a2f,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+blim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+cbfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+clr_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+clr_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+col_anim,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+col_cycle,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+colour,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+dark_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+decompressswd,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+dig1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+digit,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+dma_data,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+dma_nme,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+dma_plr,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+dnld_bits,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+ext_setup,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+fade_routs,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+frame_delay,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+frame_delay2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+fx2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+fx3,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+fx4,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+fx5,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+fx6,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+fx7,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+fx8,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+get_address,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+get_saddress,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+get_vram_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+h_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+hex_print_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+hex_print_w,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+joy1_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+joy2_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+joy_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+kill_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+kluge1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+kluge2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+lite_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+maincode,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+numbers,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+pause,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+playrecord_demo,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+randy,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+rlim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+serv_scrl_ab_x,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+serv_scrl_ab_y,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+set_anims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_avalanche,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_blackout,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_charseta,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_charsetb,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_continues,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_dims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_game,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_game_regs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_lev_mus,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_level,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_lives,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_maplines,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_p_default,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_p_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_palette,MAIN.S,,table,render: Blast16 absorbs,todo
+set_panel,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_plr,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_plr1b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_plr_ob,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_plr_und,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_plrfrmoffs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+set_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+set_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_tab2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+set_tables,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+setup_palette,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+slev21,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev31,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev32,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev33,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev41,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev42,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev43,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev44,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev51,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev61,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev62,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+slev71,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+spesh_fx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tidy_objects,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tidy_vars,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tidy_vars2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_button_a,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_button_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_button_c,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_cycles,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_d_button_a,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_d_button_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_d_button_c,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+v_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+vdp_set,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+vram_sw,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+vram_sw_2,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+wait_fade,MAIN.S,bsr/jsr,,render: Blast16 absorbs,todo
+wait_frm,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+wait_frm2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+wipe_bot,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+wipe_obs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+wipe_sprts,MAIN.S,,table,render: Blast16 absorbs,todo
+clrvram,MISC.S,bsr/jsr,,game logic: convert,todo
+cold_start,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+thestart,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+add_nme_score,NMES.S,bsr/jsr,,game logic: convert,todo
+ai_control,NMES.S,bsr/jsr,,game logic: convert,todo
+ai_control1,NMES.S,bsr/jsr,,game logic: convert,todo
+ai_joytable,NMES.S,bsr/jsr,,game logic: convert,todo
+anim_plr_nme,NMES.S,bsr/jsr,,game logic: convert,todo
+arca,NMES.S,bsr/jsr,,game logic: convert,todo
+ava_move,NMES.S,bsr/jsr,,game logic: convert,todo
+bat_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+block_down,NMES.S,bsr/jsr,,game logic: convert,todo
+boss_clr,NMES.S,bsr/jsr,,game logic: convert,todo
+box_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+box_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+box_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+change_lev,NMES.S,bsr/jsr,,game logic: convert,todo
+chk_offscrn,NMES.S,bsr/jsr,,game logic: convert,todo
+chopi,NMES.S,,table,game logic: convert,todo
+cmp_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+cmp_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+cmp_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+declare_type,NMES.S,bsr/jsr,,game logic: convert,todo
+det_plr,NMES.S,bsr/jsr,,game logic: convert,todo
+do_rotor,NMES.S,bsr/jsr,,game logic: convert,todo
+dyn_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+dyn_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+dyn_hurt,NMES.S,,table,game logic: convert,todo
+dyn_ko,NMES.S,,table,game logic: convert,todo
+dyn_throw,NMES.S,bsr/jsr,,game logic: convert,todo
+equal_feet,NMES.S,bsr/jsr,,game logic: convert,todo
+facing_plr,NMES.S,bsr/jsr,,game logic: convert,todo
+find_carrier,NMES.S,bsr/jsr,,game logic: convert,todo
+flip_x_dir,NMES.S,bsr/jsr,,game logic: convert,todo
+gc2,NMES.S,bsr/jsr,,game logic: convert,todo
+get_1st_frm,NMES.S,bsr/jsr,,game logic: convert,todo
+get_abov_belo,NMES.S,bsr/jsr,,game logic: convert,todo
+get_ai_table,NMES.S,bsr/jsr,,game logic: convert,todo
+get_frm,NMES.S,bsr/jsr,,game logic: convert,todo
+get_frm1,NMES.S,,table,game logic: convert,todo
+get_map_d3,NMES.S,bsr/jsr,,game logic: convert,todo
+get_nme_data,NMES.S,bsr/jsr,,game logic: convert,todo
+get_nme_data_d1,NMES.S,bsr/jsr,,game logic: convert,todo
+get_nme_id,NMES.S,bsr/jsr,,game logic: convert,todo
+get_obx,NMES.S,bsr/jsr,,game logic: convert,todo
+get_oby,NMES.S,bsr/jsr,,game logic: convert,todo
+get_obz,NMES.S,bsr/jsr,,game logic: convert,todo
+get_plr_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+get_prox_x,NMES.S,bsr/jsr,,game logic: convert,todo
+get_prox_y,NMES.S,bsr/jsr,,game logic: convert,todo
+get_rnd_pos,NMES.S,bsr/jsr,,game logic: convert,todo
+get_varia,NMES.S,bsr/jsr,,game logic: convert,todo
+get_x_spd,NMES.S,bsr/jsr,,game logic: convert,todo
+get_xs,NMES.S,bsr/jsr,,game logic: convert,todo
+get_y_spd,NMES.S,bsr/jsr,,game logic: convert,todo
+grab_clr,NMES.S,bsr/jsr,,game logic: convert,todo
+grab_range,NMES.S,bsr/jsr,,game logic: convert,todo
+grab_sideok,NMES.S,bsr/jsr,,game logic: convert,todo
+home_x,NMES.S,bsr/jsr,,game logic: convert,todo
+home_z,NMES.S,bsr/jsr,,game logic: convert,todo
+home_z2,NMES.S,bsr/jsr,,game logic: convert,todo
+in_xlimits2a,NMES.S,bsr/jsr,,game logic: convert,todo
+in_xlimits3,NMES.S,bsr/jsr,,game logic: convert,todo
+in_xlimits4,NMES.S,bsr/jsr,,game logic: convert,todo
+in_zlimits,NMES.S,bsr/jsr,,game logic: convert,todo
+jud_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+jud_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+jud_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_fall,NMES.S,,table,game logic: convert,todo
+kfu_hurt,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_ko,NMES.S,,table,game logic: convert,todo
+kfu_kotab,NMES.S,,table,game logic: convert,todo
+kfu_move2_a,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_para,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_para_g,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_xmove,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_xmove_f,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_ymove,NMES.S,bsr/jsr,,game logic: convert,todo
+kfu_ymove2,NMES.S,bsr/jsr,,game logic: convert,todo
+khk_ko_c,NMES.S,,table,game logic: convert,todo
+knf_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+knf_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+knf_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+knf_dumb_act,NMES.S,bsr/jsr,,game logic: convert,todo
+knf_ko_c,NMES.S,,table,game logic: convert,todo
+knfs_fall,NMES.S,,table,game logic: convert,todo
+knfs_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
+lev_scor_mul,NMES.S,bsr/jsr,,game logic: convert,todo
+lift_detect,NMES.S,bsr/jsr,,game logic: convert,todo
+log_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+log_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+log_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+lpth4,NMES.S,,table,game logic: convert,todo
+make_face,NMES.S,bsr/jsr,,game logic: convert,todo
+make_nme_die,NMES.S,bsr/jsr,,game logic: convert,todo
+mobx,NMES.S,bsr/jsr,,game logic: convert,todo
+move_lift_x,NMES.S,bsr/jsr,,game logic: convert,todo
+move_lift_y,NMES.S,bsr/jsr,,game logic: convert,todo
+move_ob_x,NMES.S,bsr/jsr,,game logic: convert,todo
+move_ob_x_1,NMES.S,bsr/jsr,,game logic: convert,todo
+move_ob_y,NMES.S,bsr/jsr,,game logic: convert,todo
+move_ob_y_1,NMES.S,bsr/jsr,,game logic: convert,todo
+move_ob_y_f,NMES.S,bsr/jsr,,game logic: convert,todo
+move_x_face,NMES.S,bsr/jsr,,game logic: convert,todo
+move_x_nface,NMES.S,bsr/jsr,,game logic: convert,todo
+multi_ai_1,NMES.S,bsr/jsr,,game logic: convert,todo
+n40_homer,NMES.S,bsr/jsr,,game logic: convert,todo
+ne_others,NMES.S,bsr/jsr,,game logic: convert,todo
+nm_ok,NMES.S,,table,game logic: convert,todo
+nme_ai_control,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_ai_control1,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_animater,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_ccc,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_clr,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_clr_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_clrclr,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_dead,NMES.S,,table,game logic: convert,todo
+nme_det_base,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_det_base2,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_detendd0,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_detendd1,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_detendd7,NMES.S,bsr/jsr,,game logic: convert,todo
+nr10,NMES.S,,table,game logic: convert,todo
+nr11,NMES.S,,table,game logic: convert,todo
+nr12,NMES.S,,table,game logic: convert,todo
+nr13,NMES.S,,table,game logic: convert,todo
+nr14,NMES.S,,table,game logic: convert,todo
+nr15,NMES.S,,table,game logic: convert,todo
+nr16,NMES.S,,table,game logic: convert,todo
+nr17,NMES.S,,table,game logic: convert,todo
+nr18,NMES.S,,table,game logic: convert,todo
+nr19,NMES.S,,table,game logic: convert,todo
+nr2,NMES.S,,table,game logic: convert,todo
+nr20,NMES.S,,table,game logic: convert,todo
+nr21,NMES.S,,table,game logic: convert,todo
+nr22,NMES.S,,table,game logic: convert,todo
+nr23,NMES.S,,table,game logic: convert,todo
+nr24,NMES.S,,table,game logic: convert,todo
+nr25,NMES.S,,table,game logic: convert,todo
+nr26,NMES.S,,table,game logic: convert,todo
+nr27,NMES.S,,table,game logic: convert,todo
+nr28,NMES.S,,table,game logic: convert,todo
+nr29,NMES.S,,table,game logic: convert,todo
+nr3,NMES.S,,table,game logic: convert,todo
+nr30,NMES.S,,table,game logic: convert,todo
+nr31,NMES.S,,table,game logic: convert,todo
+nr32,NMES.S,,table,game logic: convert,todo
+nr33,NMES.S,,table,game logic: convert,todo
+nr34,NMES.S,,table,game logic: convert,todo
+nr35,NMES.S,,table,game logic: convert,todo
+nr36,NMES.S,,table,game logic: convert,todo
+nr37,NMES.S,,table,game logic: convert,todo
+nr38,NMES.S,,table,game logic: convert,todo
+nr39,NMES.S,,table,game logic: convert,todo
+nr4,NMES.S,,table,game logic: convert,todo
+nr40,NMES.S,,table,game logic: convert,todo
+nr41,NMES.S,,table,game logic: convert,todo
+nr42,NMES.S,,table,game logic: convert,todo
+nr43,NMES.S,,table,game logic: convert,todo
+nr44,NMES.S,,table,game logic: convert,todo
+nr45,NMES.S,,table,game logic: convert,todo
+nr46,NMES.S,,table,game logic: convert,todo
+nr47,NMES.S,,table,game logic: convert,todo
+nr48,NMES.S,,table,game logic: convert,todo
+nr49,NMES.S,,table,game logic: convert,todo
+nr5,NMES.S,,table,game logic: convert,todo
+nr50,NMES.S,,table,game logic: convert,todo
+nr51,NMES.S,,table,game logic: convert,todo
+nr52,NMES.S,,table,game logic: convert,todo
+nr53,NMES.S,,table,game logic: convert,todo
+nr6,NMES.S,,table,game logic: convert,todo
+nr7,NMES.S,,table,game logic: convert,todo
+nr8,NMES.S,,table,game logic: convert,todo
+nr9,NMES.S,,table,game logic: convert,todo
+ob_control,NMES.S,bsr/jsr,,game logic: convert,todo
+ob_fall1,NMES.S,bsr/jsr,,game logic: convert,todo
+ob_flip_an_1,NMES.S,bsr/jsr,,game logic: convert,todo
+ob_homer2,NMES.S,,table,game logic: convert,todo
+other_lifts,NMES.S,,table,game logic: convert,todo
+oudn,NMES.S,bsr/jsr,,game logic: convert,todo
+oulft,NMES.S,bsr/jsr,,game logic: convert,todo
+ourte,NMES.S,bsr/jsr,,game logic: convert,todo
+ouup,NMES.S,bsr/jsr,,game logic: convert,todo
+p_facing,NMES.S,bsr/jsr,,game logic: convert,todo
+plr_facing,NMES.S,bsr/jsr,,game logic: convert,todo
+qua_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+qua_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+qua_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+qua_xmove,NMES.S,bsr/jsr,,game logic: convert,todo
+qua_xmove_f,NMES.S,bsr/jsr,,game logic: convert,todo
+rf_set,NMES.S,bsr/jsr,,game logic: convert,todo
+rfl_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+rfl_fire,NMES.S,bsr/jsr,,game logic: convert,todo
+rok_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+rok_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+rok_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+rok_ko_c,NMES.S,,table,game logic: convert,todo
+set_arca,NMES.S,bsr/jsr,,game logic: convert,todo
+set_arca2,NMES.S,,table,game logic: convert,todo
+set_ava_head,NMES.S,bsr/jsr,,game logic: convert,todo
+set_bigrock,NMES.S,bsr/jsr,,game logic: convert,todo
+set_box_combo,NMES.S,,table,game logic: convert,todo
+set_box_dead,NMES.S,,table,game logic: convert,todo
+set_box_hithi,NMES.S,,table,game logic: convert,todo
+set_box_hitlo,NMES.S,,table,game logic: convert,todo
+set_box_kohi,NMES.S,,table,game logic: convert,todo
+set_box_kolo,NMES.S,,table,game logic: convert,todo
+set_c_maxmin,NMES.S,bsr/jsr,,game logic: convert,todo
+set_ds2,NMES.S,bsr/jsr,,game logic: convert,todo
+set_dyn_hithi,NMES.S,,table,game logic: convert,todo
+set_dyn_hitlo,NMES.S,,table,game logic: convert,todo
+set_dyn_kohi,NMES.S,,table,game logic: convert,todo
+set_dyn_kolo,NMES.S,,table,game logic: convert,todo
+set_dynstk,NMES.S,bsr/jsr,,game logic: convert,todo
+set_explode,NMES.S,bsr/jsr,,game logic: convert,todo
+set_gun,NMES.S,bsr/jsr,,game logic: convert,todo
+set_jud_dead,NMES.S,,table,game logic: convert,todo
+set_jud_hithi,NMES.S,,table,game logic: convert,todo
+set_jud_hitlo,NMES.S,,table,game logic: convert,todo
+set_jud_kohi,NMES.S,,table,game logic: convert,todo
+set_jud_kolo,NMES.S,,table,game logic: convert,todo
+set_kfu_bckflip,NMES.S,,table,game logic: convert,todo
+set_kfu_crouch,NMES.S,,table,game logic: convert,todo
+set_kfu_dead,NMES.S,,table,game logic: convert,todo
+set_kfu_getup,NMES.S,,table,game logic: convert,todo
+set_kfu_groin,NMES.S,,table,game logic: convert,todo
+set_kfu_hithi,NMES.S,,table,game logic: convert,todo
+set_kfu_hitlo,NMES.S,,table,game logic: convert,todo
+set_kfu_jkick,NMES.S,,table,game logic: convert,todo
+set_kfu_jump,NMES.S,,table,game logic: convert,todo
+set_kfu_kickh,NMES.S,,table,game logic: convert,todo
+set_kfu_kickl,NMES.S,,table,game logic: convert,todo
+set_kfu_kohi,NMES.S,,table,game logic: convert,todo
+set_kfu_kolo,NMES.S,,table,game logic: convert,todo
+set_kfu_sommer,NMES.S,,table,game logic: convert,todo
+set_kfu_sweep,NMES.S,,table,game logic: convert,todo
+set_knfknf,NMES.S,bsr/jsr,,game logic: convert,todo
+set_knfs_dead,NMES.S,,table,game logic: convert,todo
+set_knfs_getup,NMES.S,,table,game logic: convert,todo
+set_knfs_hithi,NMES.S,,table,game logic: convert,todo
+set_knfs_hitlo,NMES.S,,table,game logic: convert,todo
+set_knfs_jump,NMES.S,,table,game logic: convert,todo
+set_knfs_jumpk,NMES.S,,table,game logic: convert,todo
+set_knfs_kohi,NMES.S,,table,game logic: convert,todo
+set_knfs_kolo,NMES.S,,table,game logic: convert,todo
+set_knfs_slash,NMES.S,,table,game logic: convert,todo
+set_knives,NMES.S,bsr/jsr,,game logic: convert,todo
+set_nme_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+set_nme_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+set_nme_inv,NMES.S,bsr/jsr,,game logic: convert,todo
+set_obdetect,NMES.S,,table,game logic: convert,todo
+set_obstats,NMES.S,,table,game logic: convert,todo
+set_obtect,NMES.S,,table,game logic: convert,todo
+set_obtmp123,NMES.S,,table,game logic: convert,todo
+set_obup1,NMES.S,,table,game logic: convert,todo
+set_obup2,NMES.S,,table,game logic: convert,todo
+set_qua_bakwrd,NMES.S,,table,game logic: convert,todo
+set_qua_forwrd,NMES.S,,table,game logic: convert,todo
+set_qua_hithi1,NMES.S,,table,game logic: convert,todo
+set_qua_hithi2,NMES.S,,table,game logic: convert,todo
+set_qua_hitlo1,NMES.S,,table,game logic: convert,todo
+set_qua_hitlo2,NMES.S,,table,game logic: convert,todo
+set_qua_kohi,NMES.S,,table,game logic: convert,todo
+set_qua_kolo,NMES.S,,table,game logic: convert,todo
+set_qua_slash,NMES.S,,table,game logic: convert,todo
+set_rokarc,NMES.S,bsr/jsr,,game logic: convert,todo
+set_shadow,NMES.S,bsr/jsr,,game logic: convert,todo
+set_shatter,NMES.S,bsr/jsr,,game logic: convert,todo
+set_splash,NMES.S,bsr/jsr,,game logic: convert,todo
+set_str_dead,NMES.S,,table,game logic: convert,todo
+set_str_hithi,NMES.S,,table,game logic: convert,todo
+set_str_hitlo,NMES.S,,table,game logic: convert,todo
+set_str_kohi,NMES.S,,table,game logic: convert,todo
+set_str_kolo,NMES.S,,table,game logic: convert,todo
+set_str_swing,NMES.S,,table,game logic: convert,todo
+set_tra_dead,NMES.S,,table,game logic: convert,todo
+set_tra_hithi,NMES.S,,table,game logic: convert,todo
+set_tra_hitlo,NMES.S,,table,game logic: convert,todo
+set_tra_kick,NMES.S,,table,game logic: convert,todo
+set_tra_kodm,NMES.S,,table,game logic: convert,todo
+set_tra_kohi,NMES.S,,table,game logic: convert,todo
+set_tra_kolo,NMES.S,,table,game logic: convert,todo
+set_tra_punch,NMES.S,,table,game logic: convert,todo
+set_type,NMES.S,bsr/jsr,,game logic: convert,todo
+set_uzi_bullet,NMES.S,bsr/jsr,,game logic: convert,todo
+shad_control,NMES.S,bsr/jsr,,game logic: convert,todo
+shadows,NMES.S,bsr/jsr,,game logic: convert,todo
+soff3,NMES.S,bsr/jsr,,game logic: convert,todo
+soff_lift,NMES.S,bsr/jsr,,game logic: convert,todo
+str_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+str_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+str_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
+str_stand,NMES.S,bsr/jsr,,game logic: convert,todo
+test_4_plr,NMES.S,bsr/jsr,,game logic: convert,todo
+tra_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+tra_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+tra_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+tra_fall,NMES.S,,table,game logic: convert,todo
+tra_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
+trig_a_nme,NMES.S,bsr/jsr,,game logic: convert,todo
+tst_side,NMES.S,bsr/jsr,,game logic: convert,todo
+turn_ob_off,NMES.S,bsr/jsr,,game logic: convert,todo
+uzi_anim,NMES.S,bsr/jsr,,game logic: convert,todo
+uzi_anim2,NMES.S,bsr/jsr,,game logic: convert,todo
+uzi_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+uzi_getup_c,NMES.S,,table,game logic: convert,todo
+uzi_ko_c,NMES.S,,table,game logic: convert,todo
+walk_to,NMES.S,bsr/jsr,,game logic: convert,todo
+which_side,NMES.S,bsr/jsr,,game logic: convert,todo
+which_side2,NMES.S,bsr/jsr,,game logic: convert,todo
+t_lev21,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev21_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev31,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev31_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev32,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev32_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev33,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev33_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev41,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev41_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev42,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev42_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev43,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev43_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev44,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev44_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev51,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev51_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev61,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev61_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev62,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev62_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev71,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev71_dat,NTRIGDAT.S,,table,game logic: convert,todo
+ex_address,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_buserror,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_chk,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_divideby0,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_illegal,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_level1,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_level2,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_level3,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_level5,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_level7,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_linea,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_linef,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_priviledge,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_spurious,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trace,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap0,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap1,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap2,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap3,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap4,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap5,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap6,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap7,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap8,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trap9,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trapa,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trapb,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trapc,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trapd,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trape,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trapf,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+ex_trapv,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+my_initializer,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+reg_set,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),todo
+clr_obs,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+clr_onoff,TRIGGER.S,,table,game logic: convert,todo
+g_trig_area,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+get_free_ob,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+obs_off,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+restore_lifts,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+save_old_tp,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+trig_obs,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+trigit,TRIGGER.S,bsr/jsr,,game logic: convert,todo
+arcfire,WEAPS.S,,table,game logic: convert,todo
+cryst_p,WEAPS.S,,table,game logic: convert,todo
+fireball1,WEAPS.S,,table,game logic: convert,todo
+flrfrag,WEAPS.S,,table,game logic: convert,todo
+flrfrag1,WEAPS.S,,table,game logic: convert,todo
+fthrower,WEAPS.S,,table,game logic: convert,todo
+glob_nm,WEAPS.S,,table,game logic: convert,todo
+glob_nm2,WEAPS.S,,table,game logic: convert,todo
+homer1,WEAPS.S,,table,game logic: convert,todo
+plr_axe,WEAPS.S,,table,game logic: convert,todo
+plr_bomb,WEAPS.S,,table,game logic: convert,todo
+plr_chrg,WEAPS.S,,table,game logic: convert,todo
+plr_dagg,WEAPS.S,,table,game logic: convert,todo
+plr_gren,WEAPS.S,,table,game logic: convert,todo
+plr_home,WEAPS.S,,table,game logic: convert,todo
+plr_mine,WEAPS.S,,table,game logic: convert,todo
+plr_shur,WEAPS.S,,table,game logic: convert,todo
+plr_tect,WEAPS.S,,table,game logic: convert,todo
+rcm_aseg,WEAPS.S,,table,game logic: convert,todo
+rock_b1,WEAPS.S,,table,game logic: convert,todo
+rock_seg,WEAPS.S,,table,game logic: convert,todo
+rot_arc,WEAPS.S,,table,game logic: convert,todo
+rot_arc1,WEAPS.S,,table,game logic: convert,todo
+rot_arc2,WEAPS.S,,table,game logic: convert,todo
+rot_arc4,WEAPS.S,,table,game logic: convert,todo
+rot_arc5,WEAPS.S,,table,game logic: convert,todo
+rot_arc6,WEAPS.S,,table,game logic: convert,todo
+rot_straight,WEAPS.S,,table,game logic: convert,todo
+serp_arc,WEAPS.S,,table,game logic: convert,todo
+spreadshot,WEAPS.S,,table,game logic: convert,todo
+straight1,WEAPS.S,,table,game logic: convert,todo
+traject1,WEAPS.S,,table,game logic: convert,todo
+traject2,WEAPS.S,,table,game logic: convert,todo
+traject3,WEAPS.S,,table,game logic: convert,todo
+traject4,WEAPS.S,,table,game logic: convert,todo
+traject_s,WEAPS.S,,table,game logic: convert,todo
+wp_nxt,WEAPS.S,,table,game logic: convert,todo
