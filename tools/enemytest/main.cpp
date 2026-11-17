@@ -11,13 +11,13 @@
 #include "game/ai_data.h"
 using namespace openstallone;
 // Hook stubs for the smoke test.
-bool openstallone::KfuParaG(EnemyWorld&, int) { return false; }
+bool openstallone::OuLft(EnemyWorld&, int, int, int) { return false; }
+bool openstallone::OuRte(EnemyWorld&, int, int, int) { return false; }
 int32_t openstallone::LevScorMul(int32_t v) { return v; }
 void openstallone::PlaySfx(int) {}
 void openstallone::KillSfx() {}
 void openstallone::DarkFader(EnemyWorld&) {}
 void openstallone::Randy(EnemyWorld&) {}
-void openstallone::KfuMove2A(EnemyWorld&, int, int) {}
 int g_explodeCalls = 0;
 int g_lastAnim[16];
 void openstallone::NmeAnim(EnemyWorld&, int i, int frame) {
@@ -131,6 +131,37 @@ int main() {
     RunEnemyFrame(w7);
     assert(LoByte(w7.ob.tmp1[7]) == 2);  // hit state
     assert(w7.ob.anm[7] == kAnim_uzi_hithi_anm);
+  }
+  // Generic enemy: init loads the enemy table; a light head
+  // hit routes to its hit state.
+  {
+    EnemyWorld w9;
+    SetOn(w9, 0, ActorType::Player);
+    SetOn(w9, 9, ActorType::Enemy);
+    w9.ob.stat2[9] = 9;
+    RunEnemyFrame(w9);
+    assert(w9.ob.types[9] == 21);
+    assert(w9.nme[9].aiTable == kAi_AIENEMY_0);
+    SetHiBit(w9.ob.stat[9], obstat::Ouch, true);
+    RunEnemyFrame(w9);
+    assert(LoByte(w9.ob.tmp1[9]) == 1);
+    assert(w9.ob.anm[9] == kAnim_khk_hithi_anm);
+  }
+  // Kungfu: init loads the kungfu table and idles the
+  // sequence; a light head hit routes to the hit state.
+  {
+    EnemyWorld w10;
+    SetOn(w10, 0, ActorType::Player);
+    SetOn(w10, 11, ActorType::KungFu);
+    w10.ob.stat2[11] = 11;
+    RunEnemyFrame(w10);
+    assert(w10.ob.types[11] == 2);
+    assert(w10.nme[11].aiTable == kAi_AIKUNGFU_0);
+    assert(LoByte(w10.ob.tmp7[11]) == 0xff);
+    SetHiBit(w10.ob.stat[11], obstat::Ouch, true);
+    RunEnemyFrame(w10);
+    assert(LoByte(w10.ob.tmp1[11]) == 11);  // kfu_hitc
+    assert(w10.ob.anm[11] == kAnim_kfu_hith_anm);
   }
   // AI helpers: z-limits window and the joytable stepper.
   {
