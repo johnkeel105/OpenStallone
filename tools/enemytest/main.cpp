@@ -13,12 +13,11 @@ using namespace openstallone;
 // Hook stubs for the smoke test.
 void openstallone::PlayMusic(int) {}
 void openstallone::PlrAnim(EnemyWorld&, int) {}
-void openstallone::ClrMode1(EnemyWorld&) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
 void openstallone::SetChopPalette(EnemyWorld&, bool) {}
-void openstallone::Soff3(EnemyWorld&, int) {}
-void openstallone::SoffLift(EnemyWorld&, int) {}
-void openstallone::LiftDetect(EnemyWorld&, int) {}
+bool openstallone::Test4Plr(EnemyWorld&, int) { return false; }
+bool openstallone::TstHoles2(EnemyWorld&) { return false; }
+void openstallone::MakeFall2(EnemyWorld&) {}
 void openstallone::MvPL1(EnemyWorld&, int) {}
 void openstallone::MvPR1(EnemyWorld&, int) {}
 void openstallone::MvPUlft(EnemyWorld&, int) {}
@@ -422,6 +421,18 @@ int main() {
     assert(GetVaria(w21, slot) == 1);
     assert(w21.obOnList[slot] == 5);     // id from st2
     assert(w21.obNumber == 1);           // budget spent
+  }
+  // clr_mode1 clears the mode set (player foundation).
+  {
+    EnemyWorld w22;
+    w22.onLaddFlg = true;
+    w22.fallFlg = 1;
+    w22.jumpFlg = 1;
+    w22.attackFlg = 1;
+    w22.edgeRFlg = 1;
+    ClrMode1(w22);
+    assert(!w22.onLaddFlg && w22.fallFlg == 0 && w22.jumpFlg == 0 &&
+           w22.attackFlg == 0 && w22.edgeRFlg == 0);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;

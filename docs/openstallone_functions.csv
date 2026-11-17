@@ -46,7 +46,7 @@ get_plr_bodyxy,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_plr_hitxy,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_und_addrs,DETECT.S,,table,game logic: convert,todo
 get_und_nme,DETECT.S,bsr/jsr,,game logic: convert,reimpl
-get_und_plr,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_und_plr,DETECT.S,bsr/jsr,,game logic: convert,reimpl
 get_und_plr2,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_und_plr_old,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_x,DETECT.S,bsr/jsr,,game logic: convert,todo
@@ -155,7 +155,7 @@ climb_swing,GAME.S,,table,game logic: convert,todo
 climb_up_d,GAME.S,bsr/jsr,,game logic: convert,todo
 clr_kick,GAME.S,bsr/jsr,,game logic: convert,todo
 clr_knifegun,GAME.S,bsr/jsr,,game logic: convert,todo
-clr_mode1,GAME.S,bsr/jsr,,game logic: convert,todo
+clr_mode1,GAME.S,bsr/jsr,,game logic: convert,reimpl
 clr_punch,GAME.S,bsr/jsr,,game logic: convert,todo
 clrsprend,GAME.S,bsr/jsr,,game logic: convert,todo
 control,GAME.S,bsr/jsr,,game logic: convert,todo
@@ -381,7 +381,7 @@ set_level,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main
 set_lives,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_maplines,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_p_default,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_p_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_p_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_palette,MAIN.S,,table,render: Blast16 absorbs,reimpl
 set_panel,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
 set_plr,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
@@ -461,7 +461,7 @@ dyn_ko,NMES.S,,table,game logic: convert,todo
 dyn_throw,NMES.S,bsr/jsr,,game logic: convert,reimpl
 equal_feet,NMES.S,bsr/jsr,,game logic: convert,reimpl
 facing_plr,NMES.S,bsr/jsr,,game logic: convert,todo
-find_carrier,NMES.S,bsr/jsr,,game logic: convert,todo
+find_carrier,NMES.S,bsr/jsr,,game logic: convert,reimpl
 flip_x_dir,NMES.S,bsr/jsr,,game logic: convert,todo
 gc2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_1st_frm,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -521,7 +521,7 @@ knf_ko_c,NMES.S,,table,game logic: convert,todo
 knfs_fall,NMES.S,,table,game logic: convert,todo
 knfs_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
 lev_scor_mul,NMES.S,bsr/jsr,,game logic: convert,todo
-lift_detect,NMES.S,bsr/jsr,,game logic: convert,todo
+lift_detect,NMES.S,bsr/jsr,,game logic: convert,reimpl
 log_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 log_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 log_bit,NMES.S,bsr/jsr,,game logic: convert,todo
@@ -611,7 +611,7 @@ ob_control,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ob_fall1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ob_flip_an_1,NMES.S,bsr/jsr,,game logic: convert,todo
 ob_homer2,NMES.S,,table,game logic: convert,todo
-other_lifts,NMES.S,,table,game logic: convert,todo
+other_lifts,NMES.S,,table,game logic: convert,reimpl
 oudn,NMES.S,bsr/jsr,,game logic: convert,reimpl
 oulft,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ourte,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -720,8 +720,8 @@ set_type,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_uzi_bullet,NMES.S,bsr/jsr,,game logic: convert,reimpl
 shad_control,NMES.S,bsr/jsr,,game logic: convert,todo
 shadows,NMES.S,bsr/jsr,,game logic: convert,todo
-soff3,NMES.S,bsr/jsr,,game logic: convert,todo
-soff_lift,NMES.S,bsr/jsr,,game logic: convert,todo
+soff3,NMES.S,bsr/jsr,,game logic: convert,reimpl
+soff_lift,NMES.S,bsr/jsr,,game logic: convert,reimpl
 str_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 str_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 str_hurt_c,NMES.S,bsr/jsr,,game logic: convert,reimpl

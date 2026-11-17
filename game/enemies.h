@@ -133,7 +133,7 @@ struct EnemyWorld {
   uint8_t batId = 0;      // bat_id: batgen spawn counter
   bool batsOn = false;    // bats_on
   bool onLift = false;    // on_lift
-  bool jumpFlg = false;   // jump_flg
+  uint8_t jumpFlg = 0;    // jump_flg (GAME.S player state)
   int16_t pixX = 0;       // pix_x: plane pixel scroll
   uint8_t chopNrg = 0;    // chop_nrg: chopper boss energy
   uint8_t cchopThrow = 0; // cchop_throw: chopper throw mode
@@ -170,6 +170,17 @@ struct EnemyWorld {
   uint8_t home1st = 0, homecdir = 0, homefdir = 0;
   int8_t maxn61oxs = 0, minn61oxs = 0, maxn61oys = 0, minn61oys = 0;
   bool plrHasDied = false;  // plr_has_died
+  // Player mode/state bytes (GAME.S loose RAM).
+  uint8_t undPlr[30]{};   // und_plr: 6x5 tile-attribute grid
+  uint8_t deadFlag = 0;   // dead_flag
+  uint8_t liftTDelay = 0; // lift_t_delay
+  uint8_t fallDex = 0;    // fall_dex
+  uint8_t edgeRFlg = 0, edgeLFlg = 0, edgeFFlg = 0;
+  uint8_t ouchLeft = 0, ouchRight = 0;
+  uint8_t jumped = 0, jkicked = 0, hohFlg = 0;
+  uint8_t keelFlg = 0;    // keel_flg (carries values, e.g. 4)
+  uint8_t jumpDex = 0;    // jump_dex
+  uint8_t attackFlg = 0;  // attack_flg
   int8_t chopFreak = 0;    // chop_freak (sign matters to nr40)
   int16_t mapYP = 0;       // map_y_p
   // Level collision map (map_buff + detect_tab): raw map
@@ -290,7 +301,7 @@ void SoffLift(EnemyWorld& w, int i);
 // Lift carry detection (lift_detect, NMES.S) and the player
 // carry nudges (mv_p_l1/mv_p_r1/mv_p_ulft/mv_p_dlft,
 // GAME.S): both belong to the player physics system.
-void LiftDetect(EnemyWorld& w, int i);
+void LiftDetect(EnemyWorld& w, int i);  // ported (NMES.S)
 void MvPL1(EnemyWorld& w, int i);
 void MvPR1(EnemyWorld& w, int i);
 void MvPUlft(EnemyWorld& w, int i);
@@ -517,8 +528,26 @@ void Get1stFrm(EnemyWorld& w, int obj);
 // GAME.S plr_anim via anim_plr_nme: show the grabbed player
 // at throwX/throwY in the given frame.
 void PlrAnim(EnemyWorld& w, int frame);
-// GAME.S clr_mode1: clear the player's mode flags at a grab.
+// GAME.S clr_mode1 (+ clr_mode2 fall-through): clears
+// the player's ladder/mode flags. Ported in enemies.cpp.
 void ClrMode1(EnemyWorld& w);
+// DETECT.S get_und_plr: fill undPlr with the 6x5 grid of
+// collision attributes around the player.
+void GetUndPlr(EnemyWorld& w, int i);
+// MAIN.S set_p_tect: set an object's body box.
+void SetPTect(EnemyWorld& w, int i, int wid, int hig, int wido, int higo);
+// DETECT.S test_4_plr: is the player standing on object
+// i's platform? Hooked until the DETECT batch lands.
+bool Test4Plr(EnemyWorld& w, int i);
+// DETECT.S tst_holes2: hole check under the player.
+// Hooked until the DETECT batch lands.
+bool TstHoles2(EnemyWorld& w);
+// GAME.S make_fall2: start a fall from a lift step-off.
+// Hooked until the player movement batch lands.
+void MakeFall2(EnemyWorld& w);
+// NMES.S find_carrier / other_lifts (lift_detect helpers).
+void FindCarrier(EnemyWorld& w);
+bool OtherLifts(EnemyWorld& w, int self);
 // One-shot palette load for the kungfu boss (kyn_pal).
 void SetKynettePalette(EnemyWorld& w);
 // Chopper hit-flash palette swap (pal2 <- chop_pal /

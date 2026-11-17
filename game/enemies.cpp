@@ -4807,6 +4807,133 @@ void GTrigArea(EnemyWorld& w) {
   w.tAreaY2 = static_cast<int16_t>(d0);
 }
 
+// get_und_plr (DETECT.S): fill the und_plr grid — 6 rows
+// of 5 collision attributes starting above-left of the
+// player's feet (pxdmod/pydmod offsets).
+void GetUndPlr(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (w.mapBuff == nullptr || w.detectTab == nullptr || w.mapWideBytes <= 0) {
+    for (int k = 0; k < 30; ++k) w.undPlr[k] = 1;  // full_safe
+    return;
+  }
+  int cx = ob.xpos[i] - 0x10 - 0x80;
+  if (cx < 0) cx = 0;
+  const int colByte = (cx >> 4) << 1;
+  int cy = ob.feet[i] - 0xc - 0x40 - 0x80;
+  if (cy < 0) cy = 0;
+  const int row0 = cy >> 4;
+  for (int r = 0; r < 6; ++r) {
+    for (int c = 0; c < 5; ++c) {
+      const int off = (row0 + r) * w.mapWideBytes + colByte + c * 2;
+      const uint16_t cell = static_cast<uint16_t>(
+          (w.mapBuff[off] << 8) | w.mapBuff[off + 1]);
+      w.undPlr[r * 5 + c] = w.detectTab[cell >> 3];
+    }
+  }
+}
+
+// clr_mode1 / clr_mode2 (GAME.S): clear the player's
+// ladder flag and the mode-flag set.
+void ClrMode1(EnemyWorld& w) {
+  w.onLaddFlg = false;
+  w.fallFlg = 0;
+  w.jumpFlg = 0;
+  w.fallDex = 0;
+  w.attackFlg = 0;
+  w.edgeRFlg = 0;
+  w.edgeLFlg = 0;
+  w.edgeFFlg = 0;
+  w.ouchLeft = 0;
+  w.ouchRight = 0;
+  w.jumped = 0;
+}
+
+// set_p_tect (MAIN.S): set an object's body box.
+void SetPTect(EnemyWorld& w, int i, int wid, int hig, int wido, int higo) {
+  Objects& ob = w.ob;
+  ob.wid[i] = static_cast<int16_t>(wid);
+  ob.hig[i] = static_cast<int16_t>(hig);
+  ob.wido[i] = static_cast<int16_t>(wido);
+  ob.higo[i] = static_cast<int16_t>(higo);
+}
+
+// find_carrier (NMES.S): clear Carry on every live
+// non-player object.
+void FindCarrier(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  for (int s = 15; s >= 0; --s) {
+    if (s == w.plr) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    SetHiBit(ob.stat1[s], obstat1::Carry, false);
+  }
+}
+
+// other_lifts (NMES.S): is any other object (not the
+// player, not self) carrying?
+bool OtherLifts(EnemyWorld& w, int self) {
+  Objects& ob = w.ob;
+  for (int s = 15; s >= 0; --s) {
+    if (s == w.plr || s == self) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    if (HiBit(ob.stat1[s], obstat1::Carry)) return true;
+  }
+  return false;
+}
+
+// soff_lift (NMES.S): the player steps off lift i.
+void SoffLift(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (w.disabLeftright) return;
+  SetHiBit(ob.stat1[i], obstat1::Carry, false);
+  w.onLift = false;
+  w.liftTDelay = 0x30;
+  MakeFall2(w);
+}
+
+// soff3 (NMES.S): clear carry state and jump state.
+void Soff3(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat1[i], obstat1::Carry, false);
+  w.onLift = false;
+  w.jumpDex = 0;
+  w.jumpFlg = 0;
+  w.plrYSpd = 0;
+}
+
+// lift_detect (NMES.S): boarding/alighting for lift i —
+// called from nr2 every frame with the lift's index.
+void LiftDetect(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (w.deadFlag) return;
+  if (w.liftTDelay != 0) {
+    w.liftTDelay = static_cast<uint8_t>(w.liftTDelay - 1);
+    return;
+  }
+  if (HiBit(ob.stat1[i], obstat1::Carry)) {
+    if (HiBit(ob.stat[i], obstat::Dead)) {
+      SoffLift(w, i);
+      return;
+    }
+    if (Test4Plr(w, i)) return;  // still standing on it
+    if (w.jumpFlg) return;
+    SoffLift(w, i);
+    return;
+  }
+  // Not carrying: can the falling player land on it?
+  if (!w.fallFlg) return;
+  if (!Test4Plr(w, i)) return;
+  SetHiBit(ob.stat1[i], obstat1::Carry, true);
+  w.onLift = true;
+  if (TstHoles2(w)) return;
+  if (w.disabLeftright) return;
+  ClrMode1(w);
+  w.jkicked = 0;
+  w.hohFlg = 0;
+  w.keelFlg = 4;
+  w.plrYSpd = 0;
+  if (w.plr >= 0) ob.ypos[w.plr] = ob.feet[w.plr];
+}
+
 // nr14: explosion. Plays once and turns off; on chopper
 // levels it triggers rifle fire mid-animation.
 void Nr14Explosion(EnemyWorld& w, int i) {
