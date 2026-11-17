@@ -22,12 +22,9 @@ void openstallone::ClimbOff(EnemyWorld&) {}
 void openstallone::ClimbOn(EnemyWorld&) {}
 void openstallone::OffEdge(EnemyWorld&) {}
 void openstallone::Keel(EnemyWorld&) {}
-void openstallone::Jump(EnemyWorld&) {}
 bool openstallone::JtHoh(EnemyWorld&) { return false; }
 void openstallone::J_Ud(EnemyWorld&) {}
 void openstallone::JfLr(EnemyWorld&) {}
-void openstallone::Fall(EnemyWorld&) {}
-void openstallone::MakeJump(EnemyWorld&) {}
 void openstallone::Attack(EnemyWorld&) {}
 void openstallone::Pickup(EnemyWorld&) {}
 void openstallone::Block(EnemyWorld&) {}
@@ -35,8 +32,6 @@ void openstallone::Climb(EnemyWorld&) {}
 void openstallone::DoGun(EnemyWorld&) {}
 void openstallone::DoKnife(EnemyWorld&) {}
 void openstallone::EdgeTeeter(EnemyWorld&) {}
-bool openstallone::XJump(EnemyWorld&) { return false; }
-void openstallone::XJumpD(EnemyWorld&) {}
 void openstallone::Bulldozer(EnemyWorld&) {}
 bool openstallone::TstDButtonA(EnemyWorld&) { return false; }
 bool openstallone::TstDButtonB(EnemyWorld&) { return false; }
@@ -61,9 +56,13 @@ bool openstallone::TstOnLadd2(EnemyWorld&) { return false; }
 void openstallone::SetPDefault(EnemyWorld&) {}
 void openstallone::MvPL2(EnemyWorld&, int, int) {}
 void openstallone::MvPR2(EnemyWorld&, int, int) {}
+bool openstallone::TstTeeter(EnemyWorld&) { return false; }
+bool openstallone::TstLand(EnemyWorld&) { return true; }
+bool openstallone::TstWater(EnemyWorld&) { return false; }
+bool openstallone::TstObsticle(EnemyWorld&) { return false; }
+void openstallone::SetWaterdeath(EnemyWorld&) {}
 bool openstallone::Test4Plr(EnemyWorld&, int) { return false; }
 bool openstallone::TstHoles2(EnemyWorld&) { return false; }
-void openstallone::MakeFall2(EnemyWorld&) {}
 void openstallone::MvPL1(EnemyWorld&, int) {}
 void openstallone::MvPR1(EnemyWorld&, int) {}
 void openstallone::MvPUlft(EnemyWorld&, int) {}
@@ -492,6 +491,20 @@ int main() {
     assert(w23.standCnt == 1);
     w23.ob.stat[0] |= 0x1000;  // Ouch bit (stat hi bit 3 << 8)
     assert(Control(w23) == 2);
+  }
+  // Jump physics: make_jump arms the state, the first
+  // parabola step moves the player up by para1a[0] = 6.
+  {
+    EnemyWorld w24;
+    SetOn(w24, 0, ActorType::Player);
+    w24.plr = 0;
+    w24.ob.ypos[0] = 0x200;
+    w24.ob.feet[0] = 0x200;
+    MakeJump(w24);
+    assert(w24.jumpFlg != 0 && w24.jumpDex == 0);
+    Jump(w24);
+    assert(w24.ob.ypos[0] == 0x200 - 6);
+    assert(w24.jumpDex == 1);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;

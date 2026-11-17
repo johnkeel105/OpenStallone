@@ -57,8 +57,8 @@ get_y_ob,DETECT.S,,table,game logic: convert,todo
 gua2,DETECT.S,bsr/jsr,,game logic: convert,todo
 gundob,DETECT.S,bsr/jsr,,game logic: convert,todo
 gup1,DETECT.S,bsr/jsr,,game logic: convert,todo
-make_fall,DETECT.S,bsr/jsr,,game logic: convert,todo
-make_fall2,DETECT.S,bsr/jsr,,game logic: convert,todo
+make_fall,DETECT.S,bsr/jsr,,game logic: convert,reimpl
+make_fall2,DETECT.S,bsr/jsr,,game logic: convert,reimpl
 nme_2_plr_hit,DETECT.S,bsr/jsr,,game logic: convert,todo
 plr_2_nme_body,DETECT.S,bsr/jsr,,game logic: convert,todo
 plr_2_nme_hit,DETECT.S,bsr/jsr,,game logic: convert,todo
@@ -183,21 +183,21 @@ do_plr_meter,GAME.S,bsr/jsr,,game logic: convert,todo
 do_suprkick,GAME.S,,table,game logic: convert,todo
 double_spd,GAME.S,bsr/jsr,,game logic: convert,todo
 edge_teeter,GAME.S,bsr/jsr,,game logic: convert,todo
-fall,GAME.S,bsr/jsr,,game logic: convert,todo
+fall,GAME.S,bsr/jsr,,game logic: convert,reimpl
 frame,GAME.S,bsr/jsr,,game logic: convert,todo
-get_det_base,GAME.S,bsr/jsr,,game logic: convert,todo
+get_det_base,GAME.S,bsr/jsr,,game logic: convert,reimpl
 get_feet_feet,GAME.S,bsr/jsr,,game logic: convert,reimpl
 get_feet_x,GAME.S,bsr/jsr,,game logic: convert,reimpl
 hoh_shuf,GAME.S,bsr/jsr,,game logic: convert,todo
 j_ud,GAME.S,bsr/jsr,,game logic: convert,todo
-jatt,GAME.S,bsr/jsr,,game logic: convert,todo
+jatt,GAME.S,bsr/jsr,,game logic: convert,reimpl
 jf_lr,GAME.S,bsr/jsr,,game logic: convert,todo
 jt_hoh,GAME.S,bsr/jsr,,game logic: convert,todo
-jump,GAME.S,bsr/jsr,,game logic: convert,todo
+jump,GAME.S,bsr/jsr,,game logic: convert,reimpl
 keel,GAME.S,bsr/jsr,,game logic: convert,todo
 lock_test,GAME.S,bsr/jsr,,game logic: convert,reimpl
-long_jump,GAME.S,,table,game logic: convert,todo
-make_jump,GAME.S,bsr/jsr,,game logic: convert,todo
+long_jump,GAME.S,,table,game logic: convert,reimpl
+make_jump,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mj2,GAME.S,bsr/jsr,,game logic: convert,todo
 mod_feet,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mod_feet2,GAME.S,bsr/jsr,,game logic: convert,reimpl
@@ -265,12 +265,12 @@ set_teeter,GAME.S,bsr/jsr,,game logic: convert,todo
 set_waterdeath,GAME.S,bsr/jsr,,game logic: convert,todo
 setclr_kick,GAME.S,bsr/jsr,,game logic: convert,todo
 sframe,GAME.S,bsr/jsr,,game logic: convert,todo
-short_jump,GAME.S,,table,game logic: convert,todo
+short_jump,GAME.S,,table,game logic: convert,reimpl
 slope_dn,GAME.S,bsr/jsr,,game logic: convert,todo
 slope_up,GAME.S,bsr/jsr,,game logic: convert,todo
 sort_obs,GAME.S,bsr/jsr,,game logic: convert,todo
 standard,GAME.S,bsr/jsr,,game logic: convert,reimpl
-stop_fall,GAME.S,bsr/jsr,,game logic: convert,todo
+stop_fall,GAME.S,bsr/jsr,,game logic: convert,reimpl
 swing_anim,GAME.S,bsr/jsr,,game logic: convert,todo
 tidy_ob_x,GAME.S,bsr/jsr,,game logic: convert,todo
 tst_4_block,GAME.S,bsr/jsr,,game logic: convert,todo
@@ -296,8 +296,8 @@ walk_rte,GAME.S,bsr/jsr,,game logic: convert,todo
 walk_up,GAME.S,bsr/jsr,,game logic: convert,todo
 waterdeath,GAME.S,bsr/jsr,,game logic: convert,todo
 work_map_pos,GAME.S,bsr/jsr,,game logic: convert,todo
-x_jump,GAME.S,bsr/jsr,,game logic: convert,todo
-x_jump_d,GAME.S,bsr/jsr,,game logic: convert,todo
+x_jump,GAME.S,bsr/jsr,,game logic: convert,reimpl
+x_jump_d,GAME.S,bsr/jsr,,game logic: convert,reimpl
 brians_init,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
 gemsdmaend,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
 gemsdmastart,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
