@@ -16,6 +16,7 @@
 // skips them.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "game/ai_data.h"
@@ -155,6 +156,14 @@ struct EnemyWorld {
   bool plrHasDied = false;  // plr_has_died
   int8_t chopFreak = 0;    // chop_freak (sign matters to nr40)
   int16_t mapYP = 0;       // map_y_p
+  // Level collision map (map_buff + detect_tab): raw map
+  // bytes (big-endian block words, row-major), the row
+  // width in bytes, and the per-block attribute table
+  // indexed by (block word >> 3). Filled by the level
+  // loader; null until then (probes report unblocked).
+  const uint8_t* mapBuff = nullptr;
+  int mapWideBytes = 0;
+  const uint8_t* detectTab = nullptr;
   int16_t mapXP = 0;       // map_x_p
   int16_t pixXB = 0;       // pix_x_b
   int16_t pixYB = 0;       // pix_y_b
@@ -204,10 +213,15 @@ void KillSfx();
 void DarkFader(EnemyWorld& w);
 // MAIN.S/GAME.S random source used to reseed the counters.
 void Randy(EnemyWorld& w);
-// DETECT.S background probes used by the kungfu movers:
-// true when the object's edge is blocked.
+// DETECT.S/NMES.S background probes (ported in
+// enemies.cpp): true when the object's edge is blocked.
+// They read the level collision map below.
 bool OuLft(EnemyWorld& w, int i, int d1, int d3);
 bool OuRte(EnemyWorld& w, int i, int d1, int d4);
+// get_und_nme: the collision attribute byte of the map
+// cell at byte offset d5 from the object's feet cell
+// (d6 = vertical sub-offset of the sample point).
+int GetUndNme(EnemyWorld& w, int i, int d5, int d6);
 // The sprite engine's frame draw (nme_anim): shows sequence
 // frame `frame` on object i using the current sprite tables.
 void NmeAnim(EnemyWorld& w, int i, int frame);
@@ -473,7 +487,8 @@ void SetKynettePalette(EnemyWorld& w);
 // Chopper hit-flash palette swap (pal2 <- chop_pal /
 // chop_pal_f): flash=true loads the flash palette.
 void SetChopPalette(EnemyWorld& w, bool flash);
-// DETECT.S background probes used by home_z2 (travers).
+// DETECT.S background probes used by home_z2 (travers);
+// ported in enemies.cpp with the other probes.
 bool OuUp(EnemyWorld& w, int i, int d1, int d3);
 bool OuDn(EnemyWorld& w, int i, int d1, int d3);
 

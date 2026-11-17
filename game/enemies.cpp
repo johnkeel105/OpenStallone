@@ -4478,6 +4478,81 @@ void Nr40Chopper(EnemyWorld& w, int i) {
   }
 }
 
+namespace {
+// Collision attribute bytes (DETECT.S equates).
+inline constexpr int kUndIgnore = 0, kUndFullSafe = 1;
+
+template <std::size_t N>
+bool InSet(int v, const int (&set)[N]) {
+  for (int s : set)
+    if (s == v) return true;
+  return false;
+}
+
+// The probes' on-screen window check (skipped on level
+// 11): the object must sit within the play window.
+bool ProbeOffWindow(EnemyWorld& w, int i) {
+  if (w.levnum == 11) return false;
+  const int rel = w.ob.xpos[i] - w.mapXP;
+  return rel <= 0x92 || rel >= 0x80 + 0xe8;
+}
+}  // namespace
+
+// get_und_nme (DETECT.S): sample the collision map at the
+// object's feet (offset by d6 vertically), then at byte
+// offset d5 from that cell; the attribute byte comes from
+// detect_tab indexed by the cell's block word >> 3.
+int GetUndNme(EnemyWorld& w, int i, int d5, int d6) {
+  Objects& ob = w.ob;
+  if (w.mapBuff == nullptr || w.detectTab == nullptr || w.mapWideBytes <= 0)
+    return kUndFullSafe;
+  // gua2: cell column/row from pixel coordinates.
+  int cx = ob.xpos[i] - 0x80;
+  if (cx < 0) cx = 0;
+  const int colByte = (cx >> 4) << 1;
+  int cy = ob.feet[i] - d6 - 0x80;
+  if (cy < 0) cy = 0;
+  const int row = cy >> 4;
+  const int off = row * w.mapWideBytes + colByte + d5;
+  if (off < 0) return kUndFullSafe;
+  const uint16_t cell = static_cast<uint16_t>(
+      (w.mapBuff[off] << 8) | w.mapBuff[off + 1]);
+  return w.detectTab[cell >> 3];
+}
+
+// oulft/ourte/ouup/oudn (NMES.S wrappers over
+// get_und_nme): is the object's edge blocked by the
+// background? The blocked attribute sets differ per side.
+bool OuLft(EnemyWorld& w, int i, int d1, int d3) {
+  if (ProbeOffWindow(w, i)) return false;
+  const int attr = GetUndNme(w, i, w.mapWideBytes * d1 - d3, 8);
+  static constexpr int kSet[] = {0,    9,    0xd,  0xe,  0xf,  0x11, 0x17,
+                                 0x1a, 0x1d, 0x27, 0x2b, 0x33, 0x38, 0x39,
+                                 0x41};
+  return InSet(attr, kSet);
+}
+
+bool OuRte(EnemyWorld& w, int i, int d1, int d4) {
+  if (ProbeOffWindow(w, i)) return false;
+  const int attr = GetUndNme(w, i, w.mapWideBytes * d1 + d4, 8);
+  static constexpr int kSet[] = {0,    8,    0xc,  0xe,  0x10, 0x11, 0x18,
+                                 0x19, 0x1d, 0x27, 0x2e, 0x36, 0x38, 0x39,
+                                 0x40};
+  return InSet(attr, kSet);
+}
+
+bool OuUp(EnemyWorld& w, int i, int d1, int d3) {
+  if (ProbeOffWindow(w, i)) return false;
+  const int attr = GetUndNme(w, i, w.mapWideBytes * d1 + d3, 0);
+  return attr != kUndFullSafe;
+}
+
+bool OuDn(EnemyWorld& w, int i, int d1, int d3) {
+  if (ProbeOffWindow(w, i)) return false;
+  const int attr = GetUndNme(w, i, w.mapWideBytes * d1 + d3, 8);
+  return attr != kUndFullSafe;
+}
+
 // nr14: explosion. Plays once and turns off; on chopper
 // levels it triggers rifle fire mid-animation.
 void Nr14Explosion(EnemyWorld& w, int i) {

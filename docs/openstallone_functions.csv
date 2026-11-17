@@ -45,7 +45,7 @@ get_plr_bodyx,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_plr_bodyxy,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_plr_hitxy,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_und_addrs,DETECT.S,,table,game logic: convert,todo
-get_und_nme,DETECT.S,bsr/jsr,,game logic: convert,todo
+get_und_nme,DETECT.S,bsr/jsr,,game logic: convert,reimpl
 get_und_plr,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_und_plr2,DETECT.S,bsr/jsr,,game logic: convert,todo
 get_und_plr_old,DETECT.S,bsr/jsr,,game logic: convert,todo
@@ -469,7 +469,7 @@ get_abov_belo,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_ai_table,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_frm,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_frm1,NMES.S,,table,game logic: convert,reimpl
-get_map_d3,NMES.S,bsr/jsr,,game logic: convert,todo
+get_map_d3,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_nme_data,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_nme_data_d1,NMES.S,bsr/jsr,,game logic: convert,todo
 get_nme_id,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -612,10 +612,10 @@ ob_fall1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ob_flip_an_1,NMES.S,bsr/jsr,,game logic: convert,todo
 ob_homer2,NMES.S,,table,game logic: convert,todo
 other_lifts,NMES.S,,table,game logic: convert,todo
-oudn,NMES.S,bsr/jsr,,game logic: convert,todo
-oulft,NMES.S,bsr/jsr,,game logic: convert,todo
-ourte,NMES.S,bsr/jsr,,game logic: convert,todo
-ouup,NMES.S,bsr/jsr,,game logic: convert,todo
+oudn,NMES.S,bsr/jsr,,game logic: convert,reimpl
+oulft,NMES.S,bsr/jsr,,game logic: convert,reimpl
+ourte,NMES.S,bsr/jsr,,game logic: convert,reimpl
+ouup,NMES.S,bsr/jsr,,game logic: convert,reimpl
 p_facing,NMES.S,bsr/jsr,,game logic: convert,reimpl
 plr_facing,NMES.S,bsr/jsr,,game logic: convert,reimpl
 qua_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
