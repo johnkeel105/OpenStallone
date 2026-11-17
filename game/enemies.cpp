@@ -404,10 +404,10 @@ const ActorFn kActorRout[55] = {
     Nr9Rifleman,    // 8 nr9 rifleman
     Nr10RflBullet,  // 9 nr10 rifleman bullets
     Nr11Knife,      // 10 nr11 knife
-    nullptr,        // 11 nr12 dynamite man
+    Nr12Dynaman,    // 11 nr12 dynamite man
     Nr13Dynamite,   // 12 nr13 dynamite
-    nullptr,        // 13 nr14 explosion
-    nullptr,        // 14 nr15 knifethrower (dumb)
+    Nr14Explosion,  // 13 nr14 explosion
+    Nr15Knifeman1,  // 14 nr15 knifethrower (dumb)
     Nr11Knife,      // 15 nr11 (alias) thrower's knife
     nullptr,        // 16 nr16 rockthrower
     nullptr,        // 17 nr17 rock
@@ -415,7 +415,7 @@ const ActorFn kActorRout[55] = {
     Nr19Uziman,     // 19 nr19 uzi gunman
     Nr8Bullet,      // 20 nr8 (alias) uzi bullets
     Nr20Enemy,      // 21 nr20 generic enemy
-    nullptr,        // 22 nr21 knifethrower (smart)
+    Nr21Knifeman2,  // 22 nr21 knifethrower (smart)
     nullptr,        // 23 nr22 avalanche boss
     nullptr,        // 24 nr23 avalanche head
     nullptr,        // 25 nr24 campfire
@@ -522,6 +522,18 @@ void NmeClrClr(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 0);
   NmeRecord& rec = NmeDataFor(w, i);
   rec.SetByte(nme_rec::kDelay, w.bossOn ? 8 : 16);  // boss/nme hit delay
+  rec.SetWord(nme_rec::kAct, 0);
+  rec.SetWord(nme_rec::kSpd, 0);  // clr.l nme_act
+  rec.SetWord(nme_rec::kWflg, 0);
+  rec.SetByte(nme_rec::kHomeX, 0);
+  rec.SetByte(nme_rec::kHomeZ, 0);
+  rec.SetByte(nme_rec::kWalk, 0);
+  rec.SetByte(nme_rec::kWalkS, 0);
+  rec.SetByte(nme_rec::kChkJoy, 0);
+  rec.SetByte(nme_rec::kAttking, 0);
+}
+void NmeCcc(EnemyWorld& w, int i) {
+  NmeRecord& rec = NmeDataFor(w, i);
   rec.SetWord(nme_rec::kAct, 0);
   rec.SetWord(nme_rec::kSpd, 0);  // clr.l nme_act
   rec.SetWord(nme_rec::kWflg, 0);
@@ -1156,6 +1168,8 @@ bool WalkTo(EnemyWorld& w, int i) {
       if (w.aiAnmRout != nullptr) w.aiAnmRout(w, i);
       return false;
     }
+  } else {
+    NmeCcc(w, i);  // .ai_ccc when not homing
   }
   rec.SetByte(nme_rec::kWalkS, 0);
   AiJoytable(w, i);
@@ -1244,7 +1258,7 @@ void UziHitC(EnemyWorld& w, int i) {
   SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
 }
 void UziKoC(EnemyWorld& w, int i) {
-  if (KfuParaG(w, i, kKfuKotab)) {
+  if (KfuParaG(w, i, kKnfKotab)) {
     SetUziDead(w, i);
     return;
   }
@@ -1518,7 +1532,7 @@ void KhkHitC(EnemyWorld& w, int i) {
   SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
 }
 void KhkKoC(EnemyWorld& w, int i) {
-  if (KfuParaG(w, i, kKfuKotab)) {
+  if (KfuParaG(w, i, kKnfKotab)) {
     SetKhkDead(w, i);
     return;
   }
@@ -2071,6 +2085,731 @@ void Nr3KungFu(EnemyWorld& w, int i) {
     return;
   }
   KfuStand(w, i);
+}
+
+// ---- Knifemen (NMES.S) ----
+bool ChkOffscrn(EnemyWorld& w, int i) {
+  const int sx = w.ob.xpos[i] - w.mapXP;
+  return sx > 0x82 && sx < 0x178;
+}
+void KnfAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprKnf;
+  NmeAnimater(w, i);
+}
+void KnfAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprKnf;
+  Nme1Frame(w, i, anm);
+}
+
+// set_knfknf: throw a Knife2 (two_knives=0: a single knife).
+void SetKnfknf(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  ob.frm[s] = 0;
+  int x = ob.xpos[i];
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat1[s] = 0x0868;
+    ob.stat[s] = 0x1302;
+    x -= 0x18;
+  } else {
+    ob.stat1[s] = 0x0848;
+    ob.stat[s] = 0x1102;
+    x += 0x18;
+  }
+  x -= 4;
+  ob.xpos[s] = static_cast<int16_t>(x);
+  ob.stat2[s] = 0x4030;
+  ob.types[s] = static_cast<uint16_t>(ActorType::Knife2);
+  int y = ob.ypos[i];
+  if (HiByte(ob.tmp3[i]) != 2) y -= 0x1a;
+  y -= 0x18;
+  ob.ypos[s] = static_cast<int16_t>(y);
+  ob.feet[s] = ob.feet[i];
+  ob.wid[s] = 0x10;
+  ob.hig[s] = 4;
+  ob.wido[s] = 8;
+  ob.higo[s] = 2;
+  ob.tmp8[s] = ob.tmp8[i];
+  GetFrm(w, s, 0);
+  NmeDetEndD0(w, s);
+}
+
+namespace {
+// nr15 (dumb knifethrower) setters: state lives in tmp1a.
+void SetKnfHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+               int sfx, bool ko) {
+  SetLoByte(w.ob.tmp1[i], ko ? 2 : 1);
+  PlaySfx(sfx);
+  if (ko) SetHiByte(w.ob.tmp2[i], 0);
+  SetNmeAnim2(w, i, anm, del);
+  NmeDetEndD0(w, i);
+}
+void SetKnfDead15(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], 3);
+  SetNmeAnim2(w, i, kAnim_knf_dead_anm, kAnimDel_knf_dead_del);
+  PlaySfx(kSfxHitGround);
+}
+void KnfHurt15(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool ko = HiBit(ob.stat[i], obstat::Dead) || HiByte(ob.tmp5[i]) >= 8;
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (ko)
+      SetKnfHit(w, i, kAnim_knf_kohi_anm, kAnimDel_knf_kohi_del, kSfxStrongHead, true);
+    else
+      SetKnfHit(w, i, kAnim_knf_hithi_anm, kAnimDel_knf_hithi_del, kSfxLightHead, false);
+  } else {
+    if (ko)
+      SetKnfHit(w, i, kAnim_knf_kolo_anm, kAnimDel_knf_kolo_del, kSfxStrongBody, true);
+    else
+      SetKnfHit(w, i, kAnim_knf_hitlo_anm, kAnimDel_knf_hitlo_del, kSfxLightBody, false);
+  }
+}
+// knf_dumb_act: the throw script walker (ai_tableknfthrw).
+void KnfDumbAct(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (LoByte(ob.tmp3[i]) != 0) {
+    KnfAnim(w, i);
+    if (HiByte(ob.tmp7[i]) == 6 && LoByte(ob.tmp7[i]) == 3) {
+      PlaySfx(kSfxKnfThrow);
+      SetKnfknf(w, i);
+    }
+    if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) SetLoByte(ob.tmp3[i], 0);
+    return;
+  }
+  if (HiByte(ob.tmp2[i]) != 0) {
+    SetHiByte(ob.tmp2[i], static_cast<uint8_t>(HiByte(ob.tmp2[i]) - 1));
+    return;
+  }
+  if (!ChkOffscrn(w, i)) return;
+  GetAiTable(w, i, kAiTable_AI_TABLEKNFTHRW);
+  const int8_t* script = NmeDataFor(w, i).aiPnt;
+  if (script == nullptr) return;
+  int b;
+  for (;;) {
+    const int idx = LoByte(ob.tmp2[i]);
+    SetLoByte(ob.tmp2[i], static_cast<uint8_t>(idx + 1));
+    b = script[idx];
+    if (b >= 0) break;
+    SetLoByte(ob.tmp2[i], 0);
+  }
+  SetHiByte(ob.tmp3[i], static_cast<uint8_t>(b));
+  if (b == 0) {
+    SetHiByte(ob.tmp2[i], 32);
+    SetLoByte(ob.tmp3[i], 0);
+    return;
+  }
+  if (b == 1)
+    SetNmeAnim2(w, i, kAnim_knf_sthrw_anm, kAnimDel_knf_sthrw_del);
+  else
+    SetNmeAnim2(w, i, kAnim_knf_kthrw_anm, kAnimDel_knf_kthrw_del);
+  SetLoByte(ob.tmp3[i], 0xff);
+}
+void KnfHitC15(EnemyWorld& w, int i) {
+  KnfAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) < 0) {
+    SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+    NmeClr(w, i);
+  }
+}
+void KnfKoC15(EnemyWorld& w, int i) {
+  if (KfuParaG(w, i, kKnfKotab)) {
+    SetKnfDead15(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);
+  KnfAnim(w, i);
+}
+void KnfDeadC15(EnemyWorld& w, int i) {
+  KnfAnim(w, i);
+  if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
+  if (!HiBit(w.ob.stat[i], obstat::Dead)) {
+    NmeClr(w, i);  // set_knf_getup
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+}  // namespace
+
+// nr15: knifeman 1, the scripted thrower.
+void Nr15Knifeman1(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp6[i] = 0x80;
+    DeclareType(w, i);
+    KnfAnim2(w, i, kAnim_knf_sthrw_anm);
+    ob.tmp2[i] = 0;
+    ob.wid[i] = 0x20;
+    ob.hig[i] = 0x40;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    KnfHurt15(w, i);
+    return;
+  }
+  switch (LoByte(ob.tmp1[i])) {
+    case 1: KnfHitC15(w, i); return;
+    case 2: KnfKoC15(w, i); return;
+    case 3: KnfDeadC15(w, i); return;
+    default:
+      MakeFace(w, i);
+      KnfDumbAct(w, i);
+      return;
+  }
+}
+
+namespace {
+// nr21 (smart knifethrower) state codes.
+constexpr int kKnfsBlockc = 1, kKnfsJumpc = 2, kKnfsSlashc = 3,
+              kKnfsThrowc = 4, kKnfsJumpkc = 5, kKnfsHitc = 6,
+              kKnfsKoc = 7, kKnfsDeadc = 8, kKnfsFallc = 9,
+              kKnfsGetupc = 10;
+void SetKnfs1(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void SetKnfsHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+                int sfx) {
+  PlaySfx(sfx);
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kKnfsHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+}
+void SetKnfsKo(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+               int sfx) {
+  PlaySfx(sfx);
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kKnfsKoc);
+  SetHiByte(w.ob.tmp2[i], 0);
+  SetKnfs1(w, i, anm, del);
+}
+void SetKnfsDead(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_knf_dead_anm, kAnimDel_knf_dead_del);
+  SetLoByte(w.ob.tmp1[i], kKnfsDeadc);
+  NmeDetEndD0(w, i);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+void SetKnfsFall(EnemyWorld& w, int i) {
+  NmeDataFor(w, i).SetWord(nme_rec::kKfuDex, 0);
+  SetLoByte(w.ob.tmp1[i], kKnfsFallc);
+  NmeDetEndD0(w, i);
+}
+void SetKnfsGetup(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kKnfsGetupc);
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  SetKnfs1(w, i, kAnim_knfs_getu_anm, kAnimDel_knfs_getu_del);
+}
+void SetKnfsJump(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kKnfsJumpc);
+  w.ob.tmp2[i] = 0;
+  PlaySfx(kSfxKnfJump);
+  SetKnfs1(w, i, kAnim_knfs_jump_anm, kAnimDel_knfs_jump_del);
+}
+void SetKnfsJumpk(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kKnfsJumpkc);
+  PlaySfx(kSfxKnfJumpk);
+  SetKnfs1(w, i, kAnim_knfs_jumpk_anm, kAnimDel_knfs_jumpk_del);
+}
+void SetKnfsSlash(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kKnfsSlashc);
+  PlaySfx(kSfxKnfSlash);
+  SetKnfs1(w, i, kAnim_knfs_slash_anm, kAnimDel_knfs_slash_del);
+}
+void SetKnfsThrow(EnemyWorld& w, int i) {
+  if (!ChkOffscrn(w, i)) {
+    NmeCcc(w, i);
+    return;
+  }
+  SetHiByte(w.ob.tmp3[i], static_cast<uint8_t>(HiByte(w.ob.tmp3[i]) ^ 2));
+  const bool stand = HiByte(w.ob.tmp3[i]) == 0;
+  SetLoByte(w.ob.tmp1[i], kKnfsThrowc);
+  PlaySfx(kSfxKnfThrow);
+  if (stand)
+    SetKnfs1(w, i, kAnim_knf_sthrw_anm, kAnimDel_knf_sthrw_del);
+  else
+    SetKnfs1(w, i, kAnim_knf_kthrw_anm, kAnimDel_knf_kthrw_del);
+}
+void SetKnfsBlock(EnemyWorld& w, int i) {
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
+  SetLoByte(w.ob.tmp1[i], kKnfsBlockc);
+  PlaySfx(kSfxKnfBlock);
+  SetKnfs1(w, i, kAnim_knfs_blok_anm, kAnimDel_knfs_blok_del);
+}
+bool KnfsHurtC(const EnemyWorld& w, int i) {
+  const int s = LoByte(w.ob.tmp1[i]);
+  return s == kKnfsFallc || s == kKnfsJumpc || s == kKnfsJumpkc;
+}
+void KnfsHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const bool ko = dead || KnfsHurtC(w, i) || HiByte(ob.tmp5[i]) >= 8;
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (ko)
+      SetKnfsKo(w, i, kAnim_knf_kohi_anm, kAnimDel_knf_kohi_del, kSfxStrongHead);
+    else
+      SetKnfsHit(w, i, kAnim_knf_hithi_anm, kAnimDel_knf_hithi_del, kSfxLightHead);
+  } else {
+    if (ko)
+      SetKnfsKo(w, i, kAnim_knf_kolo_anm, kAnimDel_knf_kolo_del, kSfxStrongBody);
+    else
+      SetKnfsHit(w, i, kAnim_knf_hitlo_anm, kAnimDel_knf_hitlo_del, kSfxLightBody);
+  }
+}
+bool KnfsSeqDone(const EnemyWorld& w, int i) {
+  return static_cast<int8_t>(LoByte(w.ob.tmp7[i])) < 0;
+}
+void KnfsStand(EnemyWorld& w, int i) {
+  if (w.ob.frm[i] == 0) {
+    MakeFace(w, i);
+    NmeDetEndD0(w, i);
+    return;
+  }
+  KnfAnim2(w, i, kAnim_knf_stnd_anm);
+  if (!w.chopFreak && w.chopFlg && w.newNmeFrm && LoByte(w.ob.tmp7[i]) == 3)
+    RfSet(w, i);
+}
+}  // namespace
+
+// nr21: knifeman 2, the smart thrower (full AI).
+void Nr21Knifeman2(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    SetHiByte(ob.tmp3[i], 2);
+    SetLoByte(ob.tmp7[i], 0xff);
+    SetHiByte(ob.tmp7[i], 0);
+    NmeRecord& rec = NmeDataFor(w, i);
+    rec.SetWord(nme_rec::kKfuWspd, 1);
+    rec.SetByte(nme_rec::kHomeX, 0);
+    rec.SetByte(nme_rec::kHomeZ, 0);
+    ob.wid[i] = 0x20;
+    ob.hig[i] = 0x38;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    GetAiTableEntries(w, i, kAiCont_AI_CONTKNIFEMAN);
+    KnfAnim2(w, i, kAnim_knf_stnd_anm);
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    KnfsHurt(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  switch (LoByte(ob.tmp1[i])) {
+    case kKnfsBlockc: {
+      BlockDown(w, i);
+      KnfAnim(w, i);
+      if (KnfsSeqDone(w, i)) {
+        SetLoBit(ob.stat1[i], obstat1_a::Blocked, false);
+        NmeClr(w, i);
+      }
+      return;
+    }
+    case kKnfsJumpc: {
+      KnfAnim(w, i);
+      if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 5) return;
+      if (KfuPara(w, i)) {
+        NmeClrClr(w, i);
+        return;
+      }
+      KfuXmove(w, i, 2);
+      rec.SetByte(nme_rec::kWalk, 0);
+      if (!NmeAiControl1(w, i, rec.aiTable)) return;
+      if (w.nmeJoy == 0) return;
+      if ((w.nmeJoy >> kJoyButB) & 1) SetKnfsJumpk(w, i);
+      return;
+    }
+    case kKnfsSlashc:
+      KnfAnim(w, i);
+      if (KnfsSeqDone(w, i)) NmeClr(w, i);
+      return;
+    case kKnfsThrowc:
+      KnfAnim(w, i);
+      if (KnfsSeqDone(w, i)) {
+        NmeClr(w, i);
+        return;
+      }
+      if (HiByte(ob.tmp7[i]) == 6 && LoByte(ob.tmp7[i]) == 3) SetKnfknf(w, i);
+      return;
+    case kKnfsJumpkc:
+      if (KfuPara(w, i)) {
+        NmeClr(w, i);
+        return;
+      }
+      KfuXmove(w, i, 2);
+      KnfAnim(w, i);
+      NmeDetBase(w, i, 0, -0x40, 0x30, 0x28, 0x30, -14);
+      return;
+    case kKnfsHitc:
+      KnfAnim(w, i);
+      if (KnfsSeqDone(w, i)) {
+        SetHiBit(ob.stat1[i], obstat1::Hit, false);
+        NmeClrClr(w, i);
+      }
+      return;
+    case kKnfsKoc:
+      KnfAnim(w, i);
+      if (KfuParaG(w, i, kKfuKotab)) {
+        SetKnfsFall(w, i);
+        return;
+      }
+      KfuMove2A(w, i, 1);
+      return;
+    case kKnfsDeadc:
+      KnfAnim(w, i);
+      if (KnfsSeqDone(w, i)) {
+        if (!HiBit(ob.stat[i], obstat::Dead))
+          SetKnfsGetup(w, i);
+        else
+          MakeNmeDie(w, i);
+      }
+      return;
+    case kKnfsFallc:
+      if (ob.feet[i] <= ob.ypos[i]) {
+        ob.ypos[i] = ob.feet[i];
+        SetKnives(w, i);
+        SetKnfsDead(w, i);
+        return;
+      }
+      rec.SetByte(nme_rec::kKfuDel,
+                  static_cast<uint8_t>((rec.Byte(nme_rec::kKfuDel) + 1) & 3));
+      if (rec.Byte(nme_rec::kKfuDel) == 0)
+        rec.SetByte(nme_rec::kKfuDex,
+                    static_cast<uint8_t>(rec.Byte(nme_rec::kKfuDex) + 1));
+      KfuYmove2(w, i, rec.Byte(nme_rec::kKfuDex));
+      KfuMove2A(w, i, 1);
+      KnfAnim(w, i);
+      return;
+    case kKnfsGetupc:
+      KnfAnim(w, i);
+      if (KnfsSeqDone(w, i)) {
+        NmeClrClr(w, i);
+        SetHiBit(ob.stat1[i], obstat1::Hit, false);
+        NmeClr(w, i);
+      }
+      return;
+    default: break;
+  }
+  // s_knfs_ai
+  if (w.onLaddFlg) {
+    KnfsStand(w, i);
+    return;
+  }
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        KnfsStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      KnfsStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_knfs_walk_anm;
+    w.aiWalkDel = kAnimDel_knfs_walk_del;
+    w.aiAnmRout = &KnfAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    KnfsStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetKnfsJump(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetKnfsSlash(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyLeft) & 1) {
+    SetKnfsThrow(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyUp) & 1) {
+    SetKnfsBlock(w, i);
+    return;
+  }
+  KnfsStand(w, i);
+}
+
+namespace {
+// ---- nr12 dynaman ----
+void DynAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprDyn;
+  NmeAnimater(w, i);
+}
+void DynAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprDyn;
+  Nme1Frame(w, i, anm);
+}
+void SetArca(EnemyWorld& w, int s, int d3, int d4, int d5) {
+  Objects& ob = w.ob;
+  SetHiByte(ob.tmp1[s], 1);
+  SetLoByte(ob.tmp1[s], 0);
+  ob.tmp2[s] = static_cast<uint16_t>(d3);
+  ob.tmp3[s] = static_cast<uint16_t>(d4);
+  ob.tmp4[s] = static_cast<uint16_t>(d5);
+}
+// set_dynstk: spawn the dynamite stick on its arc.
+void SetDynstk(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  const int plr = w.plr;
+  int d1, d2;
+  if (w.chopFreak || HiBit(ob.stat[i], obstat::XFlip)) {
+    d1 = ob.xpos[i];
+    d2 = ob.xpos[plr];
+  } else {
+    d1 = ob.xpos[plr];
+    d2 = ob.xpos[i];
+  }
+  d2 += 8;
+  d1 -= d2;
+  if (d1 < 0) d1 = 0;
+  d1 >>= 4;
+  d1 -= 3;
+  if (d1 < 0) d1 = 0;
+  if (d1 > 18) d1 = 18;
+  if (w.chopFreak) {
+    if (d1 <= 1)
+      d1 = 0;
+    else
+      d1 -= 2;
+  }
+  const int base = d1 * 3;
+  const int arcY = kN12Arcs[base];
+  const int arcSpd = kN12Arcs[base + 1];
+  int arcZ = kN12Arcs[base + 2];
+  if (!HiBit(ob.stat[i], obstat::XFlip)) arcZ &= 0xff00;
+  SetArca(w, s, arcSpd, arcY, arcZ);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Dynamite);
+  int x = ob.xpos[i];
+  if (w.chopFlg || HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat[s] = 0x1302;
+    SetLoByte(ob.stat1[s], 0x6a);
+    SetHiByte(ob.stat2[s], 0x30);
+    x -= 0x28;
+  } else {
+    ob.stat[s] = 0x1102;
+    SetLoByte(ob.stat1[s], 0x4a);
+    SetHiByte(ob.stat2[s], 0x30);
+    x += 0x28;
+  }
+  SetHiByte(ob.stat1[s], 0x08);
+  SetLoByte(ob.stat2[s], 0x20);
+  int dz = static_cast<int>(ob.feet[plr]) - ob.feet[i];
+  if (dz < 0) dz = -dz;
+  dz >>= 3;
+  const int zspd = kDynZSpd[dz < 16 ? dz : 15];
+  SetHiByte(ob.stat2[s], static_cast<uint8_t>(HiByte(ob.stat2[s]) | 1));
+  if (GetAbovBelo(w, i))
+    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, false);
+  else
+    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, true);
+  SetLoByte(ob.tmp6[s], static_cast<uint8_t>(zspd));
+  if (w.chopFlg) x += w.mapXP + w.pixXB;
+  ob.xpos[s] = static_cast<int16_t>(x);
+  int y;
+  if (w.chopFreak) {
+    ob.feet[s] = static_cast<int16_t>((0xe7 * 8) + 0x80);
+    y = ob.ypos[i] - 0x18 + w.mapYP - w.pixYB;
+  } else {
+    ob.feet[s] = static_cast<int16_t>(ob.ypos[i] - 1);
+    y = ob.feet[s] - 0x18;
+    if (w.chopFlg) y += w.mapYP - w.pixYB;
+  }
+  ob.ypos[s] = static_cast<int16_t>(y);
+  SetHiByte(ob.tmp8[s], static_cast<uint8_t>(-6));
+  SetLoByte(ob.tmp8[s], static_cast<uint8_t>(-12));
+  ob.wid[s] = 8;
+  ob.hig[s] = 8;
+  ob.wido[s] = 4;
+  ob.higo[s] = 4;
+  ob.ram[s] = ob.ram[i];
+  NmeDetEndD0(w, s);
+  Get1stFrm(w, i);
+}
+// dyn_throw: true while a throw is animating.
+bool DynThrow(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (LoByte(ob.tmp1[i]) == 0) {
+    if (HiByte(ob.tmp1[i]) != 0) {
+      SetHiByte(ob.tmp1[i], static_cast<uint8_t>(HiByte(ob.tmp1[i]) - 1));
+      return false;
+    }
+    if (!ChkOffscrn(w, i)) return false;
+    const int8_t* script = NmeDataFor(w, i).aiPnt;
+    if (script == nullptr) return false;
+    int b;
+    for (;;) {
+      const int idx = LoByte(ob.tmp2[i]);
+      SetLoByte(ob.tmp2[i], static_cast<uint8_t>(idx + 1));
+      b = script[idx];
+      if (b >= 0) break;
+      SetLoByte(ob.tmp2[i], 0);
+    }
+    if (b == 0) {
+      SetHiByte(ob.tmp1[i], 60);  // hz5060
+      SetLoByte(ob.tmp1[i], 0);
+      return false;
+    }
+    DeclareType(w, i);
+    SetNmeAnim2(w, i, kAnim_dyn_thrw_anm, kAnimDel_dyn_thrw_del);
+    SetHiByte(ob.tmp2[i], 0);
+    SetLoByte(ob.tmp1[i], 0xff);
+  }
+  DynAnim(w, i);
+  if (HiByte(ob.tmp7[i]) == 0 && LoByte(ob.tmp7[i]) == 4) {
+    PlaySfx(kSfxDynThrow);
+    SetDynstk(w, i);
+  }
+  if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) {
+    SetLoByte(ob.tmp1[i], 0);
+    return false;
+  }
+  return true;
+}
+void SetDynHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
+               int sfx, bool ko) {
+  PlaySfx(sfx);
+  SetLoByte(w.ob.tmp3[i], ko ? 2 : 1);
+  SetNmeAnim2(w, i, anm, del);
+  if (ko) SetHiByte(w.ob.tmp2[i], 0);
+  NmeDetEndD0(w, i);
+}
+void SetDynDead(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp3[i], 3);
+  SetNmeAnim2(w, i, kAnim_kfu_dead_anm, kAnimDel_kfu_dead_del);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxHitGround);
+}
+void DynHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (LoByte(ob.tmp3[i]) != 0) {
+    SetType(w, i, static_cast<int>(ActorType::KungFu));
+    switch (LoByte(ob.tmp3[i])) {
+      case 1:  // dyn_hit
+        KfuAnim(w, i);
+        if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) {
+          SetHiBit(ob.stat1[i], obstat1::Hit, false);
+          SetHiBit(ob.stat[i], obstat::Ouch, false);
+          SetLoByte(ob.tmp3[i], 0);
+          SetHiByte(ob.tmp2[i], 0);
+        }
+        return;
+      case 2:  // dyn_ko
+        if (KfuParaG(w, i, kKnfKotab)) {
+          SetDynDead(w, i);
+          return;
+        }
+        KfuMove2A(w, i, 1);
+        KfuAnim(w, i);
+        return;
+      case 3:  // dyn_dead
+        KfuAnim(w, i);
+        if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) MakeNmeDie(w, i);
+        return;
+      default: return;
+    }
+  }
+  const bool ko = HiBit(ob.stat[i], obstat::Dead) || HiByte(ob.tmp5[i]) >= 8;
+  if (HiByte(ob.tmp4[i]) == 0) {
+    if (ko)
+      SetDynHit(w, i, kAnim_kfu_kohi_anm, kAnimDel_kfu_kohi_del, kSfxStrongHead, true);
+    else
+      SetDynHit(w, i, kAnim_kfu_hith_anm, kAnimDel_kfu_hith_del, kSfxLightHead, false);
+  } else {
+    if (ko)
+      SetDynHit(w, i, kAnim_kfu_kolo_anm, kAnimDel_kfu_kolo_del, kSfxStrongBody, true);
+    else
+      SetDynHit(w, i, kAnim_kfu_hitl_anm, kAnimDel_kfu_hitl_del, kSfxLightBody, false);
+  }
+}
+}  // namespace
+
+// nr12: dynaman. Poses as a kungfu guy when hurt; throws
+// arcing dynamite on the kfuthrw script.
+void Nr12Dynaman(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    NmeDetEndD0(w, i);
+    ob.wid[i] = 0x20;
+    ob.hig[i] = 0x40;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    GetAiTable(w, i, kAiTable_AI_TABLEKNFTHRW);
+    KfuAnim2(w, i, kAnim_kfu_stnd_anm);
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    DynHurt(w, i);
+    return;
+  }
+  MakeFace(w, i);
+  if (DynThrow(w, i)) return;
+  if (HiByte(ob.tmp2[i]) == 0) {
+    SetHiByte(ob.tmp2[i], 0xff);
+    SetType(w, i, static_cast<int>(ActorType::KungFu));
+    KfuAnim2(w, i, kAnim_kfu_stnd_anm);
+  }
+}
+
+// nr14: explosion. Plays once and turns off; on chopper
+// levels it triggers rifle fire mid-animation.
+void Nr14Explosion(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetLoBit(ob.stat[i], obstat_a::Null, false);
+    ob.tmp1[i] = 0;
+    SetNmeAnim2(w, i, kAnim_exp_anm, kAnimDel_exp_del);
+  }
+  DeclareType(w, i);
+  w.spriteSet = kSprExp;
+  NmeAnimater(w, i);
+  if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) {
+    ob.stat[i] = 0;
+    ob.stat1[i] = 0;
+    return;
+  }
+  if (!w.chopFreak && w.chopFlg && w.newNmeFrm && LoByte(ob.tmp7[i]) == 3)
+    RfSet(w, i);
 }
 
 }  // namespace openstallone

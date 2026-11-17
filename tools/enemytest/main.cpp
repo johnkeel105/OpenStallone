@@ -11,6 +11,7 @@
 #include "game/ai_data.h"
 using namespace openstallone;
 // Hook stubs for the smoke test.
+void openstallone::RfSet(EnemyWorld&, int) {}
 bool openstallone::OuLft(EnemyWorld&, int, int, int) { return false; }
 bool openstallone::OuRte(EnemyWorld&, int, int, int) { return false; }
 int32_t openstallone::LevScorMul(int32_t v) { return v; }
@@ -162,6 +163,24 @@ int main() {
     RunEnemyFrame(w10);
     assert(LoByte(w10.ob.tmp1[11]) == 11);  // kfu_hitc
     assert(w10.ob.anm[11] == kAnim_kfu_hith_anm);
+  }
+  // Knifemen: nr15 inits posed with the standing-throw
+  // sequence; nr21 loads the knifeman move table.
+  {
+    EnemyWorld w11;
+    SetOn(w11, 0, ActorType::Player);
+    SetOn(w11, 12, ActorType::Knifeman1);
+    w11.ob.stat2[12] = 12;
+    RunEnemyFrame(w11);
+    assert(w11.ob.types[12] == 14);
+    assert(w11.ob.tmp6[12] == 0x80);
+    assert(w11.ob.frm[12] == kAnim_knf_sthrw_anm[0]);
+    SetOn(w11, 13, ActorType::Knifeman2);
+    w11.ob.stat2[13] = 13;
+    RunEnemyFrame(w11);
+    assert(w11.ob.types[13] == 22);
+    assert(w11.nme[13].aiTable == kAi_AIKNIFEMAN_0);
+    assert(HiByte(w11.ob.tmp3[13]) == 2);
   }
   // AI helpers: z-limits window and the joytable stepper.
   {

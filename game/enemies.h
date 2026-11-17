@@ -165,7 +165,7 @@ void ObFlipAn1(EnemyWorld& w, int i, int frame);
 void SetExplode(EnemyWorld& w, int i);
 
 // Sound ids (CLIFHANG.S equates).
-inline constexpr int kSfxExtraMan = -1;  // TODO: value from GEMS batch
+inline constexpr int kSfxExtraMan = 48;  // extraman_s, CLIFHANG.S:132
 inline constexpr int kSfxGunD = 63;      // gun_d_s
 inline constexpr int kSfxMachineGun = 23;   // machinegun_s
 inline constexpr int kSfxLightHead = 25;    // lighthead_s
@@ -182,8 +182,16 @@ inline constexpr int kSfxKhkHiKick = 56;    // khk_hikick_sfx
 inline constexpr int kJoyUp = 0, kJoyDown = 1, kJoyLeft = 2,
                      kJoyRight = 3, kJoyButB = 4, kJoyButC = 5,
                      kJoyButA = 6, kJoyBut0 = 8;
+// Chopper-level rifle fire (rf_set; chopper batch).
+void RfSet(EnemyWorld& w, int i);
+
 // Sprite table selections (nme_handles et al).
-inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3;
+inline constexpr int kSprNone = 0, kSprRfl = 1, kSprUzi = 2, kSprKfu = 3,
+                     kSprKnf = 4, kSprExp = 5, kSprDyn = 6;
+// Knifeman / dynaman sfx (CLIFHANG.S).
+inline constexpr int kSfxKnfJump = 37, kSfxKnfJumpk = 19,
+                     kSfxKnfSlash = 24, kSfxKnfThrow = 10,
+                     kSfxKnfBlock = 32, kSfxDynThrow = 9;
 // Kungfu sfx (CLIFHANG.S).
 inline constexpr int kSfxKfuJump = 37, kSfxKfuJumpk = 19,
                      kSfxKfuBackf = 37, kSfxKfuGroin = 10,
@@ -221,6 +229,14 @@ void Nr10RflBullet(EnemyWorld& w, int i);
 void Nr11Knife(EnemyWorld& w, int i);
 void Nr13Dynamite(EnemyWorld& w, int i);
 void Nr3KungFu(EnemyWorld& w, int i);
+void Nr12Dynaman(EnemyWorld& w, int i);
+void Nr14Explosion(EnemyWorld& w, int i);
+void Nr15Knifeman1(EnemyWorld& w, int i);
+void Nr21Knifeman2(EnemyWorld& w, int i);
+bool ChkOffscrn(EnemyWorld& w, int i);
+void SetKnfknf(EnemyWorld& w, int i);
+void KnfAnim(EnemyWorld& w, int i);
+void KnfAnim2(EnemyWorld& w, int i, const int16_t* anm);
 void Nr19Uziman(EnemyWorld& w, int i);
 void Nr20Enemy(EnemyWorld& w, int i);
 void Nr30Rifleman2(EnemyWorld& w, int i);
@@ -298,6 +314,7 @@ void NmeDetBase2(EnemyWorld& w, int i, int d3, int dx, int dy, int bw, int bh,
 void NmeClr(EnemyWorld& w, int i);
 void NmeClrClr(EnemyWorld& w, int i);
 void NmeClrBit(NmeRecord& rec);
+void NmeCcc(EnemyWorld& w, int i);
 // Animation engine (sequences are frame/delay list pairs).
 void SetNmeAnim(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del);
 void SetNmeAnim2(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del);
