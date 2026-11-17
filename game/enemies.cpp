@@ -419,11 +419,11 @@ const ActorFn kActorRout[55] = {
     Nr22Avalanche,  // 23 nr22 avalanche boss
     Nr23Avahead,    // 24 nr23 avalanche head
     Nr24Campfire,   // 25 nr24 campfire
-    nullptr,        // 26 nr25 strongman
-    nullptr,        // 27 nr26 boxer
-    nullptr,        // 28 nr27 judo
-    nullptr,        // 29 nr28 qualen boss
-    nullptr,        // 30 nr29 travers boss
+    Nr25Strongman,  // 26 nr25 strongman
+    Nr26Boxer,      // 27 nr26 boxer
+    Nr27Judoman,    // 28 nr27 judo
+    Nr28Qualen,     // 29 nr28 qualen boss
+    Nr29Travers,    // 30 nr29 travers boss
     Nr30Rifleman2,  // 31 nr30 rifleman 2
     Nr31Log,        // 32 nr31 log
     Nr32Splash,     // 33 nr32 splash
@@ -440,10 +440,10 @@ const ActorFn kActorRout[55] = {
     Nr43Ice,        // 44 nr43 ice
     Nr44Case,       // 45 nr44 money case
     Nr30Rifleman2,  // 46 nr45 chopper rifleman
-    nullptr,        // 47 nr46 chopper dynamite
-    nullptr,        // 48 nr47 strongman boss
-    nullptr,        // 49 nr48 kungfu boss
-    nullptr,        // 50 nr49 boxer boss
+    Nr46Chopdyn,    // 47 nr46 chopper dynamite
+    Nr47Strngboss,  // 48 nr47 strongman boss
+    Nr48Kfuboss,    // 49 nr48 kungfu boss
+    Nr49Boxboss,    // 50 nr49 boxer boss
     Nr50Levchange,  // 51 nr50 level change
     Nr51Cdamage,    // 52 nr51 chopper damage
     Nr52Cflame,     // 53 nr52 chopper flame
@@ -4008,6 +4008,2304 @@ void Nr14Explosion(EnemyWorld& w, int i) {
   }
   if (!w.chopFreak && w.chopFlg && w.newNmeFrm && LoByte(ob.tmp7[i]) == 3)
     RfSet(w, i);
+}
+
+
+// =====================================================================
+// BOSS BATCH — staged section for game/enemies.cpp
+//
+// Append everything below at the end of enemies.cpp, just before
+// the final `}  // namespace openstallone`. It uses helpers from
+// the anonymous namespaces above it in the file (HiByte/LoByte
+// are in objects.h; SetHiByte/SetLoByte, SetArca and RokAnim /
+// RokAnim2 are defined earlier in enemies.cpp).
+//
+// DISPATCH TABLE (kActorRout) replacements:
+//   [26] nullptr -> Nr25Strongman   // nr25 strongman
+//   [27] nullptr -> Nr26Boxer       // nr26 boxer
+//   [28] nullptr -> Nr27Judoman     // nr27 judo man
+//   [29] nullptr -> Nr28Qualen      // nr28 qualen BOSS
+//   [30] nullptr -> Nr29Travers     // nr29 travers BOSS
+//   [46] nullptr -> Nr30Rifleman2   // nr45 chopper rifleman:
+//                                   //   the source is `bra nr30`
+//   [47] nullptr -> Nr46Chopdyn     // nr46 chopper dynamite
+//   [48] nullptr -> Nr47Strngboss   // nr47 strongman BOSS
+//   [49] nullptr -> Nr48Kfuboss     // nr48 kungfu BOSS (kynette)
+//   [50] nullptr -> Nr49Boxboss     // nr49 boxer BOSS
+//
+// SCOPE NOTE (differs from the original task text): in the real
+// nme_rout table the routine number is the type index minus one
+// in this range, so the strongman/kungfu/boxer BOSSES are
+// nr47/nr48/nr49 at types 48/49/50 — not nr46/47/48 at types
+// 46/47/48. Type 46 is nr45 (a pure alias of nr30) and type 47
+// is nr46, the chopper dynamite thrower, ported here too
+// because it sits in the same block. See BOSS_NOTES.md.
+// =====================================================================
+
+namespace {
+// Sprite-table selectors for the boss families: the *_bit
+// routines in the source just point nme_handles at the family's
+// tables; here they pick the spriteSet the draw hook reads.
+void StrAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprStr;
+  NmeAnimater(w, i);
+}
+void StrAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprStr;
+  Nme1Frame(w, i, anm);
+}
+void BoxAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprBox;
+  NmeAnimater(w, i);
+}
+void BoxAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprBox;
+  Nme1Frame(w, i, anm);
+}
+void JudAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprJud;
+  NmeAnimater(w, i);
+}
+void JudAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprJud;
+  Nme1Frame(w, i, anm);
+}
+void QuaAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprQua;
+  NmeAnimater(w, i);
+}
+void QuaAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprQua;
+  Nme1Frame(w, i, anm);
+}
+void TraAnim(EnemyWorld& w, int i) {
+  w.spriteSet = kSprTra;
+  NmeAnimater(w, i);
+}
+void TraAnim2(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprTra;
+  Nme1Frame(w, i, anm);
+}
+
+// True once the current sequence has run out (ob_tmp7a < 0).
+bool SeqDone(const EnemyWorld& w, int i) {
+  return static_cast<int8_t>(LoByte(w.ob.tmp7[i])) < 0;
+}
+}  // namespace
+
+// ---- Grab/throw family (NMES.S grab_*, DETECT.S wham) ----
+// The strongman/boxer/judo/travers grab moves all funnel
+// through these. grab_range/grab_sideok signalled through the
+// tas idiom in the source; here they return bool (true = the
+// a_yes path).
+
+// gc2: release the grab state.
+void Gc2(EnemyWorld& w) {
+  w.throwFlg = 0;
+  w.thrownFlg = 0;
+}
+
+// grab_clr: reset the AI record, and release the grab state
+// unless a throw is still in flight.
+void GrabClr(EnemyWorld& w, int i) {
+  NmeCcc(w, i);
+  if (w.throwFlg == 0) Gc2(w);
+}
+
+// grab_range: can this enemy grab the player right now? On
+// success it also ends the player's detection box (plrdet_end,
+// GAME.S:3696 — identical in shape to nme_detendd0), clears
+// the enemy's Hit bit and zeroes the record's hitdn.
+bool GrabRange(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (w.throwFlg != 0 || w.jumpFlg != 0 || w.fallFlg != 0 ||
+      w.invincible != 0)
+    return false;
+  const int plr = w.plr;
+  if (plr < 0 || HiBit(ob.stat[plr], obstat::Ouch)) return false;
+  if (!InZLimits(w, i)) return false;
+  if (!InXLimits3(w, i)) return false;
+  SetHiBit(ob.stat[i], obstat1::Hit, false);
+  NmeDataFor(w, i).SetByte(nme_rec::kHitDn, 0);
+  NmeDetEndD0(w, plr);  // plrdet_end
+  return true;
+}
+
+// grab_sideok: "yes" when the player is close to either screen
+// edge — the grab moves treat that as NOT ok (they would throw
+// the player off-screen), so callers fail when this is true.
+bool GrabSideok(EnemyWorld& w) {
+  const int sx = w.ob.xpos[w.plr] - w.mapXP;
+  return sx >= 0x80 + 0xe8 - 0x20 || sx <= 0x92 + 0x20;
+}
+
+// equal_feet: the grabbed player shares the enemy's feet line.
+void EqualFeet(EnemyWorld& w, int i) {
+  w.ob.feet[w.plr] = w.ob.feet[i];
+}
+
+// set_plr_wham (DETECT.S:1802): put the player into the
+// "whammed" state the player routine animates from.
+void SetPlrWham(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  SetHiBit(ob.stat[p], obstat::Ouch, true);
+  SetLoByte(ob.tmp5[p], 1);   // do whammy
+  ob.tmp6[p] = 0;
+  SetLoByte(ob.tmp4[p], 4);
+  SetHiByte(ob.tmp5[p], 8);
+}
+
+// sub_plr_nrgd1 (DETECT.S:1942): apply grab damage to the
+// player. Lethal damage sets the player's Dead bit and plays
+// the death yell. Returns the tas result (damage >= 8); the
+// grab callers ignore it, as in the source.
+bool SubPlrNrgD1(EnemyWorld& w, int dmg) {
+  Objects& ob = w.ob;
+  if (dmg >= w.plrNrg) {
+    SetHiBit(ob.stat[w.plr], obstat::Dead, true);
+    w.plrEnergy = 0;
+    PlaySfx(kSfxDieYell);
+    return true;
+  }
+  w.plrEnergy = static_cast<uint8_t>(w.plrEnergy - dmg);
+  return dmg >= 8;
+}
+
+// anim_plr_nme (NMES.S:9379): move the grabbed player to the
+// held position and show the throw frame (plr_anim is the
+// player batch's hook).
+void AnimPlrNme(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  ob.xpos[w.plr] = w.throwX;
+  ob.ypos[w.plr] = w.throwY;
+  PlrAnim(w, w.throwFrm);
+}
+
+namespace {
+// The shared tail of every grab/throw control routine (the
+// .last blocks in str_break / box_headbutt / jud_over /
+// jud_spin / tra_headb): position the held player from the
+// move's xyf table at the current sequence index. `base` is
+// the facing correction the .rte/.lft paths apply (0x20 for
+// str/box/tra, 0x28 for jud_over, 0 for jud_spin).
+void PositionThrownPlr(EnemyWorld& w, int i, const int16_t* xyf,
+                       int base) {
+  Objects& ob = w.ob;
+  const int idx = LoByte(ob.tmp7[i]);
+  int d2 = xyf[idx * 4];
+  const int d3 = xyf[idx * 4 + 1];
+  int d4 = ob.xpos[i];
+  int d5 = ob.ypos[i];
+  const bool plrFlip = HiBit(ob.stat[w.plr], obstat::XFlip);
+  if (!HiBit(ob.stat[i], obstat::XFlip)) {  // .rte
+    if (plrFlip) d2 += base;
+    d2 -= base;
+    d4 += d2;
+  } else {  // .lft
+    if (plrFlip) d2 -= base;
+    d4 -= d2;
+  }
+  d5 -= d3;
+  w.throwX = static_cast<int16_t>(d4);
+  w.throwY = static_cast<int16_t>(d5);
+  w.throwFrm = xyf[idx * 4 + 2];
+  AnimPlrNme(w);
+}
+
+// One frame of a grab/throw control routine, after the caller
+// has stepped its animation and handled the sequence-end case.
+// At the trigger frame (on a new frame) the throw lands:
+// wham the player, apply damage, set the player's tmp4 high
+// byte, and either finish with a positional shove (str_break's
+// breakStyle) or drop into the held-position tail. On other
+// frames the player is simply repositioned while throw_flg
+// holds. invertXHit is jud_spin's reversed XHit sense.
+void ThrowFrame(EnemyWorld& w, int i, const int16_t* xyf, int base,
+                int trigger, int dmg, bool invertXHit,
+                bool breakStyle) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (LoByte(ob.tmp7[i]) == trigger && w.newNmeFrm) {
+    w.throwFlg = 0;
+    if (!breakStyle) w.thrownFlg = 0xff;
+    SetPlrWham(w);
+    SubPlrNrgD1(w, dmg);
+    SetHiByte(ob.tmp4[p], 0xff);
+    ob.ypos[p] = static_cast<int16_t>(ob.ypos[p] + 0x10);
+    const bool flip = HiBit(ob.stat[i], obstat::XFlip);
+    SetLoBit(ob.stat[p], obstat_a::XHit, invertXHit ? !flip : flip);
+    if (breakStyle) {
+      // str_break only: shove the player and finish when both
+      // face the same way; otherwise fall into the tail.
+      const bool plrFlip = HiBit(ob.stat[p], obstat::XFlip);
+      if (plrFlip && flip) {
+        ob.xpos[p] = static_cast<int16_t>(ob.xpos[p] - 0x18);
+        return;
+      }
+      if (!plrFlip && !flip) {
+        ob.xpos[p] = static_cast<int16_t>(ob.xpos[p] + 8);
+        return;
+      }
+    } else {
+      ob.ypos[p] = static_cast<int16_t>(ob.ypos[p] - 8);
+    }
+    PositionThrownPlr(w, i, xyf, base);
+    return;
+  }
+  if (w.throwFlg == 0) return;
+  PositionThrownPlr(w, i, xyf, base);
+}
+}  // namespace
+
+// home_z2 (NMES.S:8629): walk the feet toward the target in
+// ob_tmp3 (travers stores the player's feet there). True when
+// within +/-4 of the target, or when a probe bails (which also
+// sets nme_wbail, as in the source). Uses the ouup/oudn hooks.
+bool HomeZ2(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int target = ob.tmp3[i];
+  const int feet = ob.feet[i];
+  const int wspd = NmeDataFor(w, i).Word(nme_rec::kKfuWspd);
+  if (target + 4 < feet) {  // .up
+    if (OuUp(w, i, -1, 2)) {
+      w.nmeWbail = true;
+      return true;
+    }
+    KfuYmove(w, i, -wspd);
+    return false;
+  }
+  if (target - 4 > feet) {  // .dn
+    if (OuDn(w, i, 0, 4)) {
+      w.nmeWbail = true;
+      return true;
+    }
+    KfuYmove(w, i, wspd);
+    return false;
+  }
+  return true;
+}
+
+// qua_xmove / qua_xmove_f (NMES.S:9003): qualen's movers —
+// kfu_xmove without the background probes, screen bounds
+// 0x92 / 0x168, result read back through nme_wbail.
+namespace {
+bool QuaMlft(EnemyWorld& w, int i, int d7) {
+  Objects& ob = w.ob;
+  if (ob.xpos[i] - w.mapXP <= 0x92) {
+    w.nmeWbail = true;
+    return true;
+  }
+  ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] - d7);
+  w.nmeWbail = false;
+  return false;
+}
+bool QuaMrte(EnemyWorld& w, int i, int d7) {
+  Objects& ob = w.ob;
+  if (ob.xpos[i] - w.mapXP > 0x80 + 0xe8) {
+    w.nmeWbail = true;
+    return true;
+  }
+  ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] + d7);
+  w.nmeWbail = false;
+  return false;
+}
+}  // namespace
+void QuaXmove(EnemyWorld& w, int i, int d7) {
+  if (HiBit(w.ob.stat[i], obstat::XFlip))
+    QuaMlft(w, i, d7);
+  else
+    QuaMrte(w, i, d7);
+}
+void QuaXmoveF(EnemyWorld& w, int i, int d7) {
+  if (HiBit(w.ob.stat[i], obstat::XFlip))
+    QuaMrte(w, i, d7);
+  else
+    QuaMlft(w, i, d7);
+}
+
+// set_ds2 (NMES.S:2220): the tail of set_dynstk with the arc
+// chosen by the caller instead of the distance bucket — nr46
+// feeds it chop_tt entries. The body below mirrors SetDynstk
+// (enemies.cpp, nr12 section) from the arc load on; SetArca is
+// the dynaman section's helper, defined earlier in this file.
+// One divergence from the source: the z-speed separation is
+// measured against the player, where the original reads a
+// register (d6) that set_dynstk's own flow sets to plr but
+// nr46's flow leaves stale — see BOSS_NOTES.md.
+void SetDs2(EnemyWorld& w, int i, int arcWordBase) {
+  Objects& ob = w.ob;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  const int plr = w.plr;
+  const int arcY = kN12Arcs[arcWordBase];
+  const int arcSpd = kN12Arcs[arcWordBase + 1];
+  int arcZ = kN12Arcs[arcWordBase + 2];
+  if (!HiBit(ob.stat[i], obstat::XFlip)) arcZ &= 0xff00;
+  SetArca(w, s, arcSpd, arcY, arcZ);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Dynamite);
+  int x = ob.xpos[i];
+  if (w.chopFlg || HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat[s] = 0x1302;
+    SetLoByte(ob.stat1[s], 0x6a);
+    SetHiByte(ob.stat2[s], 0x30);
+    x -= 0x28;
+  } else {
+    ob.stat[s] = 0x1102;
+    SetLoByte(ob.stat1[s], 0x4a);
+    SetHiByte(ob.stat2[s], 0x30);
+    x += 0x28;
+  }
+  SetHiByte(ob.stat1[s], 0x08);
+  SetLoByte(ob.stat2[s], 0x20);
+  int dz = static_cast<int>(ob.feet[plr]) - ob.feet[i];
+  if (dz < 0) dz = -dz;
+  dz >>= 3;
+  const int zspd = kDynZSpd[dz < 16 ? dz : 15];
+  SetHiByte(ob.stat2[s], static_cast<uint8_t>(HiByte(ob.stat2[s]) | 1));
+  if (GetAbovBelo(w, i))
+    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, false);
+  else
+    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, true);
+  SetLoByte(ob.tmp6[s], static_cast<uint8_t>(zspd));
+  if (w.chopFlg) x += w.mapXP + w.pixXB;
+  ob.xpos[s] = static_cast<int16_t>(x);
+  int y;
+  if (w.chopFreak) {
+    ob.feet[s] = static_cast<int16_t>((0xe7 * 8) + 0x80);
+    y = ob.ypos[i] - 0x18 + w.mapYP - w.pixYB;
+  } else {
+    ob.feet[s] = static_cast<int16_t>(ob.ypos[i] - 1);
+    y = ob.feet[s] - 0x18;
+    if (w.chopFlg) y += w.mapYP - w.pixYB;
+  }
+  ob.ypos[s] = static_cast<int16_t>(y);
+  SetHiByte(ob.tmp8[s], static_cast<uint8_t>(-6));
+  SetLoByte(ob.tmp8[s], static_cast<uint8_t>(-12));
+  ob.wid[s] = 8;
+  ob.hig[s] = 8;
+  ob.wido[s] = 4;
+  ob.higo[s] = 4;
+  ob.ram[s] = ob.ram[i];
+  NmeDetEndD0(w, s);
+  Get1stFrm(w, i);
+}
+
+// ---- nr25: strongman ----
+// A hybrid: stand/hit/ko/dead/fall run on the ROCKMAN sprite
+// tables (rok_anim, set_type a_rockman), while dive/swing/
+// charge/break run on the strongman's own (str_anim). The walk
+// anim for walk_to is the charge sequence.
+namespace {
+// str_* state codes (NMES.S:4455).
+constexpr int kStrBreakc = 1, kStrSwingc = 2, kStrDivec = 3,
+              kStrBlockc = 4, kStrHitc = 5, kStrKoc = 6,
+              kStrDeadc = 7, kStrFallc = 8, kStrChargec = 9;
+// str_throw_xyf (NMES.S dc.w table): held-player offsets per
+// sequence index {x, y, frm, pad}; throw1_frm = 94.
+constexpr int16_t kStrThrowXyf[6][4] = {
+    {0, 0, 0, 0},       {0x38, -8, 94, 0}, {0x2c, 0x28, 94, 0},
+    {0x4, 0x30, 94, 0}, {0x24, 0x24, 94, 0}, {0x20, 0, 94, 0}};
+
+void StrStand(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  if (ob.frm[i] != 16)  // rok stnd frame
+    RokAnim2(w, i, kAnim_str_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+// s_str_hit / s_str_ko: shared setter tails (s_str_ko is also
+// the boxer's kolo tail — box_koc == str_koc == 6).
+void SStrHit(EnemyWorld& w, int i, const int16_t* anm,
+             const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kStrHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+  Gc2(w);
+}
+void SStrKo(EnemyWorld& w, int i, const int16_t* anm,
+            const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kStrKoc);
+  SetHiByte(w.ob.tmp2[i], 0);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+  Gc2(w);
+}
+void SetStrHitlo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightBody);
+  SStrHit(w, i, kAnim_rok_hitlo_anm, kAnimDel_rok_hitlo_del);
+}
+void SetStrHithi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightHead);
+  SStrHit(w, i, kAnim_rok_hithi_anm, kAnimDel_rok_hithi_del);
+}
+void SetStrKolo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongBody);
+  SStrKo(w, i, kAnim_rok_kolo_anm, kAnimDel_rok_kolo_del);
+}
+void SetStrKohi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongHead);
+  SStrKo(w, i, kAnim_rok_kohi_anm, kAnimDel_rok_kohi_del);
+}
+void SetStrFall(EnemyWorld& w, int i) {
+  NmeDataFor(w, i).SetWord(nme_rec::kKfuDex, 0);
+  SetLoByte(w.ob.tmp1[i], kStrFallc);
+  NmeDetEndD0(w, i);
+}
+void SetStrDead(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_rok_dead_anm, kAnimDel_rok_dead_del);
+  SetLoByte(w.ob.tmp1[i], kStrDeadc);
+  NmeDetEndD0(w, i);
+  Gc2(w);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+// str_hurt_c: only the dive is uninterruptible.
+bool StrHurtC(const EnemyWorld& w, int i) {
+  return LoByte(w.ob.tmp1[i]) == kStrDivec;
+}
+void StrHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const int thr = w.bossOn ? 4 : 8;
+  const bool ko = dead || StrHurtC(w, i) || HiByte(ob.tmp5[i]) >= thr;
+  if (HiByte(ob.tmp4[i]) == 0) {  // head hit
+    if (ko)
+      SetStrKohi(w, i);
+    else
+      SetStrHithi(w, i);
+  } else {  // body hit
+    if (ko)
+      SetStrKolo(w, i);
+    else
+      SetStrHitlo(w, i);
+  }
+}
+void StrHit(EnemyWorld& w, int i) {
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  RokAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClrClr(w, i);
+}
+void StrKo(EnemyWorld& w, int i) {
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  RokAnim(w, i);
+  // NOTE: the strongman's KO flies on kfu_kotab; the other
+  // humanoids use knf_kotab. Faithful to the source.
+  if (KfuParaG(w, i, kKfuKotab)) {
+    SetStrFall(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);  // ko_xspd
+}
+void StrFall(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  if (ob.feet[i] <= ob.ypos[i]) {
+    ob.ypos[i] = ob.feet[i];
+    SetStrDead(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetByte(nme_rec::kKfuDel,
+              static_cast<uint8_t>((rec.Byte(nme_rec::kKfuDel) + 1) & 3));
+  if (rec.Byte(nme_rec::kKfuDel) == 0)
+    rec.SetByte(nme_rec::kKfuDex,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kKfuDex) + 1));
+  KfuYmove2(w, i, rec.Byte(nme_rec::kKfuDex));
+  KfuMove2A(w, i, 1);
+  RokAnim(w, i);
+}
+void StrDead(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  RokAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  if (!HiBit(ob.stat[i], obstat::Dead)) {  // str_getup
+    NmeClrClr(w, i);
+    SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    NmeClr(w, i);
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+void StrDive(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Strongman));
+  StrAnim(w, i);
+  if (SeqDone(w, i)) {
+    ob.ypos[i] = ob.feet[i];
+    NmeClr(w, i);
+    StrStand(w, i);
+    return;
+  }
+  if (LoByte(ob.tmp7[i]) >= 2 && HiByte(ob.tmp3[i]) == 0) {
+    if (KfuPara(w, i)) SetHiByte(ob.tmp3[i], 0xff);
+    KfuXmove(w, i, 2);
+  }
+  // dbox -$18,-$40,$40,$20 / d3=$10 / ndt_16
+  NmeDetBase(w, i, 0x10, -0x18, -0x40, 0x40, 0x20, -16);
+}
+void StrSwing(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Strongman));
+  StrAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    StrStand(w, i);
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  if (LoByte(ob.tmp7[i]) == 3) {
+    KfuXmove(w, i, 24);
+    return;
+  }
+  if (LoByte(ob.tmp7[i]) == 5) KfuXmoveF(w, i, 24);
+}
+void StrBlock(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  BlockDown(w, i);
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  RokAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetLoBit(ob.stat1[i], obstat1_a::Blocked, false);
+  NmeClr(w, i);
+  StrStand(w, i);
+}
+void StrCharge(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Strongman));
+  StrAnim(w, i);
+  const int d7 = NmeDataFor(w, i).Word(nme_rec::kKfuWspd) + 1;
+  KfuXmove(w, i, d7);
+  bool fin = w.nmeWbail;
+  if (!fin) {
+    // dbox -$10,-$48,$10,$38 / d3=0 / ndt_30
+    NmeDetBase(w, i, 0, -0x10, -0x48, 0x10, 0x38, -30);
+    const int sx = ob.xpos[i] - w.mapXP;
+    if (HiBit(ob.stat[i], obstat::XFlip))
+      fin = sx <= 0x92;
+    else
+      fin = sx >= 0x80 + 0xe8;
+  }
+  if (!fin) return;
+  SetLoBit(ob.stat1[i], obstat1_a::InvulSpe, false);
+  NmeClr(w, i);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+  StrStand(w, i);
+}
+void StrBreak(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  if (HiByte(ob.tmp1[i]) == 0) {
+    if (KfuPara(w, i)) SetHiByte(ob.tmp1[i], 0xff);
+  }
+  RokAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  ThrowFrame(w, i, &kStrThrowXyf[0][0], 0x20, 5, kDmgStrBreak,
+             false, true);
+}
+void SetStrBreak(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!GrabRange(w, i) || GrabSideok(w)) {
+    GrabClr(w, i);
+    StrStand(w, i);
+    return;
+  }
+  PlaySfx(kSfxStgBreak);
+  ob.tmp2[i] = 0;
+  SetHiByte(ob.tmp1[i], 0);
+  w.throwFlg = 0xff;
+  ClrMode1(w);  // jsr clr_mode1 (GAME.S player state)
+  SetNmeAnim2(w, i, kAnim_str_brek_anm, kAnimDel_str_brek_del);
+  SetLoByte(ob.tmp1[i], kStrBreakc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  EqualFeet(w, i);
+  StrBreak(w, i);
+}
+void SetStrSwing(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_str_swng_anm, kAnimDel_str_swng_del);
+  SetLoByte(w.ob.tmp1[i], kStrSwingc);
+  MakeFace(w, i);
+  DeclareType(w, i);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxStgSwing);
+  StrSwing(w, i);
+}
+void SetStrDive(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.tmp2[i] = 0;
+  SetHiByte(ob.tmp3[i], 0);
+  SetNmeAnim2(w, i, kAnim_str_dive_anm, kAnimDel_str_dive_del);
+  SetLoByte(ob.tmp1[i], kStrDivec);
+  MakeFace(w, i);
+  DeclareType(w, i);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxStgDive);
+  StrDive(w, i);
+}
+void SetStrCharge(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetLoBit(ob.stat1[i], obstat1_a::InvulSpe, true);
+  SetNmeAnim2(w, i, kAnim_str_chrg2_anm, kAnimDel_str_chrg2_del);
+  SetLoByte(ob.tmp1[i], kStrChargec);
+  MakeFace(w, i);
+  DeclareType(w, i);
+  NmeDetEndD0(w, i);
+  SetHiByte(ob.tmp3[i], 0x40);
+  PlaySfx(kSfxStgChrg);
+  StrCharge(w, i);
+}
+void SetStrBlock(EnemyWorld& w, int i) {
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
+  SetNmeAnim2(w, i, kAnim_str_blok_anm, kAnimDel_str_blok_del);
+  SetLoByte(w.ob.tmp1[i], kStrBlockc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxStgBlok);
+}
+// s_str_ai: the shared driver (delay / chk_joy / walk /
+// control), with the strongman's post-walk declare_type.
+void SStrAi(EnemyWorld& w, int i) {
+  if (w.onLaddFlg) {
+    StrStand(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        StrStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      StrStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_str_chrg_anm;
+    w.aiWalkDel = kAnimDel_str_chrg_del;
+    w.aiAnmRout = &StrAnim;
+    // The strongman alone re-declares its type after a
+    // completed walk (bsr declare_type on the fall-through).
+    if (!WalkTo(w, i)) {
+      DeclareType(w, i);
+      return;
+    }
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    StrStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetStrBreak(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetStrSwing(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetStrDive(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyUp) & 1) {
+    SetStrBlock(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyLeft) & 1) {
+    SetStrCharge(w, i);
+    return;
+  }
+  StrStand(w, i);
+}
+// nr25a: everything after the init block (shared with nr47).
+void Nr25Main(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    StrHurt(w, i);
+    return;
+  }
+  switch (LoByte(ob.tmp1[i])) {
+    case kStrBreakc: StrBreak(w, i); return;
+    case kStrSwingc: StrSwing(w, i); return;
+    case kStrDivec: StrDive(w, i); return;
+    case kStrBlockc: StrBlock(w, i); return;
+    case kStrHitc: StrHit(w, i); return;
+    case kStrKoc: StrKo(w, i); return;
+    case kStrDeadc: StrDead(w, i); return;
+    case kStrFallc: StrFall(w, i); return;
+    case kStrChargec: StrCharge(w, i); return;
+    default: SStrAi(w, i); return;
+  }
+}
+void StrInit(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Set, true);
+  SetShadow(w, i);
+  ob.tmp2[i] = 0;
+  ob.tmp3[i] = 0;
+  SetLoByte(ob.tmp7[i], 0xff);
+  SetHiByte(ob.tmp7[i], 0);
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetWord(nme_rec::kKfuWspd, 2);  // walk speed
+  ob.wid[i] = 0x20;
+  ob.hig[i] = 0x48;
+  ob.wido[i] = 8;
+  ob.higo[i] = 4;
+  GetAiTableEntries(w, i, kAiCont_AI_CONTSTRNGMAN);
+  SetType(w, i, static_cast<int>(ActorType::Rockman));
+  RokAnim2(w, i, kAnim_str_stnd_anm);
+}
+}  // namespace
+
+// nr25: strongman.
+void Nr25Strongman(EnemyWorld& w, int i) {
+  if (!HiBit(w.ob.stat[i], obstat::Set)) {
+    StrInit(w, i);
+    return;
+  }
+  Nr25Main(w, i);
+}
+
+// ---- nr26: boxer ----
+// The punch is a four-stage combo: tmp1's high byte counts
+// 0..3 and indexes the pnch_anm table; the combo only chains
+// while the player keeps getting hit (plr_been_hit).
+namespace {
+// box_* state codes (NMES.S:5013).
+constexpr int kBoxHeadbc = 1, kBoxPunchc = 2, kBoxComboc = 3,
+              kBoxBlockc = 4, kBoxHitc = 5, kBoxKoc = 6,
+              kBoxDeadc = 7;
+// box_headb_xyf (NMES.S dc.w table); throw1_frm = 94.
+constexpr int16_t kBoxHeadbXyf[3][4] = {
+    {0x20, 8, 94, 0}, {0x20, 4, 94, 0}, {0x1a, 4, 94, 0}};
+// pnch_anm / pnch_del (NMES.S dc.l tables).
+const int16_t* const kBoxPnchAnm[4] = {
+    kAnim_box_pnch1_anm, kAnim_box_pnch2_anm, kAnim_box_pnch3_anm,
+    kAnim_box_pnch4_anm};
+const uint8_t* const kBoxPnchDel[4] = {
+    kAnimDel_box_pnch1_del, kAnimDel_box_pnch2_del,
+    kAnimDel_box_pnch3_del, kAnimDel_box_pnch4_del};
+constexpr int kBoxPnchSfx[4] = {kSfxBoxPunch1, kSfxBoxPunch2,
+                                kSfxBoxPunch3, kSfxBoxPunch4};
+
+void BoxStand(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (ob.frm[i] != 0) BoxAnim2(w, i, kAnim_box_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+// s_box1: the shared tail (anim2 + face + detend).
+void SBox1(EnemyWorld& w, int i, const int16_t* anm,
+           const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void SBoxHit(EnemyWorld& w, int i, const int16_t* anm,
+             const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kBoxHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+  Gc2(w);
+}
+void SetBoxHitlo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightBody);
+  SBoxHit(w, i, kAnim_box_hitlo_anm, kAnimDel_box_hitlo_del);
+}
+void SetBoxHithi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightHead);
+  SBoxHit(w, i, kAnim_box_hithi_anm, kAnimDel_box_hithi_del);
+}
+void SetBoxKolo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongBody);
+  // The source branches into the STRONGMAN's ko tail here
+  // (bra s_str_ko) — state 6 is box_koc too, so it lines up.
+  SStrKo(w, i, kAnim_box_kolo_anm, kAnimDel_box_kolo_del);
+}
+void SetBoxKohi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongHead);
+  // s_box_ko + s_box1: the anim2 runs TWICE (the tail reloads
+  // it), unlike kolo's single pass through s_str_ko.
+  SetNmeAnim2(w, i, kAnim_box_kohi_anm, kAnimDel_box_kohi_del);
+  SetLoByte(w.ob.tmp1[i], kBoxKoc);
+  SetHiByte(w.ob.tmp2[i], 0);
+  Gc2(w);
+  SBox1(w, i, kAnim_box_kohi_anm, kAnimDel_box_kohi_del);
+}
+void SetBoxDead(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_box_dead_anm, kAnimDel_box_dead_del);
+  SetLoByte(w.ob.tmp1[i], kBoxDeadc);
+  NmeDetEndD0(w, i);
+  Gc2(w);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+void BoxHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const int thr = w.bossOn ? 4 : 8;
+  const bool ko = dead || HiByte(ob.tmp5[i]) >= thr;
+  if (HiByte(ob.tmp4[i]) == 0) {  // head hit
+    if (ko)
+      SetBoxKohi(w, i);
+    else
+      SetBoxHithi(w, i);
+  } else {  // body hit
+    if (ko)
+      SetBoxKolo(w, i);
+    else
+      SetBoxHitlo(w, i);
+  }
+}
+void BoxHit(EnemyWorld& w, int i) {
+  BoxAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClrClr(w, i);
+}
+void BoxKo(EnemyWorld& w, int i) {
+  BoxAnim(w, i);
+  if (KfuParaG(w, i, kKnfKotab)) {
+    SetBoxDead(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);  // ko_xspd
+}
+void BoxDead(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  BoxAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  if (!HiBit(ob.stat[i], obstat::Dead)) {  // box_getup
+    NmeClrClr(w, i);
+    SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    NmeClr(w, i);
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+void BoxHeadbutt(EnemyWorld& w, int i) {
+  BoxAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  ThrowFrame(w, i, &kBoxHeadbXyf[0][0], 0x20, 2, kDmgBoxHeadb,
+             false, false);
+}
+void SetBoxHeadb(EnemyWorld& w, int i) {
+  if (!GrabRange(w, i)) {
+    GrabClr(w, i);
+    BoxStand(w, i);
+    return;
+  }
+  PlaySfx(kSfxHeadbutt);
+  SetLoByte(w.ob.tmp1[i], kBoxHeadbc);
+  w.throwFlg = 0xff;
+  SetNmeAnim2(w, i, kAnim_box_headb_anm, kAnimDel_box_headb_del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  EqualFeet(w, i);
+  PlaySfx(kSfxBoxHeadb);
+  BoxHeadbutt(w, i);
+}
+void SetBoxPunch(EnemyWorld& w, int i) {
+  const int ph = HiByte(w.ob.tmp1[i]);  // combo stage 0..3
+  PlaySfx(kBoxPnchSfx[ph]);
+  SetLoByte(w.ob.tmp1[i], kBoxPunchc);
+  w.plrBeenHit = 0;
+  SBox1(w, i, kBoxPnchAnm[ph], kBoxPnchDel[ph]);
+}
+void BoxPunchFin(EnemyWorld& w, int i) {
+  BoxAnim2(w, i, kAnim_box_stnd_anm);
+  NmeDetEndD0(w, i);
+  w.ob.tmp1[i] = 0;
+  NmeCcc(w, i);
+}
+void BoxPunch(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[w.plr], obstat::Ouch)) w.plrBeenHit = 0xff;
+  BoxAnim(w, i);
+  if (SeqDone(w, i)) {
+    if (w.plrBeenHit == 0) {
+      BoxPunchFin(w, i);
+      return;
+    }
+    w.plrBeenHit = 0;
+    SetHiByte(ob.tmp1[i],
+              static_cast<uint8_t>(HiByte(ob.tmp1[i]) + 1));
+    if (HiByte(ob.tmp1[i]) == 4) {
+      BoxPunchFin(w, i);
+      return;
+    }
+    SetBoxPunch(w, i);
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  if (HiByte(ob.tmp1[i]) != 3) return;
+  if (LoByte(ob.tmp7[i]) == 3) {
+    KfuXmove(w, i, 24 - 6);
+    return;
+  }
+  if (LoByte(ob.tmp7[i]) == 5) KfuXmoveF(w, i, 24 - 6);
+}
+void SetBoxCombo(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kBoxComboc);
+  PlaySfx(kSfxBoxCombo);
+  SBox1(w, i, kAnim_box_cmbo_anm, kAnimDel_box_cmbo_del);
+}
+void BoxCombo(EnemyWorld& w, int i) {
+  BoxAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  KfuXmove(w, i, LoByte(w.ob.tmp7[i]) == 3 ? 8 : 1);
+}
+void SetBoxBlock(EnemyWorld& w, int i) {
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
+  SetLoByte(w.ob.tmp1[i], kBoxBlockc);
+  PlaySfx(kSfxBoxBlok);
+  SBox1(w, i, kAnim_box_blok_anm, kAnimDel_box_blok_del);
+}
+void BoxBlock(EnemyWorld& w, int i) {
+  BlockDown(w, i);
+  BoxAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, false);
+  NmeClr(w, i);
+}
+// s_box_ai: the shared driver.
+void SBoxAi(EnemyWorld& w, int i) {
+  if (w.onLaddFlg) {
+    BoxStand(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        BoxStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      BoxStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_box_walk_anm;
+    w.aiWalkDel = kAnimDel_box_walk_del;
+    w.aiAnmRout = &BoxAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    BoxStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetBoxHeadb(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetBoxPunch(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetBoxCombo(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyUp) & 1) {
+    SetBoxBlock(w, i);
+    return;
+  }
+  BoxStand(w, i);
+}
+// nr26a: everything after the init block (shared with nr49).
+void Nr26Main(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    BoxHurt(w, i);
+    return;
+  }
+  switch (LoByte(ob.tmp1[i])) {
+    case kBoxHeadbc: BoxHeadbutt(w, i); return;
+    case kBoxPunchc: BoxPunch(w, i); return;
+    case kBoxComboc: BoxCombo(w, i); return;
+    case kBoxBlockc: BoxBlock(w, i); return;
+    case kBoxHitc: BoxHit(w, i); return;
+    case kBoxKoc: BoxKo(w, i); return;
+    case kBoxDeadc: BoxDead(w, i); return;
+    default: SBoxAi(w, i); return;
+  }
+}
+void BoxInit(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Set, true);
+  SetShadow(w, i);
+  ob.tmp2[i] = 0;
+  ob.tmp3[i] = 0;
+  SetLoByte(ob.tmp7[i], 0xff);
+  SetHiByte(ob.tmp7[i], 0);
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetWord(nme_rec::kKfuWspd, 1);  // walk speed
+  ob.wid[i] = 0x18;
+  ob.hig[i] = 0x48;
+  ob.wido[i] = 8;
+  ob.higo[i] = 4;
+  GetAiTableEntries(w, i, kAiCont_AI_CONTBOXER);
+  BoxAnim2(w, i, kAnim_box_stnd_anm);
+}
+}  // namespace
+
+// nr26: boxer.
+void Nr26Boxer(EnemyWorld& w, int i) {
+  DeclareType(w, i);
+  if (!HiBit(w.ob.stat[i], obstat::Set)) {
+    BoxInit(w, i);
+    return;
+  }
+  Nr26Main(w, i);
+}
+
+// ---- nr27: judo man ----
+// Two grab/throw moves (overhead throw, spin throw) plus a
+// block. Its hurt path has no boss_on threshold switch — the
+// KO count is always 8 — and no hurt_c airborne check.
+namespace {
+// jud_* state codes (NMES.S:5428).
+constexpr int kJudOverc = 1, kJudSpinc = 2, kJudBlockc = 3,
+              kJudHitc = 4, kJudKoc = 5, kJudDeadc = 6;
+// jud_over_xyf (NMES.S dc.w table); throw1_frm = 94,
+// throw3_frm = 96.
+constexpr int16_t kJudOverXyf[5][4] = {
+    {0, 0, 0, 0},          {0x36, 4, 94, 0}, {0x18, 0x10, 94, 0},
+    {0xd, 0x14, 94, 0},    {0x30, 0, 96, 0}};
+// jud_spin_xyf; wham_frm = 43, throw2_frm = 95.
+constexpr int16_t kJudSpinXyf[10][4] = {
+    {0, 0, 0, 0},       {0x2c, 0xa, 94, 0}, {0x1a, 0, 45, 0},
+    {0x2c, 0xa, 94, 0}, {0x1a, 0, 45, 0},   {0x2c, 0xa, 94, 0},
+    {0x1a, 0, 45, 0},   {0x2a, 0xc, 94, 0}, {0x10, 0x18, 94, 0},
+    {-0x18, 12, 95, 0}};
+
+void JudStand(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (ob.frm[i] != 4) JudAnim2(w, i, kAnim_jud_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+// s_jud1: the shared tail (anim2 + face + detend).
+void SJud1(EnemyWorld& w, int i, const int16_t* anm,
+           const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+// s_jud_hit: shared with TRAVERS' hitlo (see SetTraHitlo) —
+// it writes the literal state code 4 (jud_hitc), which for
+// travers dispatches tra_kickc. Preserved deliberately.
+void SJudHit(EnemyWorld& w, int i, const int16_t* anm,
+             const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kJudHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+  Gc2(w);
+}
+void SetJudHitlo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightBody);
+  SJudHit(w, i, kAnim_jud_hitlo_anm, kAnimDel_jud_hitlo_del);
+}
+void SetJudHithi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightHead);
+  SJudHit(w, i, kAnim_jud_hithi_anm, kAnimDel_jud_hithi_del);
+}
+// s_jud_ko + s_jud1: the anim2 runs twice, as in the source.
+void SJudKo(EnemyWorld& w, int i, const int16_t* anm,
+            const uint8_t* del, int state) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], static_cast<uint8_t>(state));
+  SetHiByte(w.ob.tmp2[i], 0);
+  Gc2(w);
+  SJud1(w, i, anm, del);
+}
+void SetJudKolo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongBody);
+  SJudKo(w, i, kAnim_jud_kolo_anm, kAnimDel_jud_kolo_del, kJudKoc);
+}
+void SetJudKohi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongHead);
+  SJudKo(w, i, kAnim_jud_kohi_anm, kAnimDel_jud_kohi_del, kJudKoc);
+}
+void SetJudDead(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_jud_dead_anm, kAnimDel_jud_dead_del);
+  SetLoByte(w.ob.tmp1[i], kJudDeadc);
+  NmeDetEndD0(w, i);
+  Gc2(w);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+void JudHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const bool ko = dead || HiByte(ob.tmp5[i]) >= 8;  // no boss_on
+  if (HiByte(ob.tmp4[i]) == 0) {                    // head hit
+    if (ko)
+      SetJudKohi(w, i);
+    else
+      SetJudHithi(w, i);
+  } else {  // body hit
+    if (ko)
+      SetJudKolo(w, i);
+    else
+      SetJudHitlo(w, i);
+  }
+}
+void JudHit(EnemyWorld& w, int i) {
+  JudAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClrClr(w, i);
+}
+void JudKo(EnemyWorld& w, int i) {
+  JudAnim(w, i);
+  if (KfuParaG(w, i, kKnfKotab)) {
+    SetJudDead(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);  // ko_xspd
+}
+void JudDead(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  JudAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  if (!HiBit(ob.stat[i], obstat::Dead)) {  // jud_getup
+    NmeClrClr(w, i);
+    SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    NmeClr(w, i);
+    return;
+  }
+  MakeNmeDie(w, i);
+}
+void JudOver(EnemyWorld& w, int i) {
+  JudAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  ThrowFrame(w, i, &kJudOverXyf[0][0], 0x28, 4, kDmgJudOver, false,
+             false);
+}
+void SetJudOver(EnemyWorld& w, int i) {
+  if (!GrabRange(w, i)) {
+    GrabClr(w, i);
+    JudStand(w, i);
+    return;
+  }
+  PlaySfx(kSfxOverhead);
+  SetLoByte(w.ob.tmp1[i], kJudOverc);
+  w.throwFlg = 0xff;
+  SetNmeAnim2(w, i, kAnim_jud_over_anm, kAnimDel_jud_over_del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  EqualFeet(w, i);
+  JudOver(w, i);
+}
+void JudSpin(EnemyWorld& w, int i) {
+  JudAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  // jud_spin's held-position tail has no facing base offset,
+  // and its throw frame sets the player's XHit inverted.
+  ThrowFrame(w, i, &kJudSpinXyf[0][0], 0, 9, kDmgJudSpin, true,
+             false);
+}
+void SetJudSpin(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!GrabRange(w, i) || GrabSideok(w)) {
+    GrabClr(w, i);
+    JudStand(w, i);
+    return;
+  }
+  PlaySfx(kSfxSpinThrow);
+  SetLoByte(ob.tmp1[i], kJudSpinc);
+  w.throwFlg = 0xff;
+  SetNmeAnim2(w, i, kAnim_jud_spin_anm, kAnimDel_jud_spin_del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  EqualFeet(w, i);
+  // The spin starts by flipping the player to face the judo
+  // man's facing (plr flip := NOT nme flip).
+  SetHiBit(ob.stat[w.plr], obstat::XFlip,
+           !HiBit(ob.stat[i], obstat::XFlip));
+  JudSpin(w, i);
+}
+void SetJudBlock(EnemyWorld& w, int i) {
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
+  SetLoByte(w.ob.tmp1[i], kJudBlockc);
+  PlaySfx(kSfxJudBlok);
+  SJud1(w, i, kAnim_jud_blok_anm, kAnimDel_jud_blok_del);
+}
+void JudBlock(EnemyWorld& w, int i) {
+  BlockDown(w, i);
+  JudAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, false);
+  NmeClr(w, i);
+}
+// s_jud_ai: the shared driver.
+void SJudAi(EnemyWorld& w, int i) {
+  if (w.onLaddFlg) {
+    JudStand(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        JudStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      JudStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_jud_walk_anm;
+    w.aiWalkDel = kAnimDel_jud_walk_del;
+    w.aiAnmRout = &JudAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    JudStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetJudOver(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetJudSpin(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetJudBlock(w, i);
+    return;
+  }
+  JudStand(w, i);
+}
+}  // namespace
+
+// nr27: judo man.
+void Nr27Judoman(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    SetLoByte(ob.tmp7[i], 0xff);
+    SetHiByte(ob.tmp7[i], 0);
+    NmeRecord& rec = NmeDataFor(w, i);
+    rec.SetWord(nme_rec::kKfuWspd, 1);  // walk speed
+    ob.wid[i] = 0x14;
+    ob.hig[i] = 0x34;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    GetAiTableEntries(w, i, kAiCont_AI_CONTJUDOMAN);
+    JudAnim2(w, i, kAnim_jud_stnd_anm);
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    JudHurt(w, i);
+    return;
+  }
+  switch (LoByte(ob.tmp1[i])) {
+    case kJudOverc: JudOver(w, i); return;
+    case kJudSpinc: JudSpin(w, i); return;
+    case kJudBlockc: JudBlock(w, i); return;
+    case kJudHitc: JudHit(w, i); return;
+    case kJudKoc: JudKo(w, i); return;
+    case kJudDeadc: JudDead(w, i); return;
+    default: SJudAi(w, i); return;
+  }
+}
+
+// ---- nr28: qualen (boss) ----
+// The first true boss: init latches boss_on, the panel count
+// and the phase globals. It never walks — its AI driver clears
+// wflg and goes straight to nme_ai_control — and it has no
+// getup: a KO starts the death fall (qua_fall) that ends the
+// level. Its hit reaction has two strengths per zone (the
+// "2" anims are heavy hits that still don't KO), and its KO
+// setters are silent (no sfx, no gc2 anywhere in this block).
+namespace {
+// qua_* state codes (NMES.S:5848).
+constexpr int kQuaSlashc = 1, kQuaForwrdc = 2, kQuaBakwrdc = 3,
+              kQuaJumpc = 4, kQuaHitc = 5, kQuaKoc = 6;
+// qua_jumptab (NMES.S dc.b table, local to qua_jump; -128 is
+// the kfu_para_g end marker).
+constexpr int8_t kQuaJumptab[37] = {
+    -6, -6, -4, -4, -4, -4, -4, -3, -3, -2, -2, -2, -1, -1, -1,
+    -1, 0,  0,  0,  0,  1,  1,  1,  1,  2,  2,  2,  3,  3,  4,
+    4,  4,  4,  4,  6,  6,  -128};
+
+void QuaStand(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  // The .stand path runs nme_clr every frame before posing.
+  NmeClr(w, i);
+  if (ob.frm[i] != 0) QuaAnim2(w, i, kAnim_qua_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+// s_qua1: the shared tail (anim2 + face + detend).
+void SQua1(EnemyWorld& w, int i, const int16_t* anm,
+           const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void SQuaHit(EnemyWorld& w, int i, const int16_t* anm,
+             const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kQuaHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+}
+void SetQuaHitlo1(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightBody);
+  SQuaHit(w, i, kAnim_qua_hitl1_anm, kAnimDel_qua_hitl1_del);
+}
+void SetQuaHitlo2(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongBody);
+  SQuaHit(w, i, kAnim_qua_hitl2_anm, kAnimDel_qua_hitl2_del);
+}
+void SetQuaHithi1(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightHead);
+  SQuaHit(w, i, kAnim_qua_hith1_anm, kAnimDel_qua_hith1_del);
+}
+void SetQuaHithi2(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongHead);
+  SQuaHit(w, i, kAnim_qua_hith2_anm, kAnimDel_qua_hith2_del);
+}
+// s_qua_ko + s_qua1: the anim2 runs twice, as in the source.
+void SQuaKo(EnemyWorld& w, int i, const int16_t* anm,
+            const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kQuaKoc);
+  SetHiByte(w.ob.tmp2[i], 0);
+  SQua1(w, i, anm, del);
+}
+void SetQuaKolo(EnemyWorld& w, int i) {
+  SQuaKo(w, i, kAnim_qua_kolo_anm, kAnimDel_qua_kolo_del);
+}
+void SetQuaKohi(EnemyWorld& w, int i) {
+  SQuaKo(w, i, kAnim_qua_kohi_anm, kAnimDel_qua_kohi_del);
+}
+void QuaHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const int thr = w.bossOn ? 4 : 8;
+  const bool heavy = HiByte(ob.tmp5[i]) >= thr;
+  if (HiByte(ob.tmp4[i]) == 0) {  // head hit
+    if (dead)
+      SetQuaKohi(w, i);
+    else if (heavy)
+      SetQuaHithi2(w, i);
+    else
+      SetQuaHithi1(w, i);
+  } else {  // body hit
+    if (dead)
+      SetQuaKolo(w, i);
+    else if (heavy)
+      SetQuaHitlo2(w, i);
+    else
+      SetQuaHitlo1(w, i);
+  }
+}
+void SetQuaSlash(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kQuaSlashc);
+  PlaySfx(kSfxQuaSlash);
+  SQua1(w, i, kAnim_qua_slsh_anm, kAnimDel_qua_slsh_del);
+}
+void SetQuaForwrd(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kQuaForwrdc);
+  PlaySfx(kSfxQuaFrwrd);
+  SQua1(w, i, kAnim_qua_stab_anm, kAnimDel_qua_stab_del);
+}
+void SetQuaBakwrd(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kQuaBakwrdc);
+  PlaySfx(kSfxQuaBkwrd);
+  SQua1(w, i, kAnim_qua_stab_anm, kAnimDel_qua_stab_del);
+}
+void SetQuaJump(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.tmp2[i] = 0;
+  SetHiByte(ob.tmp1[i], 0);
+  SetLoByte(ob.tmp1[i], kQuaJumpc);
+  w.quaSlshFlg = 0;
+  PlaySfx(kSfxQuaJump);
+  SQua1(w, i, kAnim_qua_jump_anm, kAnimDel_qua_jump_del);
+}
+void QuaHit(EnemyWorld& w, int i) {
+  QuaAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClr(w, i);  // NOTE: nme_clr, not nme_clrclr
+}
+// qua_fall: the death plunge. The dex/del counters live in
+// tmp3's low/high bytes here (the reverse of the kfu record
+// packing) — faithful to the source.
+void QuaFall(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (ob.ypos[i] >= 0x1e0) {
+    BossClr(w);
+    ChangeLev(w);
+    return;
+  }
+  SetHiByte(ob.tmp3[i],
+            static_cast<uint8_t>((HiByte(ob.tmp3[i]) + 1) & 3));
+  if (HiByte(ob.tmp3[i]) == 0)
+    SetLoByte(ob.tmp3[i],
+              static_cast<uint8_t>(LoByte(ob.tmp3[i]) + 1));
+  KfuYmove2(w, i, LoByte(ob.tmp3[i]));
+}
+void QuaKo(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  KfuMove2A(w, i, 1);  // ko_xspd
+  if (w.qualenDead != 0) {
+    QuaFall(w, i);
+    return;
+  }
+  QuaAnim(w, i);
+  if (KfuParaG(w, i, kKnfKotab)) {
+    w.qualenDead = 0xff;
+    SetHiByte(ob.tmp3[i], 0);
+    SetLoByte(ob.tmp3[i], 4);
+    SetLoBit(ob.stat[i], obstat_a::Shadow, false);
+    QuaFall(w, i);
+  }
+}
+void QuaJump(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  QuaAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  if (LoByte(ob.tmp7[i]) < 4) return;
+  if (HiByte(ob.tmp1[i]) != 0) return;
+  SetHiBit(ob.stat1[i], obstat1::Invul, true);
+  if (KfuParaG(w, i, kQuaJumptab)) {
+    SetHiBit(ob.stat1[i], obstat1::Invul, false);
+    SetHiByte(ob.tmp1[i], 0xff);
+  }
+  KfuXmove(w, i, 3);
+  if (LoByte(ob.tmp7[i]) == 5) {
+    if (w.quaSlshFlg == 0) {
+      w.quaSlshFlg = 0xff;
+      PlaySfx(kSfxQuaJumps);
+    }
+    // dbox 0,-$60,$26,$38 / d3=$26 / ndt_23
+    NmeDetBase(w, i, 0x26, 0, -0x60, 0x26, 0x38, -23);
+  } else {
+    NmeDetEndD0(w, i);
+  }
+}
+void QuaSlash(EnemyWorld& w, int i) {
+  QuaAnim(w, i);
+  if (w.newNmeFrm && LoByte(w.ob.tmp7[i]) == 6)
+    PlaySfx(kSfxQuaSlash1);
+  if (SeqDone(w, i)) NmeClr(w, i);
+}
+void QuaForwrd(EnemyWorld& w, int i) {
+  QuaAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  if (LoByte(w.ob.tmp7[i]) != 2) return;
+  QuaXmove(w, i, 0xa);
+}
+void QuaBakwrd(EnemyWorld& w, int i) {
+  QuaAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  if (LoByte(w.ob.tmp7[i]) != 2) return;
+  QuaXmoveF(w, i, 0xa);
+  if (!w.nmeWbail) return;
+  // Bailed against the screen edge: step forward and end.
+  QuaXmove(w, i, 0xa);
+  NmeClr(w, i);
+}
+// s_qua_ai: no walk_to — wflg is cleared and control goes
+// straight to nme_ai_control. No attking flag in .act2.
+void SQuaAi(EnemyWorld& w, int i) {
+  NmeRecord& rec = NmeDataFor(w, i);
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy != 0) {
+      // .act2 (directly from the joytable)
+      if ((w.nmeJoy >> kJoyButA) & 1) {
+        SetQuaSlash(w, i);
+        return;
+      }
+      if ((w.nmeJoy >> kJoyButB) & 1) {
+        SetQuaJump(w, i);
+        return;
+      }
+      if ((w.nmeJoy >> kJoyLeft) & 1) {
+        SetQuaForwrd(w, i);
+        return;
+      }
+      if ((w.nmeJoy >> kJoyRight) & 1) {
+        SetQuaBakwrd(w, i);
+        return;
+      }
+      QuaStand(w, i);
+      return;
+    }
+    NmeClrBit(rec);
+  }
+  rec.SetByte(nme_rec::kWflg, 0);
+  if (!NmeAiControl(w, i, rec.aiTable)) {
+    QuaStand(w, i);
+    return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    QuaStand(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetQuaSlash(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetQuaJump(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyLeft) & 1) {
+    SetQuaForwrd(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyRight) & 1) {
+    SetQuaBakwrd(w, i);
+    return;
+  }
+  QuaStand(w, i);
+}
+}  // namespace
+
+// nr28: qualen, the first boss.
+void Nr28Qualen(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    SetLoByte(ob.tmp7[i], 0xff);
+    SetHiByte(ob.tmp7[i], 0);
+    ob.wid[i] = 0x2c;
+    ob.hig[i] = 0x38;
+    ob.wido[i] = -4;  // negative width offset, as shipped
+    ob.higo[i] = 4;
+    GetAiTableEntries(w, i, kAiCont_AI_CONTQUALEN);
+    DeclareType(w, i);
+    QuaAnim2(w, i, kAnim_qua_stnd_anm);
+    w.newNmePan = true;
+    w.nmeNumber = 4;
+    w.bossPhase = 0;
+    w.qualenDead = 0;
+    w.bossOn = true;
+    return;
+  }
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    QuaHurt(w, i);
+    return;
+  }
+  switch (LoByte(ob.tmp1[i])) {
+    case kQuaSlashc: QuaSlash(w, i); return;
+    case kQuaForwrdc: QuaForwrd(w, i); return;
+    case kQuaBakwrdc: QuaBakwrd(w, i); return;
+    case kQuaJumpc: QuaJump(w, i); return;
+    case kQuaHitc: QuaHit(w, i); return;
+    case kQuaKoc: QuaKo(w, i); return;
+    default: SQuaAi(w, i); return;
+  }
+}
+
+// ---- nr29: travers (boss) ----
+// Two enemies in one: with varia != 0 it is a full-AI fighter
+// like the other humanoids; with varia == 0 (state 0) it is
+// "dumb" — it stands and fires uzi bursts (tra_dumb), walking
+// home in z between bursts. Every getup in dumb mode counts
+// travers_hit; the third getup bumps varia (stat low byte
+// += 0x10), graduating it to the smart form. The varia byte
+// is re-read into tmp1's high byte every frame.
+namespace {
+// tra_* state codes (NMES.S:6189).
+constexpr int kTraBlockc = 1, kTraHeadbc = 2, kTraPunchc = 3,
+              kTraKickc = 4, kTraJumpc = 5, kTraHitc = 6,
+              kTraKoc = 7, kTraDeadc = 8, kTraFallc = 9;
+// tra_headb_xyf (NMES.S dc.w table); throw1_frm = 94.
+constexpr int16_t kTraHeadbXyf[3][4] = {
+    {0, 0, 0, 0}, {0x28, 0xc, 94, 0}, {0x36, 0x4, 94, 0}};
+
+void TraStand(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (ob.frm[i] != 0) TraAnim2(w, i, kAnim_tra_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+// s_tra1: the shared tail (anim2 + face + detend).
+void STra1(EnemyWorld& w, int i, const int16_t* anm,
+           const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+}
+void STraHit(EnemyWorld& w, int i, const int16_t* anm,
+             const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kTraHitc);
+  NmeDetEndD0(w, i);
+  MakeFace(w, i);
+}
+void SetTraHitlo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightBody);
+  // ORIGINAL BUG, preserved: set_tra_hitlo branches into
+  // judo's s_jud_hit, which writes state code 4 (jud_hitc).
+  // For travers that is tra_kickc, so a light body hit makes
+  // travers run the tra_kick control routine (with the hitlo
+  // animation) next frame — and it calls gc2, which no other
+  // travers setter does.
+  SJudHit(w, i, kAnim_tra_hitlo_anm, kAnimDel_tra_hitlo_del);
+}
+void SetTraHithi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxLightHead);
+  STraHit(w, i, kAnim_tra_hithi_anm, kAnimDel_tra_hithi_del);
+}
+// s_tra_ko + s_jud1: the anim2 runs twice, as in the source.
+void STraKo(EnemyWorld& w, int i, const int16_t* anm,
+            const uint8_t* del) {
+  SetNmeAnim2(w, i, anm, del);
+  SetLoByte(w.ob.tmp1[i], kTraKoc);
+  SetHiByte(w.ob.tmp2[i], 0);
+  SJud1(w, i, anm, del);
+}
+void SetTraKodm(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongBody);
+  STraKo(w, i, kAnim_tra_kodm_anm, kAnimDel_tra_kodm_del);
+}
+void SetTraKolo(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongBody);
+  STraKo(w, i, kAnim_tra_kolo_anm, kAnimDel_tra_kolo_del);
+}
+void SetTraKohi(EnemyWorld& w, int i) {
+  PlaySfx(kSfxStrongHead);
+  STraKo(w, i, kAnim_tra_kohi_anm, kAnimDel_tra_kohi_del);
+}
+void SetTraDead(EnemyWorld& w, int i) {
+  SetNmeAnim2(w, i, kAnim_tra_dead_anm, kAnimDel_tra_dead_del);
+  SetLoByte(w.ob.tmp1[i], kTraDeadc);
+  NmeDetEndD0(w, i);
+  SetNmeInv(w, i);
+  PlaySfx(kSfxHitGround);
+}
+// tra_hurt_c: only the jump is uninterruptible.
+bool TraHurtC(const EnemyWorld& w, int i) {
+  return LoByte(w.ob.tmp1[i]) == kTraJumpc;
+}
+void TraHurt(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  // The dumb (varia 0) form always takes the kodm KO.
+  if (HiByte(ob.tmp1[i]) == 0) {
+    SetTraKodm(w, i);
+    return;
+  }
+  const bool dead = HiBit(ob.stat[i], obstat::Dead);
+  const int thr = w.bossOn ? 4 : 8;
+  const bool ko = dead || TraHurtC(w, i) || HiByte(ob.tmp5[i]) >= thr;
+  if (HiByte(ob.tmp4[i]) == 0) {  // head hit
+    if (ko)
+      SetTraKohi(w, i);
+    else
+      SetTraHithi(w, i);
+  } else {  // body hit
+    if (ko)
+      SetTraKolo(w, i);
+    else
+      SetTraHitlo(w, i);
+  }
+}
+void TraHit(EnemyWorld& w, int i) {
+  TraAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
+  NmeClrClr(w, i);
+}
+void TraKo(EnemyWorld& w, int i) {
+  TraAnim(w, i);
+  if (KfuParaG(w, i, kKfuKotab)) {
+    // set_tra_fall
+    NmeDataFor(w, i).SetWord(nme_rec::kKfuDex, 0);
+    SetLoByte(w.ob.tmp1[i], kTraFallc);
+    NmeDetEndD0(w, i);
+    return;
+  }
+  KfuMove2A(w, i, 1);  // ko_xspd
+}
+void TraFall(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (ob.feet[i] <= ob.ypos[i]) {
+    ob.ypos[i] = ob.feet[i];
+    // Both varia paths end at set_tra_dead in the source
+    // (the varia-0 path's set_gun call is commented out).
+    SetTraDead(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  rec.SetByte(nme_rec::kKfuDel,
+              static_cast<uint8_t>((rec.Byte(nme_rec::kKfuDel) + 1) & 3));
+  if (rec.Byte(nme_rec::kKfuDel) == 0)
+    rec.SetByte(nme_rec::kKfuDex,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kKfuDex) + 1));
+  KfuYmove2(w, i, rec.Byte(nme_rec::kKfuDex));
+  KfuMove2A(w, i, 1);
+  TraAnim(w, i);
+}
+void TraDead(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  TraAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  if (HiBit(ob.stat[i], obstat::Dead)) {
+    MakeNmeDie(w, i);
+    return;
+  }
+  // tra_getup
+  NmeClrClr(w, i);
+  SetHiBit(ob.stat1[i], obstat1::Hit, false);
+  if (HiByte(ob.tmp1[i]) == 0) {
+    // Dumb form: walk home next, and count the getup — the
+    // third one bumps varia (+0x10 on stat2's low byte).
+    SetLoByte(ob.tmp2[i], 0xff);
+    ob.tmp3[i] = static_cast<uint16_t>(ob.feet[w.plr]);
+    SetNmeAnim2(w, i, kAnim_tra_walk_anm, kAnimDel_tra_walk_del);
+    w.traversHit = static_cast<uint8_t>(w.traversHit + 1);
+    if (w.traversHit == 3)
+      SetLoByte(ob.stat[i],
+                static_cast<uint8_t>(LoByte(ob.stat[i]) + 0x10));
+  }
+  NmeClr(w, i);
+}
+void TraBlock(EnemyWorld& w, int i) {
+  BlockDown(w, i);
+  TraAnim(w, i);
+  if (!SeqDone(w, i)) return;
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, false);
+  NmeClr(w, i);
+}
+void SetTraBlock(EnemyWorld& w, int i) {
+  SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
+  SetNmeAnim2(w, i, kAnim_tra_blok_anm, kAnimDel_tra_blok_del);
+  SetLoByte(w.ob.tmp1[i], kTraBlockc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  PlaySfx(kSfxTraBlok);
+}
+void TraHeadb(EnemyWorld& w, int i) {
+  TraAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  ThrowFrame(w, i, &kTraHeadbXyf[0][0], 0x20, 2, kDmgTraHeadb,
+             false, false);
+}
+void SetTraHeadb(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!GrabRange(w, i) || GrabSideok(w)) {
+    GrabClr(w, i);
+    TraStand(w, i);
+    return;
+  }
+  ob.tmp2[i] = 0;
+  w.throwFlg = 0xff;
+  SetNmeAnim2(w, i, kAnim_tra_hedb_anm, kAnimDel_tra_hedb_del);
+  SetLoByte(ob.tmp1[i], kTraHeadbc);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
+  EqualFeet(w, i);
+  PlaySfx(kSfxTraButt);
+  TraHeadb(w, i);
+}
+void SetTraPunch(EnemyWorld& w, int i) {
+  SetLoByte(w.ob.tmp1[i], kTraPunchc);
+  PlaySfx(kSfxTraPunch);
+  STra1(w, i, kAnim_tra_pnch_anm, kAnimDel_tra_pnch_del);
+}
+void SetTraKick(EnemyWorld& w, int i) {
+  // ORIGINAL BUG, preserved: set_tra_kick writes tra_punchc,
+  // not tra_kickc, so the kick anim runs under the punch
+  // control routine (which just plays it out). The tra_kick
+  // handler below is only reached via the state-4 write in
+  // SetTraHitlo.
+  SetLoByte(w.ob.tmp1[i], kTraPunchc);
+  PlaySfx(kSfxTraKick);
+  STra1(w, i, kAnim_tra_kick_anm, kAnimDel_tra_kick_del);
+}
+void SetTraJump(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  ob.tmp2[i] = 0;
+  SetHiByte(ob.tmp3[i], 0);
+  SetLoByte(ob.tmp1[i], kTraJumpc);
+  PlaySfx(kSfxTraJump);
+  STra1(w, i, kAnim_tra_jump_anm, kAnimDel_tra_jump_del);
+}
+void TraJump(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  TraAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  if (LoByte(ob.tmp7[i]) < 2) return;
+  if (HiByte(ob.tmp3[i]) != 0) return;
+  if (KfuPara(w, i)) SetHiByte(ob.tmp3[i], 0xff);
+  KfuXmove(w, i, 2);
+  if (LoByte(ob.tmp7[i]) == 3) {
+    // dbox 0,-$2c,$2e,$20 / d3=$2e / ndt_26
+    NmeDetBase(w, i, 0x2e, 0, -0x2c, 0x2e, 0x20, -26);
+  } else {
+    NmeDetEndD0(w, i);
+  }
+}
+void TraPunch(EnemyWorld& w, int i) {
+  TraAnim(w, i);
+  if (SeqDone(w, i)) NmeClr(w, i);
+}
+void TraKick(EnemyWorld& w, int i) {
+  TraAnim(w, i);
+  if (SeqDone(w, i)) {
+    NmeClr(w, i);
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  if (LoByte(w.ob.tmp7[i]) != 1) return;
+  KfuXmove(w, i, 0xa);
+}
+// tra_dumb: the varia-0 gun mode. tmp2's high byte is the
+// burst counter (fre1/fre3/fre5/fre3), its low byte the
+// walking-home flag; tmp3 holds the home feet target.
+void TraDumb(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (LoByte(ob.tmp2[i]) != 0) {  // walking home
+    TraAnim(w, i);
+    if (!HomeZ2(w, i)) return;
+    ob.tmp2[i] = 0;
+    SetLoByte(ob.tmp7[i], 0xff);
+  }
+  MakeFace(w, i);
+  const int ph = HiByte(ob.tmp2[i]);
+  const int16_t* anm;
+  const uint8_t* del;
+  if (ph == 2) {
+    anm = kAnim_tra_fre5_anm;
+    del = kAnimDel_tra_fre5_del;
+  } else if (ph == 1 || ph == 3) {
+    anm = kAnim_tra_fre3_anm;
+    del = kAnimDel_tra_fre3_del;
+  } else {
+    anm = kAnim_tra_fre1_anm;
+    del = kAnimDel_tra_fre1_del;
+  }
+  SetNmeAnim(w, i, anm, del);
+  TraAnim(w, i);
+  if (SeqDone(w, i)) {
+    SetHiByte(ob.tmp2[i],
+              static_cast<uint8_t>(HiByte(ob.tmp2[i]) + 1));
+    if (HiByte(ob.tmp2[i]) == 3) {
+      SetLoByte(ob.tmp2[i], 0xff);
+      ob.tmp3[i] = static_cast<uint16_t>(ob.feet[w.plr]);
+      SetNmeAnim2(w, i, kAnim_tra_walk_anm,
+                  kAnimDel_tra_walk_del);
+    }
+    return;
+  }
+  if (!w.newNmeFrm) return;
+  if (LoByte(ob.tmp7[i]) != 1) return;
+  SetUziBullet(w, i);
+}
+// s_tra_ai: the smart (varia != 0) driver.
+void STraAi(EnemyWorld& w, int i) {
+  if (w.onLaddFlg) {
+    TraStand(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  bool joyPath = false;
+  if (rec.Byte(nme_rec::kDelay) != 0) {
+    rec.SetByte(nme_rec::kDelay,
+                static_cast<uint8_t>(rec.Byte(nme_rec::kDelay) - 1));
+    if (rec.Byte(nme_rec::kDelay) != 0) return;
+    joyPath = true;
+  } else if (rec.Byte(nme_rec::kChkJoy) != 0) {
+    joyPath = true;
+  }
+  if (joyPath) {
+    AiJoytable(w, i);
+    if (w.nmeJoy == -1) return;
+    if (w.nmeJoy == 0) {
+      NmeClrBit(rec);
+      if (!NmeAiControl(w, i, rec.aiTable)) {
+        TraStand(w, i);
+        return;
+      }
+    }
+  } else if (rec.Byte(nme_rec::kWflg) == 0) {
+    if (!NmeAiControl(w, i, rec.aiTable)) {
+      TraStand(w, i);
+      return;
+    }
+  } else {
+    rec.SetByte(nme_rec::kAttking, 0xff);
+    w.aiTableVec = rec.aiTable;
+    w.aiWalkAnm = kAnim_tra_walk_anm;
+    w.aiWalkDel = kAnimDel_tra_walk_del;
+    w.aiAnmRout = &TraAnim;
+    if (!WalkTo(w, i)) return;
+  }
+  if (w.nmeJoy == -1 || w.nmeJoy == 0) {
+    TraStand(w, i);
+    return;
+  }
+  rec.SetByte(nme_rec::kAttking, 0xff);
+  if ((w.nmeJoy >> kJoyButA) & 1) {
+    SetTraHeadb(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButB) & 1) {
+    SetTraPunch(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyButC) & 1) {
+    SetTraKick(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyUp) & 1) {
+    SetTraJump(w, i);
+    return;
+  }
+  if ((w.nmeJoy >> kJoyLeft) & 1) {
+    SetTraBlock(w, i);
+    return;
+  }
+  TraStand(w, i);
+}
+}  // namespace
+
+// nr29: travers, the second boss.
+void Nr29Travers(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    NmeRecord& rec = NmeDataFor(w, i);
+    rec.SetWord(nme_rec::kKfuWspd, 1);  // walk speed
+    ob.wid[i] = 0x2c;
+    ob.hig[i] = 0x38;
+    ob.wido[i] = -4;  // negative width offset, as shipped
+    ob.higo[i] = 4;
+    GetAiTableEntries(w, i, kAiCont_AI_CONTTRAVERS);
+    TraAnim2(w, i, kAnim_tra_stnd_anm);
+    w.traversHit = 0;
+    w.newNmePan = true;
+    w.nmeNumber = 3;
+    w.bossOn = true;
+    PlayMusic(kMusicBoss);
+    return;
+  }
+  // The varia is re-read into tmp1's high byte every frame.
+  SetHiByte(ob.tmp1[i], static_cast<uint8_t>(GetVaria(w, i)));
+  if (HiBit(ob.stat[i], obstat::Ouch)) {
+    TraHurt(w, i);
+    return;
+  }
+  switch (LoByte(ob.tmp1[i])) {
+    case kTraBlockc: TraBlock(w, i); return;
+    case kTraHeadbc: TraHeadb(w, i); return;
+    case kTraPunchc: TraPunch(w, i); return;
+    case kTraKickc: TraKick(w, i); return;
+    case kTraJumpc: TraJump(w, i); return;
+    case kTraHitc: TraHit(w, i); return;
+    case kTraKoc: TraKo(w, i); return;
+    case kTraDeadc: TraDead(w, i); return;
+    case kTraFallc: TraFall(w, i); return;
+    default:
+      if (HiByte(ob.tmp1[i]) == 0)
+        TraDumb(w, i);
+      else
+        STraAi(w, i);
+      return;
+  }
+}
+
+// ---- nr46: chopper dynamite thrower ----
+// (Type 47; NOT a boss — it shares the block with them.)
+// Idles invisible (Null) until nr40 sets chop_throw, then
+// cycles a 5-frame throw: frame 3 spawns the dynamite —
+// set_dynstk on chopper-freak levels, set_ds2 with a chop_tt
+// arc otherwise — and frame 5 ends the throw.
+namespace {
+// chop_tt (NMES.S dc.b): rte,mid,lft throw arc byte-offsets
+// into n12arcs, indexed by chop_throw.
+constexpr int8_t kChopTt[4] = {0, 6, 18 - 6, 30};
+}  // namespace
+
+void Nr46Chopdyn(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    ob.tmp1[i] = 0;
+    return;
+  }
+  if (w.chopThrow == 0) {
+    SetLoBit(ob.stat[i], obstat_a::Null, true);
+    return;
+  }
+  // tmp1's high byte is the 8-frame divider, its low byte
+  // the throw frame counter.
+  SetHiByte(ob.tmp1[i],
+            static_cast<uint8_t>((HiByte(ob.tmp1[i]) + 1) & 7));
+  if (HiByte(ob.tmp1[i]) != 0) return;
+  SetLoBit(ob.stat[i], obstat_a::Null, false);
+  GetFrm(w, i, LoByte(ob.tmp1[i]));
+  SetLoByte(ob.tmp1[i],
+            static_cast<uint8_t>(LoByte(ob.tmp1[i]) + 1));
+  if (LoByte(ob.tmp1[i]) == 3) {
+    // The source checks get_free_ob here and passes the slot
+    // on; the port's spawners find their own slot, with the
+    // same net effect.
+    if (GetFreeOb(w) < 0) return;
+    if (w.chopFreak) {
+      SetDynstk(w, i);
+      return;
+    }
+    SetDs2(w, i, kChopTt[w.chopThrow] / 2);
+    return;
+  }
+  if (LoByte(ob.tmp1[i]) == 5) {
+    w.chopThrow = 0;
+    w.chopIdleCnt = 1;
+    SetHiBit(ob.stat[i], obstat::Set, false);
+  }
+}
+
+// ---- The boss wrappers (nr47/nr48/nr49) ----
+// Each is its base actor plus a boss init (panel, boss_on,
+// boss music) and — for strongman and kungfu — an nrg phase
+// gate: as ob_nrg falls past max_nrg/3 steps, boss_phase
+// rises and the AI table is re-read at the bumped varia, so
+// the boss literally selects its next AI table mid-fight.
+// The boxer boss has the phase globals set at init but its
+// nr49 wrapper never gates on them (quirk, preserved).
+namespace {
+// The phase gate shared by nr47/nr48: true when the frame
+// should run the base routine (after applying any bump).
+bool BossPhaseGate(EnemyWorld& w, int i,
+                   const AiEntry* const* table) {
+  Objects& ob = w.ob;
+  if (w.bossPhase == 0) {
+    if (ob.nrg[i] > kMaxNrg - kNrgThrd) return true;
+  } else if (w.bossPhase == 1) {
+    if (ob.nrg[i] > kMaxNrg - kNrgThrd - kNrgThrd) return true;
+  } else {
+    return true;
+  }
+  w.bossPhase = static_cast<uint8_t>(w.bossPhase + 1);
+  // add.b #%00010000,ob_stat_a: varia += 1 (stat low byte,
+  // the field GetVaria reads).
+  SetLoByte(ob.stat[i],
+            static_cast<uint8_t>(LoByte(ob.stat[i]) + 0x10));
+  GetAiTableEntries(w, i, table);
+  return true;
+}
+}  // namespace
+
+// nr47: strongman BOSS (type 48). Init is nr25's plus the
+// boss globals; every later frame is nr25a behind the gate.
+void Nr47Strngboss(EnemyWorld& w, int i) {
+  if (!HiBit(w.ob.stat[i], obstat::Set)) {
+    StrInit(w, i);
+    w.newNmePan = true;
+    w.nmeNumber = 0;
+    w.bossPhase = 0;
+    w.bossOn = true;
+    PlayMusic(kMusicBoss);
+    return;
+  }
+  BossPhaseGate(w, i, kAiCont_AI_CONTSTRNGMAN);
+  Nr25Main(w, i);
+}
+
+// nr48: kungfu BOSS (type 49) — "kynette". Init is nr3's
+// plus the boss globals and a one-time-ever palette swap;
+// later frames are nr3a behind the gate (Nr3KungFu with the
+// Set bit already set runs exactly the nr3a path).
+void Nr48Kfuboss(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    SetHiBit(ob.stat[i], obstat::Set, true);
+    SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    SetLoByte(ob.tmp7[i], 0xff);
+    SetHiByte(ob.tmp7[i], 0);
+    NmeRecord& rec = NmeDataFor(w, i);
+    rec.SetWord(nme_rec::kKfuWspd, 1);  // walk speed
+    GetAiTableEntries(w, i, kAiCont_AI_CONTKUNGFU);
+    ob.wid[i] = 0x18;
+    ob.hig[i] = 0x30;
+    ob.wido[i] = 8;
+    ob.higo[i] = 4;
+    KfuAnim2(w, i, kAnim_kfu_stnd_anm);
+    w.newNmePan = true;
+    w.nmeNumber = 1;
+    w.bossPhase = 0;
+    w.bossOn = true;
+    PlayMusic(kMusicBoss);
+    if (w.kynetteFlg == 0) {
+      w.kynetteFlg = 0xff;
+      SetKynettePalette(w);  // kyn_pal -> pal4, once ever
+    }
+    return;
+  }
+  BossPhaseGate(w, i, kAiCont_AI_CONTKUNGFU);
+  Nr3KungFu(w, i);
+}
+
+// nr49: boxer BOSS (type 50). The init is gated on the player
+// not being on a ladder: until then the Set bit stays clear
+// and the init re-runs (shadow only when tmp1's high byte is
+// nonzero — spawn data). Later frames are nr26a directly;
+// there is NO phase gate here.
+void Nr49Boxboss(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  DeclareType(w, i);
+  if (!HiBit(ob.stat[i], obstat::Set)) {
+    if (HiByte(ob.tmp1[i]) != 0) SetShadow(w, i);
+    ob.tmp2[i] = 0;
+    ob.tmp3[i] = 0;
+    if (!w.onLaddFlg) {
+      SetHiBit(ob.stat[i], obstat::Set, true);
+      SetLoByte(ob.tmp7[i], 0xff);
+      SetHiByte(ob.tmp7[i], 0);
+      NmeRecord& rec = NmeDataFor(w, i);
+      rec.SetWord(nme_rec::kKfuWspd, 1);  // walk speed
+      ob.wid[i] = 0x18;
+      ob.hig[i] = 0x48;
+      ob.wido[i] = 8;
+      ob.higo[i] = 4;
+      GetAiTableEntries(w, i, kAiCont_AI_CONTBOXER);
+      w.newNmePan = true;
+      w.nmeNumber = 2;
+      w.bossPhase = 0;
+      w.bossOn = true;
+      PlayMusic(kMusicBoss);
+    }
+    BoxAnim2(w, i, kAnim_box_stnd_anm);
+    return;
+  }
+  Nr26Main(w, i);
 }
 
 }  // namespace openstallone

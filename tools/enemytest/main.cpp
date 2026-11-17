@@ -12,6 +12,11 @@
 using namespace openstallone;
 // Hook stubs for the smoke test.
 void openstallone::PlayMusic(int) {}
+void openstallone::PlrAnim(EnemyWorld&, int) {}
+void openstallone::ClrMode1(EnemyWorld&) {}
+void openstallone::SetKynettePalette(EnemyWorld&) {}
+bool openstallone::OuUp(EnemyWorld&, int, int, int) { return false; }
+bool openstallone::OuDn(EnemyWorld&, int, int, int) { return false; }
 void openstallone::Soff3(EnemyWorld&, int) {}
 void openstallone::SoffLift(EnemyWorld&, int) {}
 void openstallone::LiftDetect(EnemyWorld&, int) {}
@@ -318,6 +323,42 @@ int main() {
     for (int s = 0; s < 16; ++s)
       if (w16.ob.type[s] == 39) rock = true;
     assert(rock);
+  }
+  // Strongman (boss agent): init state. Note the init
+  // declares the ROCKMAN sprite type, as in the source.
+  {
+    EnemyWorld w17;
+    SetOn(w17, 0, ActorType::Player);
+    SetOn(w17, 3, ActorType::Strongman);
+    w17.ob.stat2[3] = 3;
+    RunEnemyFrame(w17);
+    assert(HiBit(w17.ob.stat[3], obstat::Set));
+    assert(w17.ob.wid[3] == 0x20 && w17.ob.hig[3] == 0x48);
+    assert(NmeDataFor(w17, 3).Word(nme_rec::kKfuWspd) == 2);
+    assert(NmeDataFor(w17, 3).aiTable == kAiCont_AI_CONTSTRNGMAN[0]);
+    assert(w17.ob.types[3] ==
+           static_cast<uint16_t>(ActorType::Rockman));
+    assert(w17.spriteSet == kSprRok);
+  }
+  // Strngboss: phase bumps at nrg 38 / 20 (boss agent).
+  {
+    EnemyWorld w18;
+    SetOn(w18, 0, ActorType::Player);
+    SetOn(w18, 3, ActorType::Strngboss);
+    w18.ob.stat2[3] = 3;
+    w18.ob.nrg[3] = 56;
+    RunEnemyFrame(w18);
+    assert(w18.bossOn && w18.nmeNumber == 0 && w18.bossPhase == 0);
+    w18.ob.nrg[3] = 39;
+    RunEnemyFrame(w18);
+    assert(w18.bossPhase == 0 && GetVaria(w18, 3) == 0);
+    w18.ob.nrg[3] = 38;
+    RunEnemyFrame(w18);
+    assert(w18.bossPhase == 1 && GetVaria(w18, 3) == 1);
+    assert(NmeDataFor(w18, 3).aiTable == kAiCont_AI_CONTSTRNGMAN[1]);
+    w18.ob.nrg[3] = 20;
+    RunEnemyFrame(w18);
+    assert(w18.bossPhase == 2 && GetVaria(w18, 3) == 2);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
