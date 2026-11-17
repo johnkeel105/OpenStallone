@@ -16,8 +16,6 @@ void openstallone::PlrAnim(EnemyWorld&, int) {}
 void openstallone::ClrMode1(EnemyWorld&) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
 void openstallone::SetChopPalette(EnemyWorld&, bool) {}
-bool openstallone::OuUp(EnemyWorld&, int, int, int) { return false; }
-bool openstallone::OuDn(EnemyWorld&, int, int, int) { return false; }
 void openstallone::Soff3(EnemyWorld&, int) {}
 void openstallone::SoffLift(EnemyWorld&, int) {}
 void openstallone::LiftDetect(EnemyWorld&, int) {}
@@ -25,8 +23,6 @@ void openstallone::MvPL1(EnemyWorld&, int) {}
 void openstallone::MvPR1(EnemyWorld&, int) {}
 void openstallone::MvPUlft(EnemyWorld&, int) {}
 void openstallone::MvPDlft(EnemyWorld&, int) {}
-bool openstallone::OuLft(EnemyWorld&, int, int, int) { return false; }
-bool openstallone::OuRte(EnemyWorld&, int, int, int) { return false; }
 int32_t openstallone::LevScorMul(int32_t v) { return v; }
 void openstallone::PlaySfx(int) {}
 void openstallone::KillSfx() {}
@@ -373,6 +369,26 @@ int main() {
     assert(w19.nmeNumber == 5);
     assert(w19.pixXB == 0x70 && w19.pixYB == 0x50);
     assert(w19.chopFlg);
+  }
+  // Collision probes against a synthetic map: 32 cells
+  // per row; cell word 0x70 maps to full_stop (0xe).
+  {
+    static uint8_t mapBytes[16 * 64] = {};
+    static uint8_t detTab[256] = {};
+    detTab[0] = 1;        // block 0 -> full_safe
+    detTab[0x70 >> 3] = 0xe;  // block 0x70 -> full_stop
+    mapBytes[14] = 0; mapBytes[15] = 0x70;  // cell 7: stop
+    mapBytes[18] = 0; mapBytes[19] = 0x70;  // cell 9: stop
+    EnemyWorld w20;
+    w20.mapBuff = mapBytes;
+    w20.mapWideBytes = 64;
+    w20.detectTab = detTab;
+    w20.ob.xpos[1] = 0x100;
+    w20.ob.feet[1] = 0x100;
+    assert(OuLft(w20, 1, 0, 2));    // cell 7 blocks left
+    assert(!OuRte(w20, 1, 0, 6));   // cell 11 is safe
+    assert(OuDn(w20, 1, 0, 2));     // cell 9 is not safe
+    assert(!OuUp(w20, 1, 0, 2));    // row above is safe
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
