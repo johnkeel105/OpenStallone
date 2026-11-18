@@ -4279,6 +4279,7 @@ void TrigANme(EnemyWorld& w, int type) {
   if (s < 0) return;
   ob.type[s] = static_cast<uint8_t>(type);
   ob.types[s] = static_cast<uint16_t>((3 << 8) | type);  // pall 3
+  ob.pall[s] = 3;  // trig_a_nme sets ob_pall = 3 (NMES.S)
   ob.xpos[s] = static_cast<int16_t>((0x22 * 8) + 0x80);
   ob.ypos[s] = static_cast<int16_t>((0xe8 * 8) + 0x80);
   ob.frm[s] = 0;
@@ -4684,6 +4685,8 @@ bool TrigIt(EnemyWorld& w) {
       w.tlockDown = true;
   }
   ob.tmp2[s] = dat.tmp2a;  // high byte cleared
+  ob.pall[s] = dat.tmp3a;  // t_tmp3a is the object's palette (TRIGGER.S:
+                           // "strip palette" -> ob_pall); tmp3a then clears.
   ob.tmp3[s] = static_cast<uint16_t>(dat.tmp3 << 8);  // low = pall, cleared
   ob.tmp4[s] = 0;
   ob.tmp5[s] = 0;
