@@ -58,6 +58,14 @@ class GemsPlayer {
   size_t romSize_ = 0;
   uint16_t bankReg_ = 0;
   int z80Acc_ = 0;
+  // The driver's heartbeat: on the Genesis the Z80's only
+  // interrupt source is the VDP's vertical blank (the YM2612's
+  // IRQ pin is not wired to the Z80), so the driver is ticked
+  // once per frame. Render() raises that tick at the NTSC
+  // frame rate (59.94 Hz); the latch holds until the Z80
+  // accepts it.
+  bool tickPending_ = false;
+  int64_t tickAcc_ = 0;
   bool ready_ = false;
 };
 

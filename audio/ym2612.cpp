@@ -155,12 +155,12 @@ void YM2612::WriteReg(int part, int reg, uint8_t v) {
         lfoOn_ = (v >> 3) & 1;
         lfoFreq_ = v & 7;
         break;
-      case 0x24:
-        timerAValue_ = (timerAValue_ & 0xFF) | ((v & 3) << 8);
+      case 0x24:  // Timer A bits 9..2
+        timerAValue_ = (timerAValue_ & 0x3) | (v << 2);
         timerAPeriod_ = 18 * (1024 - timerAValue_);
         break;
-      case 0x25:
-        timerAValue_ = (timerAValue_ & 0x300) | v;
+      case 0x25:  // Timer A bits 1..0
+        timerAValue_ = (timerAValue_ & 0x3FC) | (v & 0x3);
         timerAPeriod_ = 18 * (1024 - timerAValue_);
         break;
       case 0x26:
