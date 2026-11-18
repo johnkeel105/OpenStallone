@@ -1313,6 +1313,9 @@ MainFlow MainStep(EnemyWorld& w) {
   RunEnemyFrame(w);
   const int tail = Control(w);
   ScrollTail(w, tail);
+  // nr1 (NMES.S): control is followed by service_scroll, which
+  // consumes the scroll-request flags ScrollTail just set.
+  ServiceScroll(w);
   SortObs(w);
   Shadows(w);
   w.sprind = 0;
