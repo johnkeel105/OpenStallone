@@ -506,6 +506,7 @@ void TrigAll(EnemyWorld& w) {
 void LoadLevelTables(EnemyWorld& w) {
   LevelCache& lv = LoadLevel(w.levnum);
   w.mapBuff = lv.mapA.data();
+  w.blockBuffA = lv.blkA.data();
   const LevelDims dims = ReadLevelDims(gRom, w.levnum);
   w.mapWideBytes = dims.mapRowBytes;
   w.detectTab = lv.spawn.detectTab.data();
@@ -541,12 +542,16 @@ void SetCharsetB(EnemyWorld& w) {
   gFx.LoadTiles(base, lv.patB.data(), lv.patB.size());
 }
 void SetScrlA(EnemyWorld& w) {
-  LevelCache& lv = LoadLevel(w.levnum);
-  const LevelArt art{lv.patA, lv.blkA, lv.mapA, lv.paletteBytes};
-  const LevelDims dims = ReadLevelDims(gRom, w.levnum);
-  // Full plane build at the map origin; the game's streaming
-  // (BlitEdge) keeps it current from there.
-  BuildPlane(gFx, Plane::A, art, dims.mapBlocksWide, 0);
+  // set_scrl_a (MAIN.S:1189): the level's blocks and map are
+  // already decompressed into the world buffers (LoadLevelTables,
+  // via SetTab2), and the original finishes with a tail jump
+  // into unzip_scrl_a — the full streamed redraw that fills
+  // plane A at the torus addresses the scroll registers expect.
+  // There is no origin build on hardware; building one here put
+  // the whole playfield one camera offset out of step with the
+  // sprites, so characters stood in front of a wrapped wall
+  // band instead of on the ground (P-15).
+  UnzipScrlA(w);
 }
 void SetScrlB(EnemyWorld& w) {
   LevelCache& lv = LoadLevel(w.levnum);
@@ -639,14 +644,19 @@ void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
   const auto [x1, y1] = cellOf(addr1);
   const auto [x2, y2] = cellOf(addr2);
   if (lr) {
+    // dml/dma_lft: two separate column transfers — words
+    // 0..31 down addr1, words 32..63 down addr2 (the edge
+    // buffers are column-major; see UnzipLrEdge).
     for (int r = 0; r < 32; ++r) {
-      gFx.SetCell(Plane::A, x1, (y1 + r) & 31, buf[2 * r]);
-      gFx.SetCell(Plane::A, x2, (y1 + r) & 31, buf[2 * r + 1]);
+      gFx.SetCell(Plane::A, x1, (y1 + r) & 31, buf[r]);
+      gFx.SetCell(Plane::A, x2, (y1 + r) & 31, buf[32 + r]);
     }
   } else {
+    // dma_top/dma_bot: two row transfers — words 0..43
+    // along addr1, words 44..87 along addr2 (see UnzipTbEdge).
     for (int c = 0; c < 44; ++c) {
-      gFx.SetCell(Plane::A, (x1 + c) & 63, y1, buf[2 * c]);
-      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[2 * c + 1]);
+      gFx.SetCell(Plane::A, (x1 + c) & 63, y1, buf[c]);
+      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[44 + c]);
     }
   }
 }
