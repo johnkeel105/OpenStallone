@@ -88,4 +88,54 @@ void BuildLevelBackground(daybreak::render::blast16::Blast16Renderer& renderer,
   renderer.FillPlane(Plane::A, MakeName(false, 0, false, false, 2047));
 }
 
+
+SpawnTables LoadSpawnTables(const RomImage& rom, int level,
+                            size_t detectBytes) {
+  SpawnTables out;
+  const auto& d = rom.Data();
+  auto entry = [&](size_t vector) {
+    return rom.Read32(vector + static_cast<size_t>(level) * 4);
+  };
+  const uint32_t detPtr = entry(kDetectVector);
+  const uint32_t trgPtr = entry(kTrigVector);
+  const uint32_t datPtr = entry(kTrigDatVector);
+  if (detPtr + detectBytes <= d.size()) {
+    out.detectTab.assign(d.begin() + detPtr, d.begin() + detPtr + detectBytes);
+  }
+  auto be16s = [&](size_t off) {
+    return static_cast<int16_t>(
+        static_cast<uint16_t>((d[off] << 8) | d[off + 1]));
+  };
+  // Spawn defs: 8 bytes each, terminated by pal/typ == -1.
+  for (size_t off = trgPtr; off + 8 <= d.size(); off += 8) {
+    if (d[off] == 0xff && d[off + 1] == 0xff) break;
+    TriggerDef def;
+    def.pal = static_cast<int8_t>(d[off]);
+    def.typ = d[off + 1];
+    def.x = be16s(off + 2);
+    def.y = be16s(off + 4);
+    def.nrg = d[off + 6];
+    def.varia = d[off + 7];
+    out.defs.push_back(def);
+  }
+  // Data entries: 14 bytes each, parallel to the defs.
+  for (size_t k = 0; k < out.defs.size(); ++k) {
+    const size_t off = datPtr + k * 14;
+    if (off + 14 > d.size()) break;
+    TriggerDat dat;
+    dat.st = static_cast<uint16_t>(be16s(off));
+    dat.st1 = static_cast<uint16_t>(be16s(off + 2));
+    dat.st2 = static_cast<uint16_t>(be16s(off + 4));
+    dat.ram = static_cast<uint16_t>(be16s(off + 6));
+    dat.tmp1 = d[off + 8];
+    dat.tmp1a = d[off + 9];
+    dat.tmp2 = d[off + 10];
+    dat.tmp2a = d[off + 11];
+    dat.tmp3 = d[off + 12];
+    dat.tmp3a = d[off + 13];
+    out.dats.push_back(dat);
+  }
+  return out;
+}
+
 }  // namespace openstallone

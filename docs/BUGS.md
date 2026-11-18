@@ -47,3 +47,28 @@ Three kinds:
 | D-01 | `ai_control1` end-of-list | When the AI entry scan runs off the end of a table, the original re-checks limits using the terminator entry's `xfrom/xto` — memory past the table. The port uses the last stored entry's values. |
 | D-02 | `set_dynstk` z-speed | The original indexes a 16-entry z-speed table with an unclamped distance value and reads past the end for far throws. The port clamps to the last entry. |
 | D-03 | `arca` entry flags | Several original routines enter `arca` relying on the tas yes/no flag state; the port doesn't model the flag-entry skip. No caller-visible difference found so far. |
+- O-16: attack_rout entries 0/6/7 are `bra.l 0` — a dispatch to address 0. Unreachable via control (attack_flg values that select them are never set); ported as a no-op and flagged.
+- O-17: set_punch's combo mapping is swapped: jab_cnt 1 selects attack 3 (the right-cross sequence), jab_cnt 2 selects attack 2 (the left-cross sequence). The backhand branch plays no sfx.
+- O-18: knife_s1_anim has no terminator of its own — the sequence runs on into knife_s2_anim's bytes.
+- O-19: clr_knifegun SETS init_gun (rather than clearing it), so the next knife draw fires immediately.
+- O-20: tst_d_button_* test d_joy1, the newly-pressed edge byte from Joy1_Read — despite the name they are not double-tap detectors.
+- O-21: jf_lr on level 2 branches back into the right-move path even with no right input — the player drifts right on level 2 unpressed.
+- O-22: walk_rte's run step is 3x on a slope; walk_lft's run step is always 2x, and walk_lft clears run_flg on release where walk_rte does not.
+- O-23: mv_p_l1 has an absolute xpos <= $84 stop; mv_p_r1 has no position check at all.
+- O-24: plr_lft_ok / plr_rte_ok contain unreachable blocks — the lock test that branched to them is commented out in the source; only the map-window test is live.
+- O-25: tst_slope leaves slope_flg stale on non-level-2 levels; slope_up/dn consume their every-other-call toggle even when the feet test then blocks the step.
+- O-26: tst_obsticle uses the attribute value $12 (log_rock) as an object offset, so its XHit write lands on slot 9, not the player.
+- O-27: plr_2_nme_body's clear loop ANDs object 15's stat low byte (a stray d1 = -2), and fully-inside enemies fall through into stopplrright.
+- O-28: nme_2_plr_hit's final head/body write targets slot 0's tmp4, and its bullet2 ladder case applies the Hit state but skips the damage.
+- O-29: get_x zero-extends the offset byte (an xoff of -8 subtracts 248) while get_x_ob does a low-byte-only sub.b — the two getters genuinely differ.
+- O-30: tst_hoh_left/right return "yes" when there is NO rail — callers read the inverted sense.
+- P-03: PlrFacing was inverted vs NMES.S p_facing (returned flip when the player was left of the enemy; the source returns NOT flip there). AiControl1's gabeF check consumed the inverted sense. Found by the DETECT agent, verified against NMES.S:10430-10442, fixed at integration; the DETECT section's local PFacing copy (source sense) is now redundant.
+- O-31: wham2's .up branch is dead: a zero-extended byte load makes its sign test un-fireable, so the bounce always steps down.
+- O-32: blocking drains ob_tmp4a twice per frame in plr_hurt; the ladder hurt path also clears the Ouch bit twice (duplicated bclr).
+- O-33: swing_anim tests its counter with == 8 while climb_anim uses >= 8 — the two near-identical routines genuinely differ.
+- O-34: climb_diag's .cdd/.cud exits have inverted flip sense vs their names.
+- O-35: csavesafe overflow — save_restart copies 15 words into the 14-word csavesafe buffer, spilling one word into savexypos[0]; rest_restart consequently restores feet_y_p2 from the saved player x position. Modelled explicitly in the port's RestartSave struct.
+- O-36: sort_obs is unstable: its <= swap exchanges equal-feet pairs, reversing their draw order frame to frame.
+- O-37: sframe applies the y-flip to only half the sprite pieces of a flipped object.
+- O-38: d_pmeter (the HUD panel pass) marks the player Ouch+Dead as a side effect.
+- O-39: scrolly2 skips the up-scroll clamp on level 10 only.
