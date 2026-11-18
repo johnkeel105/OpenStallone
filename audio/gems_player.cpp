@@ -1,0 +1,149 @@
+#include "gems_player.h"
+
+#include <cstring>
+
+namespace openstallone::audio {
+namespace {
+uint32_t BE32(std::span<const uint8_t> rom, size_t off) {
+  return (static_cast<uint32_t>(rom[off]) << 24) |
+         (static_cast<uint32_t>(rom[off + 1]) << 16) |
+         (static_cast<uint32_t>(rom[off + 2]) << 8) |
+         static_cast<uint32_t>(rom[off + 3]);
+}
+constexpr size_t kGemsBlock = 0xF0000;
+constexpr uint16_t kFifoBase = 0x1B40;
+constexpr uint16_t kWptrAddr = 0x36;
+}  // namespace
+
+bool GemsPlayer::Init(std::span<const uint8_t> rom) {
+  ready_ = false;
+  if (rom.size() < kGemsBlock + 20) return false;
+  const uint32_t drvLen = BE32(rom, kGemsBlock + 0);
+  const uint32_t patchOff = BE32(rom, kGemsBlock + 4);
+  const uint32_t envOff = BE32(rom, kGemsBlock + 8);
+  const uint32_t seqOff = BE32(rom, kGemsBlock + 12);
+  const uint32_t sampOff = BE32(rom, kGemsBlock + 16);
+  if (drvLen == 0 || drvLen > 0x2000) return false;
+  if (kGemsBlock + sampOff > rom.size()) return false;
+
+  rom_ = rom.data();
+  romSize_ = rom.size();
+  std::memset(ram_, 0, sizeof(ram_));
+  std::memcpy(ram_, rom.data() + kGemsBlock + 20, drvLen);
+  ym_.Reset();
+  psg_.Reset();
+  bankReg_ = 0;
+  z80Acc_ = 0;
+
+  z80_.read = [this](uint16_t a) { return ReadMem(a); };
+  z80_.write = [this](uint16_t a, uint8_t v) { WriteMem(a, v); };
+  z80_.onIrqAccept = [this] { ym_.AcknowledgeIrq(); };
+  z80_.Reset();
+
+  // gemsinit's byte stream: -1, command 11, then the four bank
+  // pointers as 24-bit little-endian (patch, env, seq, samp).
+  FifoWrite(0xFF);
+  FifoWrite(11);
+  PutPtr(static_cast<uint32_t>(kGemsBlock) + patchOff);
+  PutPtr(static_cast<uint32_t>(kGemsBlock) + envOff);
+  PutPtr(static_cast<uint32_t>(kGemsBlock) + seqOff);
+  PutPtr(static_cast<uint32_t>(kGemsBlock) + sampOff);
+
+  // The heartbeat. The retail driver never programs the YM
+  // timer periods itself — in its environment a timer interrupt
+  // is simply always ticking (its poll loop counts interrupts
+  // in a RAM byte and its tempo logic subdivides them). We
+  // provide that environment: Timer A at ~240 Hz, the rate the
+  // driver's tick consumption balances against. Period =
+  // 18 * (1024 - 728) FM clocks = 239.9 Hz.
+  ym_.Write(0, 0x24);
+  ym_.Write(1, 0xB6);  // Timer A value 728 (top 8 bits)
+  ym_.Write(0, 0x25);
+  ym_.Write(1, 0x00);  // Timer A low bits
+  ym_.Write(0, 0x27);
+  ym_.Write(1, 0x15);  // load + enable + flag reset, Timer A
+  ready_ = true;
+  return true;
+}
+
+void GemsPlayer::FifoWrite(uint8_t value) {
+  const uint8_t wptr = ram_[kWptrAddr];
+  ram_[kFifoBase + wptr] = value;
+  ram_[kWptrAddr] = static_cast<uint8_t>((wptr + 1) & 63);
+}
+
+void GemsPlayer::PutPtr(uint32_t ptr) {
+  FifoWrite(static_cast<uint8_t>(ptr));
+  FifoWrite(static_cast<uint8_t>(ptr >> 8));
+  FifoWrite(static_cast<uint8_t>(ptr >> 16));
+}
+
+void GemsPlayer::Command(uint8_t cmd) {
+  if (!ready_) return;
+  FifoWrite(0xFF);
+  FifoWrite(cmd);
+}
+
+void GemsPlayer::CommandArg(uint8_t cmd, uint8_t arg) {
+  if (!ready_) return;
+  FifoWrite(0xFF);
+  FifoWrite(cmd);
+  FifoWrite(arg);
+}
+
+void GemsPlayer::StartSong(int id) {
+  if (id >= 0 && id < 128) CommandArg(16, static_cast<uint8_t>(id));
+}
+void GemsPlayer::StopSong(int id) {
+  if (id >= 0 && id < 128) CommandArg(18, static_cast<uint8_t>(id));
+}
+void GemsPlayer::PauseAll() { Command(12); }
+void GemsPlayer::ResumeAll() { Command(13); }
+void GemsPlayer::StopAll() { Command(22); }
+
+uint8_t GemsPlayer::ReadMem(uint16_t addr) {
+  if (addr < 0x4000) return ram_[addr & 0x1FFF];
+  if (addr < 0x6000) return ym_.Status();
+  if (addr < 0x8000) return 0xFF;
+  const size_t phys =
+      ((static_cast<size_t>(bankReg_ & 0x1FF) << 15) | (addr & 0x7FFF)) %
+      romSize_;
+  return rom_[phys];
+}
+
+void GemsPlayer::WriteMem(uint16_t addr, uint8_t value) {
+  if (addr < 0x4000) {
+    ram_[addr & 0x1FFF] = value;
+  } else if (addr < 0x6000) {
+    ym_.Write(addr & 3, value);
+  } else if (addr < 0x6100) {
+    bankReg_ = static_cast<uint16_t>((bankReg_ >> 1) | ((value & 1) << 8));
+  } else if (addr >= 0x7F00 && addr < 0x8000) {
+    if ((addr & 0xFF) == 0x11) psg_.Write(value);
+  }
+}
+
+void GemsPlayer::Render(int16_t* out, int frames) {
+  for (int i = 0; i < frames; ++i) {
+    if (ready_) {
+      z80_.SetIrq(ym_.IrqAsserted());
+      // 3,579,545 Z80 cycles per second / 53,267 samples.
+      z80Acc_ += 3579545;
+      const int cycles = z80Acc_ / YM2612::kNativeRate;
+      z80Acc_ %= YM2612::kNativeRate;
+      z80_.Run(cycles);
+    }
+    int16_t l, r;
+    ym_.Generate(l, r);
+    const int32_t p = psg_.Generate() / 2;
+    int32_t ol = l + p, orr = r + p;
+    if (ol > 32767) ol = 32767;
+    if (ol < -32768) ol = -32768;
+    if (orr > 32767) orr = 32767;
+    if (orr < -32768) orr = -32768;
+    out[2 * i] = static_cast<int16_t>(ol);
+    out[2 * i + 1] = static_cast<int16_t>(orr);
+  }
+}
+
+}  // namespace openstallone::audio

@@ -104,3 +104,45 @@ already-written output. Test vectors:
    audio layer.
 6. **Shell** — the Daybreak app front-end; targets x64 Windows,
    then x86 and Vita.
+
+## Audio — DONE
+
+The sound system is GEMS 2.5: a Z80 driver program plus
+patch/envelope/sequence/sample banks. None of it was in the
+released source package as data — it exists only inside the
+ROM (header at $F0000, parsed exactly as the 68k library's
+BRIANS_INIT parses it). So the port takes the faithful
+route: `audio/` contains an original Z80 core, an original
+YM2612 core and an original SN76489 core, and at startup
+the shell loads the retail driver binary and its banks out
+of the user's ROM and runs them. The game's PlaySfx /
+PlayMusic / Stop / Pause hooks send the same command bytes
+through the same 64-byte mailbox FIFO the 68k library used
+(command 16 + id starts a song — music and effects share
+one sequence space; 18 stops; 12/13 pause/resume; 22 stops
+all). Nothing about the driver or banks is in this repo.
+
+Two environment behaviours the retail driver expects, both
+established by tracing it against this ROM:
+
+- **The heartbeat is provided, not programmed.** The
+  driver never writes the YM timer period registers in any
+  code path (init, start, stop, per-tick). Its main loop
+  counts timer interrupts in a RAM byte and subdivides
+  them with a tempo phase accumulator. The player therefore
+  starts Timer A at ~240 Hz after loading the driver — the
+  rate the driver's tick consumption balances against.
+- **Interrupt acceptance is the acknowledgement.** The
+  driver's interrupt stub (at $38) only saves the stack
+  pointer (the poll loop reads its high byte as the "tick
+  happened" flag); nothing in the driver resets the YM
+  timer flags. The Z80 core therefore reports acceptance
+  back to the YM core, which drops its flags. For the same
+  reason the YM timer load bits are sticky: the driver
+  writes $27 with the load bits clear during voice setup,
+  which in its environment does not stop a running timer.
+
+`tools/audiotest` renders any sequence headlessly to a WAV
+and reports peak/RMS plus a hash of the native-rate
+samples; the title sequence renders non-silent and
+bit-identical across runs.

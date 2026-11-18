@@ -1,0 +1,3 @@
+add_executable(audiotest main.cpp)
+target_link_libraries(audiotest PRIVATE openstallone_game openstallone_audio)
+target_compile_features(audiotest PRIVATE cxx_std_20)

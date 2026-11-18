@@ -1,0 +1,64 @@
+// GEMS playback engine — runs the actual GEMS 2.5 Z80 driver
+// (loaded from the user's ROM at runtime, like every other
+// OpenStallone asset) on an emulated Z80 + YM2612 + SN76489.
+//
+// The 68k-side protocol is the one the game's own GEMS library
+// uses (GEMS.S): a 64-byte command FIFO at Z80 RAM 0x1B40 with
+// its write pointer at 0x36; each command is a 0xFF sync byte,
+// a command byte, then argument bytes. At init the driver is
+// handed the four bank pointers (command 11). Commands used by
+// the game: 16 start song, 18 stop song, 12 pause all,
+// 13 resume all, 22 stop all.
+//
+// The Z80 is stepped at sample grain so driver writes to the
+// FM chip (including streamed DAC sample data) land at the
+// moment they would on hardware.
+#pragma once
+
+#include <cstdint>
+#include <span>
+
+#include "psg.h"
+#include "ym2612.h"
+#include "z80.h"
+
+namespace openstallone::audio {
+
+class GemsPlayer {
+ public:
+  // Parse the GEMS block header at ROM 0xF0000, load the driver
+  // into Z80 RAM and send the init command. Returns false if the
+  // ROM doesn't carry a plausible GEMS block.
+  bool Init(std::span<const uint8_t> rom);
+  bool Ready() const { return ready_; }
+
+  void StartSong(int id);  // gemsstartsong
+  void StopSong(int id);   // gemsstopsong
+  void PauseAll();         // gemspauseall
+  void ResumeAll();        // gemsresumeall
+  void StopAll();          // gemsstopall
+
+  // Render `frames` interleaved stereo samples at the YM2612
+  // native rate (53,267 Hz).
+  void Render(int16_t* out, int frames);
+
+ private:
+  uint8_t ReadMem(uint16_t addr);
+  void WriteMem(uint16_t addr, uint8_t value);
+  void FifoWrite(uint8_t value);  // GEMS.S stdwrite
+  void PutPtr(uint32_t ptr);      // GEMS.S gemsputptr (24-bit LE)
+  void Command(uint8_t cmd);
+  void CommandArg(uint8_t cmd, uint8_t arg);
+
+  Z80 z80_;
+  YM2612 ym_;
+  PSG psg_;
+  uint8_t ram_[0x2000] = {};
+  const uint8_t* rom_ = nullptr;
+  size_t romSize_ = 0;
+  uint16_t bankReg_ = 0;
+  int z80Acc_ = 0;
+  bool ready_ = false;
+};
+
+}  // namespace openstallone::audio

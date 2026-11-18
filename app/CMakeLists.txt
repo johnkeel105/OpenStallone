@@ -26,7 +26,7 @@ set_target_properties(openstallone_app PROPERTIES
   OUTPUT_NAME OpenStallone
   WIN32_EXECUTABLE OFF)
 target_link_libraries(openstallone_app PRIVATE
-  openstallone_game daybreak_blast16 SDL3::SDL3)
+  openstallone_game openstallone_audio daybreak_blast16 SDL3::SDL3)
 
 # Ship a self-contained exe: with llvm-mingw the C++ runtime
 # otherwise arrives as libc++.dll / libunwind.dll, which end
