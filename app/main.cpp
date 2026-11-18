@@ -253,14 +253,40 @@ void Present() {
   }
   for (int bank = 0; bank < 4; ++bank) gFx.SetPalette(bank, src + bank * 16);
 
-  // Scroll (sampling offsets, matching the hardware's pix_x/y).
-  gFx.SetScroll(Plane::A, w.pixX, w.pixY);
-  gFx.SetScroll(Plane::B, w.pixXB, w.pixYB);
+  // Scroll (sampling offsets). In game the display scrolls are
+  // pix_x/y and pix_xb/yb. While the front end owns the screen
+  // (fluffFlag set) the hardware scroll table is written from
+  // pix_x_copy / pix_y_copy instead — packed plane A in the
+  // high word, plane B in the low word; SetFluffRegs puts
+  // -4/-4 there and the story scroller animates them. Reading
+  // the game scrolls during fluff left the legal/title screens
+  // shifted by wherever the camera last was once a game had
+  // run (P-17).
+  if (w.fluffFlag != 0) {
+    gFx.SetScroll(Plane::A, static_cast<int16_t>(w.pixXCopy >> 16),
+                  static_cast<int16_t>(w.pixYCopy >> 16));
+    gFx.SetScroll(Plane::B, static_cast<int16_t>(w.pixXCopy & 0xFFFF),
+                  static_cast<int16_t>(w.pixYCopy & 0xFFFF));
+  } else {
+    gFx.SetScroll(Plane::A, w.pixX, w.pixY);
+    gFx.SetScroll(Plane::B, w.pixXB, w.pixYB);
+  }
 
   // HUD window plane.
   const bool wantWindow = gWindowOn && w.fluffFlag == 0;
   if (wantWindow) {
     gFx.SetWindow(40, false, 4, false);
+    // The game's panel map is 32 cells wide, but the window
+    // strip the hardware shows (VDP reg 18) runs the full 40
+    // cells, and on the reference captures each row's edge
+    // pattern simply continues across the last 8 cells. The
+    // renderer leaves unwritten window cells transparent, so
+    // plane B showed through as sky (P-16); extend each row's
+    // last written cell across the strip instead.
+    for (int r = 0; r < 4; ++r) {
+      const uint16_t edge = gFx.GetCell(Plane::Window, 31, r);
+      for (int c = 32; c < 40; ++c) gFx.SetCell(Plane::Window, c, r, edge);
+    }
   } else {
     gFx.DisableWindow();
   }

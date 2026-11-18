@@ -125,22 +125,24 @@ all). Nothing about the driver or banks is in this repo.
 Two environment behaviours the retail driver expects, both
 established by tracing it against this ROM:
 
-- **The heartbeat is provided, not programmed.** The
-  driver never writes the YM timer period registers in any
-  code path (init, start, stop, per-tick). Its main loop
-  counts timer interrupts in a RAM byte and subdivides
-  them with a tempo phase accumulator. The player therefore
-  starts Timer A at ~240 Hz after loading the driver — the
-  rate the driver's tick consumption balances against.
+- **The heartbeat is the vertical blank.** The driver
+  never writes the YM timer period registers in any code
+  path (init, start, stop, per-tick), and on the Genesis
+  the YM2612's IRQ pin is not wired to the Z80 anyway —
+  the Z80's only interrupt source is the VDP's
+  vertical-blank interrupt. Its main loop counts
+  interrupts in a RAM byte and subdivides them with a
+  tempo phase accumulator. The player therefore raises
+  one interrupt per video frame (59.94 Hz NTSC). (An
+  earlier build invented a ~139 Hz Timer A heartbeat and
+  the music ran about 2.3x too fast — BUGS.md P-18.)
 - **Interrupt acceptance is the acknowledgement.** The
   driver's interrupt stub (at $38) only saves the stack
   pointer (the poll loop reads its high byte as the "tick
-  happened" flag); nothing in the driver resets the YM
-  timer flags. The Z80 core therefore reports acceptance
-  back to the YM core, which drops its flags. For the same
-  reason the YM timer load bits are sticky: the driver
-  writes $27 with the load bits clear during voice setup,
-  which in its environment does not stop a running timer.
+  happened" flag); nothing in the driver clears the
+  interrupt source. The Z80 core therefore reports
+  acceptance back to the player, which drops its tick
+  latch (and the YM core's timer flags, for symmetry).
 
 `tools/audiotest` renders any sequence headlessly to a WAV
 and reports peak/RMS plus a hash of the native-rate

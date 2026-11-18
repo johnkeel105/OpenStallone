@@ -37,7 +37,10 @@ bool GemsPlayer::Init(std::span<const uint8_t> rom) {
 
   z80_.read = [this](uint16_t a) { return ReadMem(a); };
   z80_.write = [this](uint16_t a, uint8_t v) { WriteMem(a, v); };
-  z80_.onIrqAccept = [this] { ym_.AcknowledgeIrq(); };
+  z80_.onIrqAccept = [this] {
+    tickPending_ = false;
+    ym_.AcknowledgeIrq();
+  };
   z80_.Reset();
 
   // gemsinit's byte stream: -1, command 11, then the four bank
@@ -49,19 +52,14 @@ bool GemsPlayer::Init(std::span<const uint8_t> rom) {
   PutPtr(static_cast<uint32_t>(kGemsBlock) + seqOff);
   PutPtr(static_cast<uint32_t>(kGemsBlock) + sampOff);
 
-  // The heartbeat. The retail driver never programs the YM
-  // timer periods itself — in its environment a timer interrupt
-  // is simply always ticking (its poll loop counts interrupts
-  // in a RAM byte and its tempo logic subdivides them). We
-  // provide that environment: Timer A at ~240 Hz, the rate the
-  // driver's tick consumption balances against. Period =
-  // 18 * (1024 - 728) FM clocks = 239.9 Hz.
-  ym_.Write(0, 0x24);
-  ym_.Write(1, 0xB6);  // Timer A value 728 (top 8 bits)
-  ym_.Write(0, 0x25);
-  ym_.Write(1, 0x00);  // Timer A low bits
-  ym_.Write(0, 0x27);
-  ym_.Write(1, 0x15);  // load + enable + flag reset, Timer A
+  // No timer setup: the retail driver never programs the YM
+  // timer periods, and on the Genesis it couldn't be ticked by
+  // them anyway — the YM2612's IRQ pin is not wired to the Z80.
+  // The driver's heartbeat is the VDP's vertical-blank
+  // interrupt, the Z80's only interrupt source on the machine,
+  // and Render() raises it at the NTSC frame rate. (An earlier
+  // build of this player invented a ~139 Hz Timer A heartbeat;
+  // the music ran about 2.3x too fast — see BUGS.md P-18.)
   ready_ = true;
   return true;
 }
@@ -126,7 +124,15 @@ void GemsPlayer::WriteMem(uint16_t addr, uint8_t value) {
 void GemsPlayer::Render(int16_t* out, int frames) {
   for (int i = 0; i < frames; ++i) {
     if (ready_) {
-      z80_.SetIrq(ym_.IrqAsserted());
+      // One heartbeat tick per video frame: 59.94 Hz =
+      // 60 * 1000/1001, i.e. one tick per 53,267 * 1001 / 60,000
+      // samples. The latch holds until the Z80 accepts it.
+      tickAcc_ += 60000;
+      if (tickAcc_ >= 53320267) {
+        tickAcc_ -= 53320267;
+        tickPending_ = true;
+      }
+      z80_.SetIrq(tickPending_);
       // 3,579,545 Z80 cycles per second / 53,267 samples.
       z80Acc_ += 3579545;
       const int cycles = z80Acc_ / YM2612::kNativeRate;
