@@ -768,7 +768,15 @@ void FluffWriteCell(EnemyWorld&, int plane, int cellOff, uint16_t name) {
 }
 void ClrScrlA(EnemyWorld&) { gFx.FillPlane(Plane::A, 0); }
 void ClrScrlB(EnemyWorld&) { gFx.FillPlane(Plane::B, 0); }
-void WipeSprts(EnemyWorld&) { gFx.ClearSprites(); }
+void WipeSprts(EnemyWorld& w) {
+  // MAIN.S wipe_sprts zeroes the whole sprite attribute table.
+  // Clearing only the renderer's transient list is not enough:
+  // Present rebuilds it from w.sprtAttr/w.sprind every frame, so
+  // the last game sprites came back on the front-end screens (P-23).
+  w.sprind = 0;
+  for (auto& sp : w.sprtAttr) sp = {};
+  gFx.ClearSprites();
+}
 void WipeBot(EnemyWorld&) {
   for (int y = 16; y < 30; ++y)
     for (int x = 0; x < 64; ++x) gFx.SetCell(Plane::B, x, y, 0);
