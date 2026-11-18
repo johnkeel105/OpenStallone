@@ -4,6 +4,9 @@ add_library(openstallone_game STATIC
   level_loader.cpp
   enemies.cpp
   frame.cpp
+  frmdat.cpp
+  main.cpp
+  fluff.cpp
 )
 target_include_directories(openstallone_game PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(openstallone_game PUBLIC daybreak_blast16)

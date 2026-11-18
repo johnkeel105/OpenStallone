@@ -15,31 +15,68 @@ void openstallone::PlayMusic(int) {}
 void openstallone::PlrAnim(EnemyWorld&, int) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
 void openstallone::SetChopPalette(EnemyWorld&, bool) {}
-void openstallone::SetPDefault(EnemyWorld&) {}
-void openstallone::Mj2(EnemyWorld&) {}
 void openstallone::PrntAmmoc(EnemyWorld&) {}
 void openstallone::BlitEdge(EnemyWorld&, const uint16_t*, bool, uint16_t, uint16_t) {}
 void openstallone::PanelWrite(EnemyWorld&, int, uint16_t) {}
 void openstallone::UploadFaceTiles(EnemyWorld&, int) {}
 void openstallone::UploadDynTiles(EnemyWorld&, int, const uint8_t*, size_t) {}
-bool openstallone::PlrFrmInfo(int, int&, int&) { return false; }
-bool openstallone::NmeFrmInfo(int, int, int&, int&) { return false; }
 void openstallone::StopSfx(int) {}
-void openstallone::AnimWalk(EnemyWorld&) {}
-int32_t openstallone::LevScorMul(int32_t v) { return v; }
 void openstallone::PlaySfx(int) {}
-void openstallone::KillSfx() {}
 void openstallone::DarkFader(EnemyWorld&) {}
-void openstallone::Randy(EnemyWorld&) {}
 int g_lastAnim[16];
 void openstallone::NmeAnim(EnemyWorld&, int i, int frame) {
   g_lastAnim[i] = frame;
 }
-void openstallone::ObFlipAn1(EnemyWorld&, int, int) {}
 static void SetOn(EnemyWorld& w, int i, ActorType t) {
   w.ob.type[i] = static_cast<uint8_t>(t);
   SetHiBit(w.ob.stat[i], obstat::On, true);
 }
+// MAIN.S core hooks (game/main.cpp services).
+void openstallone::StopMusic(int) {}
+void openstallone::FadeRouts(EnemyWorld&) {}
+uint8_t openstallone::PadReadRaw(EnemyWorld&, int) { return 0; }
+void openstallone::WaitFrame(EnemyWorld&) {}
+bool openstallone::FrameDelay(EnemyWorld&, int) { return false; }
+void openstallone::FrameDelay2(EnemyWorld&, int) {}
+void openstallone::GemsStopAll(EnemyWorld&) {}
+void openstallone::GemsPauseAll(EnemyWorld&) {}
+void openstallone::GemsResumeAll(EnemyWorld&) {}
+void openstallone::TrigAll(EnemyWorld&) {}
+void openstallone::SetCharsetA(EnemyWorld&) {}
+void openstallone::SetCharsetB(EnemyWorld&) {}
+void openstallone::SetScrlA(EnemyWorld&) {}
+void openstallone::SetScrlB(EnemyWorld&) {}
+void openstallone::LoadLevelTables(EnemyWorld&) {}
+const uint16_t* openstallone::LevelPaletteData(EnemyWorld&) { return nullptr; }
+const uint16_t* openstallone::PanelLayout(EnemyWorld&) { return nullptr; }
+void openstallone::UploadPanelTiles(EnemyWorld&) {}
+void openstallone::UploadAvalancheBg(EnemyWorld&) {}
+void openstallone::UploadAnimTile(EnemyWorld&, int, int) {}
+void openstallone::DnldDynaLevel(EnemyWorld&) {}
+void openstallone::A2F(EnemyWorld&) {}
+void openstallone::BlitScrollPlanes(EnemyWorld&) {}
+void openstallone::DmaPlr(EnemyWorld&) {}
+void openstallone::DmaNme(EnemyWorld&) {}
+
+// FLUFF front-end hooks (game/fluff.cpp services).
+void openstallone::FluffWriteCell(EnemyWorld&, int, int, uint16_t) {}
+void openstallone::ClrScrlA(EnemyWorld&) {}
+void openstallone::ClrScrlB(EnemyWorld&) {}
+void openstallone::WipeSprts(EnemyWorld&) {}
+void openstallone::WipeBot(EnemyWorld&) {}
+void openstallone::WaitFade(EnemyWorld&) {}
+void openstallone::CopyPal1ToPal3(EnemyWorld&) {}
+void openstallone::FluffWritePalette(EnemyWorld&, int, const uint16_t*, int) {}
+void openstallone::FluffUploadAsset(EnemyWorld&, int) {}
+const char* openstallone::FluffText(EnemyWorld&, int) { return nullptr; }
+const char* openstallone::CreditText(EnemyWorld&, int) { return nullptr; }
+const uint16_t* openstallone::FluffBlockData(EnemyWorld&, int) { return nullptr; }
+const uint16_t* openstallone::FluffPaletteData(EnemyWorld&, int) { return nullptr; }
+const uint8_t* openstallone::DemoStream(EnemyWorld&, int) { return nullptr; }
+uint16_t openstallone::FluffFontTile(EnemyWorld&, int, bool) { return 0; }
+const uint16_t* openstallone::FluffPictureData(EnemyWorld&, uint32_t) { return nullptr; }
+void openstallone::FluffLoadTables(EnemyWorld&, int) {}
+
 int main() {
   EnemyWorld w;
   // No player -> nothing runs.
@@ -380,8 +417,12 @@ int main() {
     static uint8_t detTab[256] = {};
     detTab[0] = 1;        // block 0 -> full_safe
     detTab[0x70 >> 3] = 0xe;  // block 0x70 -> full_stop
-    mapBytes[14] = 0; mapBytes[15] = 0x70;  // cell 7: stop
-    mapBytes[18] = 0; mapBytes[19] = 0x70;  // cell 9: stop
+    // The probes sample row 7 for feet=0x100 (gua2: row =
+    // (feet - d6 - 0x80) >> 4), colByte 16 for xpos=0x100:
+    // OuLft reads byte 462 (row 7, cell 7), OuDn byte 466
+    // (row 7, cell 9), OuRte byte 470 (cell 11), OuUp row 8.
+    mapBytes[462] = 0; mapBytes[463] = 0x70;  // cell 7: stop
+    mapBytes[466] = 0; mapBytes[467] = 0x70;  // cell 9: stop
     EnemyWorld w20;
     w20.mapBuff = mapBytes;
     w20.mapWideBytes = 64;
@@ -440,7 +481,10 @@ int main() {
   }
   // control: an idle player reaches the stand path
   // (stand counter advances); a hurt player routes to
-  // PlrHurt (stub: survives -> scrolly2 tail).
+  // PlrHurt, whose normal completion ends tas yes ->
+  // control takes the scrolly tail (GAME.S .o_hit: bmi
+  // scrolly). (With the old stub this expected 2; the
+  // real plr_hurt .nd exit is tas yes.)
   {
     EnemyWorld w23;
     SetOn(w23, 0, ActorType::Player);
@@ -449,7 +493,7 @@ int main() {
     assert(tail == 0);
     assert(w23.standCnt == 1);
     w23.ob.stat[0] |= 0x1000;  // Ouch bit (stat hi bit 3 << 8)
-    assert(Control(w23) == 2);
+    assert(Control(w23) == 0);
   }
   // Jump physics: make_jump arms the state, the first
   // parabola step moves the player up by para1a[0] = 6.
@@ -464,6 +508,21 @@ int main() {
     Jump(w24);
     assert(w24.ob.ypos[0] == 0x200 - 6);
     assert(w24.jumpDex == 1);
+  }
+
+  // walk_to re-wire: an enemy z-aligned with the player
+  // (oside clear) registers homez and takes the act tail.
+  {
+    EnemyWorld w25;
+    SetOn(w25, 0, ActorType::Player);
+    w25.plr = 0;
+    SetOn(w25, 1, ActorType::KungFu);
+    w25.ob.xpos[0] = 0x100; w25.ob.feet[0] = 0x100;
+    w25.ob.xpos[1] = 0x100; w25.ob.feet[1] = 0x100;
+    const bool acted = WalkTo(w25, 1);
+    assert(acted);
+    // record 0 (object 1's id nibble is 0): homez latched.
+    assert(w25.nme[0].Byte(nme_rec::kHomeZ) == 0xff);
   }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
