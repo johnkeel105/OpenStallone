@@ -28,6 +28,15 @@ set_target_properties(openstallone_app PROPERTIES
 target_link_libraries(openstallone_app PRIVATE
   openstallone_game daybreak_blast16 SDL3::SDL3)
 
+# Ship a self-contained exe: with llvm-mingw the C++ runtime
+# otherwise arrives as libc++.dll / libunwind.dll, which end
+# users don't have (v0.1.0 shipped without them — the exe
+# refused to start). Link the runtime statically.
+if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_link_options(openstallone_app PRIVATE
+    -static)
+endif()
+
 # Beside the executable on Windows, SDL3.dll must ship.
 if(WIN32 AND TARGET SDL3::SDL3-shared)
   add_custom_command(TARGET openstallone_app POST_BUILD
