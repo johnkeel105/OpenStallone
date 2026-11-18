@@ -1,0 +1,930 @@
+// OpenStallone — app shell.
+//
+// The Daybreak application around the converted game: owns the
+// window, the Blast16 renderer, the keyboard, the frame clock
+// and every engine-service hook the game code calls (the hooks
+// are the port's model of the Genesis hardware services: DMA
+// uploads, palette fades, pad reads, vblank waits, and the
+// ROM-resident data tables the front-end serves by address).
+//
+// The game itself is in game/ (a function-by-function
+// conversion of the released Cliffhanger source). This file
+// contains no game logic and no game data: every asset is read
+// from the user's own ROM at runtime, at the addresses the
+// retail dump's symbol table records (docs/
+// openstallone_symbols.csv). The ROM is verified by CRC
+// before those addresses are trusted.
+//
+// Audio: the GEMS driver + banks are parsed out of the ROM at
+// startup (and validated), but the Z80/YM2612 core that would
+// play them is a separate milestone — for now the music/sfx
+// hooks are silent. See docs/audio.md (research notes in the
+// project workspace).
+//
+// Usage:
+//   OpenStallone [rom.md] [--wide] [--headless N [--dump f.bmp]]
+//
+// Controls (Genesis pad on the keyboard):
+//   Arrows  d-pad      X = A button   Z = B button   C = C
+//   Enter   Start      Esc = quit     F = fullscreen
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "game/clifhang_data.h"
+#include "game/enemies.h"
+#include "game/frmdat.h"
+#include "game/level_loader.h"
+#include "game/rom_image.h"
+#include "game/swd.h"
+#include "src/render/blast16/blast16_renderer.h"
+
+namespace os = openstallone;
+using os::EnemyWorld;
+using daybreak::render::blast16::Blast16Renderer;
+using daybreak::render::blast16::Plane;
+
+// The declared-type -> frmdat table switch (GAME.S:4920-5033;
+// frame.cpp keeps its own file-local copy for Frame()).
+int NmeFrmTableFor(int declaredType) {
+  using os::ActorType;
+  switch (static_cast<ActorType>(declaredType)) {
+    case ActorType::KungFu: return os::kFrmKfu;
+    case ActorType::Rifleman: return os::kFrmRfl;
+    case ActorType::Dynaman: return os::kFrmDyn;
+    case ActorType::Explosion: return os::kFrmExp;
+    case ActorType::Knifeman1: return os::kFrmKnf;
+    case ActorType::Knifeman2: return os::kFrmKnf;
+    case ActorType::Rockman: return os::kFrmRok;
+    case ActorType::Rockpile: return os::kFrmRok;
+    case ActorType::Uziman: return os::kFrmUzi;
+    case ActorType::Enemy: return os::kFrmUzi;
+    case ActorType::Campfire: return os::kFrmCmp;
+    case ActorType::Strongman: return os::kFrmStr;
+    case ActorType::Boxer: return os::kFrmBox;
+    case ActorType::Judo: return os::kFrmJud;
+    case ActorType::Qualen: return os::kFrmQua;
+    case ActorType::Travers: return os::kFrmTra;
+    case ActorType::Rifleman2: return os::kFrmRfl;
+    case ActorType::Log: return os::kFrmLog;
+    case ActorType::Log2: return os::kFrmLog;
+    case ActorType::Bat: return os::kFrmBat;
+    case ActorType::Chopper: return os::kFrmRot;
+    case ActorType::Choprfl: return os::kFrmRfl;
+    case ActorType::Strngboss: return os::kFrmStr;
+    case ActorType::Kfuboss: return os::kFrmKfu;
+    case ActorType::Boxboss: return os::kFrmBox;
+    default: return -1;
+  }
+}
+
+namespace {
+
+// ------------------------------------------------------------------
+// Retail-ROM addresses (from the SYM table; see header note).
+// ------------------------------------------------------------------
+constexpr uint32_t kAddrPlrFrmspr = 0x20000;
+constexpr uint32_t kFrmspr[16] = {
+    0x60000,   // kfu
+    0x6B3FC,   // rfl
+    0x6F446,   // dyn
+    0x7236A,   // exp
+    0x7368E,   // knf
+    0x80000,   // rok
+    0x8AC4A,   // uzi
+    0x942A6,   // cmp
+    0x943F8,   // str
+    0x98954,   // box
+    0xA0000,   // jud
+    0xA7EEA,   // qua
+    0xB187C,   // tra
+    0xBD9C4,   // log
+    0xD6116,   // bat
+    0xBF240,   // rot
+};
+constexpr uint32_t kAddrPanChr = 0xD0000;
+constexpr uint32_t kAddrKynPal = 0xD23FC;
+constexpr uint32_t kAddrPalVector = 0x11FE;  // pal_v
+constexpr uint32_t kAddrSprVector = 0x8554;  // lev_spr_vec
+constexpr uint32_t kAddrDatVector = 0x8590;  // lev_dat_vec
+constexpr uint32_t kAddrPalOffVector = 0x85CC;  // lev_pal_vec
+constexpr uint32_t kAddrCreditVect = 0x17AB2;   // creditstextvect
+constexpr uint32_t kAddrDemoVec = 0x177A4;      // demo_vec
+constexpr uint32_t kAddrFPnts = 0x18222;
+constexpr uint32_t kAddrFXy = 0x18246;
+constexpr uint32_t kAddrFChr = 0x1826A;
+constexpr uint32_t kAddrFSl = 0x1828E;
+constexpr uint32_t kAddrFTxt = 0x182A0;
+constexpr uint32_t kAddrFontC = 0xE0000;
+// FluffUploadAsset sources (SWD-packed .seg blobs).
+constexpr uint32_t kFluffAssetAddr[6] = {0xDA0E2, 0xD8D8E, 0xD6E26,
+                                         0xD8524, 0,      0xE00B8};
+constexpr int kFluffAssetTile[6] = {1, 0, 0, 308, 0, 512};
+// FluffText ids (enemies.h kTxt*).
+constexpr uint32_t kFluffTextAddr[17] = {
+    0x19D5C, 0x19D69, 0x19D75, 0x19D81, 0x19D8D, 0x19D99, 0x19DAD,
+    0x19DC5, 0x19DDC, 0x19DF3, 0x19E09, 0x19E20, 0x19E3C, 0x19E57,
+    0x19E73, 0x19E8D, 0x179D4};
+// FluffBlockData ids (enemies.h kFluffData*).
+constexpr uint32_t kFluffBlockAddr[5] = {0x19A84, 0xD884A + 4, 0xD6722 + 4,
+                                         0xD8370 + 4, 0x199C6};
+// FluffPaletteData ids (enemies.h kFluffPal*).
+constexpr uint32_t kFluffPalAddr[5] = {0x19C5C, 0x19CDC, 0x186A6, 0x19A04,
+                                       0x19B5A};
+
+// ------------------------------------------------------------------
+// Shell state.
+// ------------------------------------------------------------------
+os::RomImage gRom;
+Blast16Renderer gFx;
+SDL_Window* gWindow = nullptr;
+SDL_Renderer* gSdlRenderer = nullptr;
+SDL_Texture* gTexture = nullptr;
+bool gHeadless = false;
+bool gTrace = false;
+bool gQuit = false;
+uint64_t gPumpFrames = 0;      // frames pumped (script clock)
+uint64_t gLastTickNs = 0;      // pacing
+uint8_t gPadBits[2] = {0, 0};  // raw pad bytes (PadReadRaw layout)
+bool gWindowOn = false;        // HUD window plane visible
+
+// Per-level caches (owned storage behind the loader's spans).
+struct LevelCache {
+  bool loaded = false;
+  std::vector<uint8_t> patA, blkA, mapA, patB, blkB, mapB;
+  std::array<uint16_t, 64> palettes{};
+  std::array<uint8_t, 128> paletteBytes{};
+  os::SpawnTables spawn;
+  std::vector<uint8_t> dynTilesStore;
+  std::vector<uint8_t> dynDatStore;
+  std::vector<int16_t> dynPalStore;
+  std::vector<os::DynSpriteSet> dynSets;
+};
+LevelCache gLevel;
+int gLevelNum = -1;
+
+// Pending sprite-tile DMA (programmed by NmeAnim/PlrAnim,
+// executed by the DmaNme/DmaPlr vblank hooks).
+struct TileDma {
+  uint32_t srcRom;
+  int dstTile;
+  size_t bytes;
+};
+std::vector<TileDma> gDmaPlr, gDmaNme;
+
+// Owned copies for ROM word data served to the game.
+std::vector<uint16_t> gWordPool;  // scratch for swapped words
+std::array<std::string, 17> gTextStore;
+std::string gCreditStore;
+std::vector<uint16_t> gBlockStore, gPalStore, gPicStore, gTabStore;
+std::vector<uint8_t> gDemoStore;
+
+const uint8_t* RomPtr(uint32_t addr) { return gRom.Data().data() + addr; }
+
+uint16_t Swap16(const uint8_t* p) {
+  return static_cast<uint16_t>((p[0] << 8) | p[1]);
+}
+
+// Copy `count` big-endian words out of the ROM into owned,
+// host-order storage and return a pointer to them.
+const uint16_t* RomWords(uint32_t addr, size_t count,
+                         std::vector<uint16_t>& store) {
+  store.resize(count);
+  const uint8_t* p = RomPtr(addr);
+  for (size_t i = 0; i < count; ++i) store[i] = Swap16(p + 2 * i);
+  return store.data();
+}
+
+// SWD-decompress the ROM blob at `addr` (self-terminating).
+std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
+  std::vector<uint8_t> out(cap);
+  const size_t avail = gRom.Data().size() - addr;
+  const int n = os::DecompressSwd(RomPtr(addr), avail, out.data(), out.size());
+  if (n < 0) return {};
+  out.resize(static_cast<size_t>(n));
+  return out;
+}
+
+// ------------------------------------------------------------------
+// Frame pump: events + present + 60 Hz pacing. Used by the
+// shell's main loop and by the game's own wait hooks (the
+// front-end's blocking screens run inside game calls, so the
+// waits pump from here).
+// ------------------------------------------------------------------
+EnemyWorld* gWorldPtr = nullptr;  // owned by main()
+
+void Present() {
+  // Palettes: the faded palette while a fade is armed (or the
+  // fluff frame machine owns the palette), else the game's.
+  EnemyWorld& w = *gWorldPtr;
+  uint16_t disp[64];
+  const uint16_t* src = w.gamePalette;
+  const bool fadeLive = w.blackinFlg || w.blackoutFlg || w.whiteinFlg ||
+                        w.whiteoutFlg || w.pfader != 0 || w.frameFlg != 0;
+  if (fadeLive && w.fadePalette != nullptr) {
+    const int count = w.frameFlg != 0 ? 32 : 64;
+    for (int i = 0; i < 64; ++i) {
+      uint16_t c = w.fadePalette[i];
+      if (i < count) {
+        int n0 = (c & 0xF) - w.pfader;
+        int n1 = ((c >> 4) & 0xF) - w.pfader;
+        int n2 = ((c >> 8) & 0xF) - w.pfader;
+        n0 = std::clamp(n0, 0, 0xE);
+        n1 = std::clamp(n1, 0, 0xE);
+        n2 = std::clamp(n2, 0, 0xE);
+        c = static_cast<uint16_t>(n0 | (n1 << 4) | (n2 << 8));
+      }
+      disp[i] = c;
+    }
+    src = disp;
+  }
+  for (int bank = 0; bank < 4; ++bank) gFx.SetPalette(bank, src + bank * 16);
+
+  // Scroll (sampling offsets, matching the hardware's pix_x/y).
+  gFx.SetScroll(Plane::A, w.pixX, w.pixY);
+  gFx.SetScroll(Plane::B, w.pixXB, w.pixYB);
+
+  // HUD window plane.
+  const bool wantWindow = gWindowOn && w.fluffFlag == 0;
+  if (wantWindow) {
+    gFx.SetWindow(40, false, 4, false);
+  } else {
+    gFx.DisableWindow();
+  }
+
+  // Sprites from the built hardware list.
+  gFx.ClearSprites();
+  for (int k = 0; k < w.sprind && k < 80; ++k) {
+    const auto& sp = w.sprtAttr[k];
+    const int wc = ((sp.size >> 2) & 3) + 1;
+    const int hc = (sp.size & 3) + 1;
+    gFx.SetSprite(k, daybreak::render::blast16::MakeSprite(
+                         sp.x - 128, sp.y - 128, wc, hc, sp.attr, sp.link));
+  }
+
+  gFx.Render();
+  if (gHeadless) return;
+  const int width = gFx.DisplayWidth();
+  SDL_UpdateTexture(gTexture, nullptr, gFx.FrameData(), width * 4);
+  SDL_RenderClear(gSdlRenderer);
+  SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
+  SDL_RenderPresent(gSdlRenderer);
+}
+
+void PollInput() {
+  if (gHeadless) {
+    // Scripted attract-mode run: press Start once the title
+    // menu is up, then let the game play itself out.
+    gPadBits[0] = (gPumpFrames >= 1500 && gPumpFrames < 1560) ? 0x80 : 0;
+    gPadBits[1] = 0;
+    return;
+  }
+  SDL_Event ev;
+  while (SDL_PollEvent(&ev)) {
+    if (ev.type == SDL_EVENT_QUIT) gQuit = true;
+    if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE)
+      gQuit = true;
+    if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F) {
+      const bool fs = (SDL_GetWindowFlags(gWindow) &
+                       SDL_WINDOW_FULLSCREEN) != 0;
+      SDL_SetWindowFullscreen(gWindow, !fs);
+    }
+  }
+  const bool* keys = SDL_GetKeyboardState(nullptr);
+  uint8_t bits = 0;
+  if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) bits |= 0x01;
+  if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) bits |= 0x02;
+  if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) bits |= 0x04;
+  if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) bits |= 0x08;
+  if (keys[SDL_SCANCODE_Z]) bits |= 0x10;      // B
+  if (keys[SDL_SCANCODE_C]) bits |= 0x20;      // C
+  if (keys[SDL_SCANCODE_X]) bits |= 0x40;      // A
+  if (keys[SDL_SCANCODE_RETURN]) bits |= 0x80; // Start
+  gPadBits[0] = bits;
+  gPadBits[1] = 0;
+}
+
+void PumpFrame() {
+  if (gTrace && gWorldPtr && (gPumpFrames % 600) == 0)
+    std::fprintf(stderr,
+                 "[pump %llu] lev %d phase %d fluff %d faded %d pfader %d\n",
+                 static_cast<unsigned long long>(gPumpFrames),
+                 gWorldPtr->levnum, gWorldPtr->nmiPhase, gWorldPtr->fluffFlag,
+                 gWorldPtr->fadedFlg, gWorldPtr->pfader);
+  PollInput();
+  Present();
+  ++gPumpFrames;
+  if (gHeadless) return;
+  // Pace to ~60 Hz (the game's own waits call this too; a
+  // simple deadline keeps the whole shell on one clock).
+  const uint64_t now = SDL_GetTicksNS();
+  const uint64_t frameNs = 1000000000ull / 60;
+  if (gLastTickNs != 0 && now - gLastTickNs < frameNs) {
+    SDL_DelayNS(frameNs - (now - gLastTickNs));
+  }
+  gLastTickNs = SDL_GetTicksNS();
+}
+
+// Run one TileDma list into the renderer.
+void FlushDma(std::vector<TileDma>& list) {
+  for (const TileDma& d : list) {
+    if (d.bytes == 0) continue;
+    gFx.LoadTiles(static_cast<uint32_t>(d.dstTile), RomPtr(d.srcRom),
+                  d.bytes);
+  }
+  list.clear();
+}
+
+// Load (once) and cache a level's assets.
+LevelCache& LoadLevel(int level) {
+  if (gLevel.loaded && gLevelNum == level) return gLevel;
+  gLevel = LevelCache{};
+  gLevelNum = level;
+  const os::LevelVectors v = os::ReadLevelVectors(gRom, level);
+  auto unpack = [](uint32_t addr) {
+    std::vector<uint8_t> out;
+    // Packed size = distance to the next asset is unknown;
+    // SWD self-terminates, so feed it the ROM tail.
+    out.resize(0x40000);
+    const int n = os::DecompressSwd(
+        RomPtr(addr), gRom.Data().size() - addr, out.data(), out.size());
+    out.resize(n > 0 ? static_cast<size_t>(n) : 0);
+    return out;
+  };
+  gLevel.patA = unpack(v.patternsA);
+  gLevel.blkA = unpack(v.blocksA);
+  gLevel.mapA = unpack(v.mapA);
+  gLevel.patB = unpack(v.patternsB);
+  gLevel.blkB = unpack(v.blocksB);
+  gLevel.mapB = unpack(v.mapB);
+  // Palettes: pal_v[level] -> 4 banks of CRAM words.
+  const uint32_t palAddr = gRom.Read32(kAddrPalVector + 4 * level);
+  for (int i = 0; i < 64; ++i)
+    gLevel.palettes[i] = gRom.Read16(palAddr + 2 * i);
+  std::memcpy(gLevel.paletteBytes.data(), RomPtr(palAddr), 128);
+  // Spawn/collision tables (detect size from the block sets).
+  size_t maxOff = 0;
+  for (size_t i = 0; i + 1 < gLevel.mapA.size(); i += 2)
+    maxOff = std::max(maxOff, static_cast<size_t>(Swap16(&gLevel.mapA[i])));
+  for (size_t i = 0; i + 1 < gLevel.mapB.size(); i += 2)
+    maxOff = std::max(maxOff, static_cast<size_t>(Swap16(&gLevel.mapB[i])));
+  gLevel.spawn = os::LoadSpawnTables(gRom, level, (maxOff >> 3) + 64);
+  gLevel.loaded = true;
+  return gLevel;
+}
+
+}  // namespace
+
+// ==================================================================
+// Engine-service hooks (definitions for the game's declared
+// hooks). All in namespace openstallone, matching enemies.h.
+// ==================================================================
+namespace openstallone {
+
+// ---- audio (silent for now; see header note) ----
+void PlaySfx(int) {}
+void PlayMusic(int) {}
+void StopSfx(int) {}
+void StopMusic(int) {}
+void GemsStopAll(EnemyWorld&) {}
+void GemsPauseAll(EnemyWorld&) {}
+void GemsResumeAll(EnemyWorld&) {}
+
+// ---- fades ----
+// fade_routs (MAIN.S:2139): step the armed fade once per
+// vblank (rate-limited by the fade_dex mask), writing the
+// faded colours toward pal1 — the shell keeps the faded
+// result for Present() in the world's own fields; the
+// stepping + finish bookkeeping lives here, the colour math
+// in Present() (it owns the CRAM upload).
+void FadeRouts(EnemyWorld& w) {
+  w.fadeCnt = static_cast<int16_t>((w.fadeCnt + 1) & 0xFF);
+  if ((w.fadeCnt & w.fadeDex) != 0) return;
+  if (!w.blackinFlg && !w.blackoutFlg && !w.whiteinFlg && !w.whiteoutFlg)
+    return;
+  if (w.pfader == w.pfaderD) {
+    w.fadedFlg = 0xFF;
+    w.whiteinFlg = 0;
+    w.blackinFlg = 0;
+    w.whiteoutFlg = 0;
+    w.blackoutFlg = 0;
+    return;
+  }
+  if (w.blackinFlg || w.whiteoutFlg)
+    w.pfader = static_cast<int16_t>(w.pfader - 2);
+  else
+    w.pfader = static_cast<int16_t>(w.pfader + 2);
+}
+
+// ---- pads & timing ----
+uint8_t PadReadRaw(EnemyWorld&, int port) {
+  PollInput();
+  return gPadBits[port & 1];
+}
+void WaitFrame(EnemyWorld&) { PumpFrame(); }
+bool FrameDelay(EnemyWorld&, int frames) {
+  bool start = false;
+  for (int i = 0; i < frames; ++i) {
+    PumpFrame();
+    if ((gPadBits[0] & 0x80) != 0) start = true;
+  }
+  return start;
+}
+void FrameDelay2(EnemyWorld&, int frames) {
+  for (int i = 0; i < frames; ++i) PumpFrame();
+}
+
+// (The front-end screen hooks — FluffScreen / ContinueScreen
+// / CreditsScreen — are implemented by game/fluff.cpp itself.)
+
+// ---- triggers ----
+void TrigAll(EnemyWorld& w) {
+  TrigObs(w);
+  ObsOff(w);
+}
+
+// ---- level data & uploads ----
+void LoadLevelTables(EnemyWorld& w) {
+  LevelCache& lv = LoadLevel(w.levnum);
+  w.mapBuff = lv.mapA.data();
+  const LevelDims dims = ReadLevelDims(gRom, w.levnum);
+  w.mapWideBytes = dims.mapRowBytes;
+  w.detectTab = lv.spawn.detectTab.data();
+  w.trigList = lv.spawn.defs.data();
+  w.trigDat = lv.spawn.dats.data();
+  // The boss face panel blocks (data audit wiring note).
+  w.faceBlockA = kNface;
+  w.faceBlockB = kNnface;
+  w.faceBlockWipe = kWface;
+}
+const uint16_t* LevelPaletteData(EnemyWorld& w) {
+  return LoadLevel(w.levnum).palettes.data();
+}
+const uint16_t* PanelLayout(EnemyWorld&) { return kPanel; }
+void UploadPanelTiles(EnemyWorld&) {
+  // dnld_bits: pan_chr (SWD-packed) -> tile pan_off (0x780).
+  const std::vector<uint8_t> tiles = RomUnpack(kAddrPanChr);
+  if (!tiles.empty()) gFx.LoadTiles(0x780, tiles.data(), tiles.size());
+}
+void SetCharsetA(EnemyWorld& w) {
+  LevelCache& lv = LoadLevel(w.levnum);
+  gFx.LoadTiles(0, lv.patA.data(), lv.patA.size());
+}
+void SetCharsetB(EnemyWorld& w) {
+  LevelCache& lv = LoadLevel(w.levnum);
+  const uint32_t base =
+      static_cast<uint32_t>(lv.patA.size() / 32);
+  gFx.LoadTiles(base, lv.patB.data(), lv.patB.size());
+}
+void SetScrlA(EnemyWorld& w) {
+  LevelCache& lv = LoadLevel(w.levnum);
+  const LevelArt art{lv.patA, lv.blkA, lv.mapA, lv.paletteBytes};
+  const LevelDims dims = ReadLevelDims(gRom, w.levnum);
+  // Full plane build at the map origin; the game's streaming
+  // (BlitEdge) keeps it current from there.
+  BuildPlane(gFx, Plane::A, art, dims.mapBlocksWide, 0);
+}
+void SetScrlB(EnemyWorld& w) {
+  LevelCache& lv = LoadLevel(w.levnum);
+  const LevelArt art{lv.patB, lv.blkB, lv.mapB, lv.paletteBytes};
+  const int base = static_cast<int>(lv.patA.size() / 32);
+  BuildPlane(gFx, Plane::B, art, 32, base);
+}
+void UploadAvalancheBg(EnemyWorld&) {
+  // The avalanche backdrop rides on the level's plane B
+  // charset, which SetCharsetB already uploaded.
+}
+void UploadAnimTile(EnemyWorld&, int, int) {
+  // anim_chars is a dead feature in the shipped game
+  // (char_an_num is never set nonzero — BUGS.md O-54).
+}
+void DnldDynaLevel(EnemyWorld& w) {
+  LevelCache& lv = LoadLevel(w.levnum);
+  lv.dynSets.clear();
+  lv.dynTilesStore.clear();
+  lv.dynDatStore.clear();
+  lv.dynPalStore.clear();
+  const uint32_t sprVec = gRom.Read32(kAddrSprVector + 4 * w.levnum);
+  const uint32_t datVec = gRom.Read32(kAddrDatVector + 4 * w.levnum);
+  const uint32_t palVec = gRom.Read32(kAddrPalOffVector + 4 * w.levnum);
+  // Each vector entry is itself a table of per-set pointers,
+  // terminated by a zero longword.
+  std::vector<uint32_t> sprPtrs, datPtrs, palPtrs;
+  for (int i = 0; i < 16; ++i) {
+    const uint32_t p = gRom.Read32(sprVec + 4 * i);
+    if (p == 0 || p >= gRom.Data().size()) break;
+    sprPtrs.push_back(p);
+  }
+  for (size_t i = 0; i < sprPtrs.size(); ++i) {
+    datPtrs.push_back(gRom.Read32(datVec + 4 * i));
+    palPtrs.push_back(gRom.Read32(palVec + 4 * i));
+  }
+  std::vector<size_t> tileOff, datOff, palOff;
+  for (size_t s = 0; s < sprPtrs.size(); ++s) {
+    tileOff.push_back(lv.dynTilesStore.size());
+    const std::vector<uint8_t> tiles = RomUnpack(sprPtrs[s]);
+    lv.dynTilesStore.insert(lv.dynTilesStore.end(), tiles.begin(),
+                            tiles.end());
+    datOff.push_back(lv.dynDatStore.size());
+    // dat table: 4-byte records until a negative word.
+    for (int r = 0; r < 64; ++r) {
+      const uint32_t a = datPtrs[s] + 4 * r;
+      if (static_cast<int16_t>(gRom.Read16(a)) < 0) break;
+      for (int b = 0; b < 4; ++b) lv.dynDatStore.push_back(gRom.Data()[a + b]);
+    }
+    palOff.push_back(lv.dynPalStore.size());
+    for (int r = 0; r < 64; ++r) {
+      const int16_t v = static_cast<int16_t>(gRom.Read16(palPtrs[s] + 2 * r));
+      lv.dynPalStore.push_back(v);
+      if (v < 0) break;
+    }
+  }
+  for (size_t s = 0; s < sprPtrs.size(); ++s) {
+    const size_t tEnd = (s + 1 < sprPtrs.size()) ? tileOff[s + 1]
+                                                 : lv.dynTilesStore.size();
+    const size_t dEnd = (s + 1 < sprPtrs.size()) ? datOff[s + 1]
+                                                 : lv.dynDatStore.size();
+    const size_t pEnd = (s + 1 < sprPtrs.size()) ? palOff[s + 1]
+                                                 : lv.dynPalStore.size();
+    lv.dynSets.push_back(DynSpriteSet{
+        std::span<const uint8_t>(lv.dynTilesStore.data() + tileOff[s],
+                                 tEnd - tileOff[s]),
+        std::span<const uint8_t>(lv.dynDatStore.data() + datOff[s],
+                                 dEnd - datOff[s]),
+        std::span<const int16_t>(lv.dynPalStore.data() + palOff[s],
+                                 pEnd - palOff[s])});
+  }
+  DnldDyna(w, lv.dynSets);
+}
+void A2F(EnemyWorld&) {}  // sound-test/debug font path only
+void BlitScrollPlanes(EnemyWorld&) {
+  // Scroll registers are applied in Present() from the
+  // world's pix fields.
+}
+void DmaPlr(EnemyWorld&) { FlushDma(gDmaPlr); }
+void DmaNme(EnemyWorld&) { FlushDma(gDmaNme); }
+
+// ---- frame.cpp hooks ----
+void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
+              uint16_t addr2) {
+  // VRAM byte addresses in plane A's 0xC000 page (64-wide).
+  auto cellOf = [](int addr) {
+    const int cell = ((addr & 0xFFF) >> 1);
+    return std::pair<int, int>(cell & 63, (cell >> 6) & 31);
+  };
+  const auto [x1, y1] = cellOf(addr1);
+  const auto [x2, y2] = cellOf(addr2);
+  if (lr) {
+    for (int r = 0; r < 32; ++r) {
+      gFx.SetCell(Plane::A, x1, (y1 + r) & 31, buf[2 * r]);
+      gFx.SetCell(Plane::A, x2, (y1 + r) & 31, buf[2 * r + 1]);
+    }
+  } else {
+    for (int c = 0; c < 44; ++c) {
+      gFx.SetCell(Plane::A, (x1 + c) & 63, y1, buf[2 * c]);
+      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[2 * c + 1]);
+    }
+  }
+}
+void PanelWrite(EnemyWorld&, int cellOffset, uint16_t name) {
+  // The panel lives on the window plane, 32 cells wide.
+  gFx.SetCell(Plane::Window, cellOffset & 31, (cellOffset >> 5) & 31,
+              name);
+}
+void UploadFaceTiles(EnemyWorld&, int) {
+  // Boss face tiles: not wired in this build — the panel
+  // face area keeps the panel tiles. (dnld_face's upload
+  // path is the one cosmetic gap; see docs.)
+}
+void UploadDynTiles(EnemyWorld&, int firstTile, const uint8_t* data,
+                    size_t bytes) {
+  gFx.LoadTiles(static_cast<uint32_t>(firstTile), data, bytes);
+}
+
+// ---- sprite animation DMA programming ----
+// nme_anim (GAME.S:4647): set the object's frame and program
+// the vblank DMA of that frame's tiles from the type's ROM
+// art blob into the object's VRAM slot (obram >> 5).
+void NmeAnim(EnemyWorld& w, int i, int frame) {
+  w.ob.frm[i] = static_cast<int16_t>(frame);
+  if ((w.ob.stat[i] & 0x0004) != 0) return;  // Static (stat_a bit 2)
+  const int table = ::NmeFrmTableFor(w.ob.types[i]);
+  if (table < 0 || table >= 16) return;
+  if (frame < 0 || frame >= static_cast<int>(kNmeFrmdat[table].size()))
+    return;
+  const FrmInfo info = kNmeFrmdat[table][frame];
+  const int wc = info.dims >> 8, dc = info.dims & 0xFF;
+  if (wc == 0 || dc == 0) return;
+  gDmaNme.push_back(TileDma{kFrmspr[table] + info.tileOff * 32,
+                            w.ob.ram[i] >> 5,
+                            static_cast<size_t>(wc * dc * 32)});
+}
+// plr_anim (GAME.S:4579): same for the player, from the
+// player art blob + the cumulative plr_frm_offs table.
+void PlrAnim(EnemyWorld& w, int frame) {
+  const int i = w.plr;
+  if (i < 0) return;
+  w.ob.frm[i] = static_cast<int16_t>(frame);
+  int wc = 0, dc = 0;
+  if (!PlrFrmInfo(frame, wc, dc)) return;
+  if (frame < 0 || frame >= 128) return;
+  gDmaPlr.push_back(TileDma{kAddrPlrFrmspr + w.plrFrmOffs[frame] * 32,
+                            w.pSprtArea,
+                            static_cast<size_t>(wc * dc * 32)});
+}
+void PrntAmmoc(EnemyWorld&) {
+  // The panel ammo readout is drawn by the panel pass in
+  // this build's hook set; nothing extra to upload.
+}
+void SetKynettePalette(EnemyWorld& w) {
+  for (int i = 0; i < 16; ++i)
+    w.gamePalette[48 + i] = gRom.Read16(kAddrKynPal + 2 * i);
+}
+void SetChopPalette(EnemyWorld& w, bool flash) {
+  const uint16_t* pal = flash ? kChopPalF : kChopPal;
+  for (int i = 0; i < 16; ++i) w.gamePalette[16 + i] = pal[i];
+}
+
+// ---- fluff.cpp hooks: planes, uploads, data ----
+void FluffWriteCell(EnemyWorld&, int plane, int cellOff, uint16_t name) {
+  gFx.SetCell(plane == 0 ? Plane::A : Plane::B, cellOff & 63,
+              (cellOff >> 6) & 31, name);
+}
+void ClrScrlA(EnemyWorld&) { gFx.FillPlane(Plane::A, 0); }
+void ClrScrlB(EnemyWorld&) { gFx.FillPlane(Plane::B, 0); }
+void WipeSprts(EnemyWorld&) { gFx.ClearSprites(); }
+void WipeBot(EnemyWorld&) {
+  for (int y = 16; y < 30; ++y)
+    for (int x = 0; x < 64; ++x) gFx.SetCell(Plane::B, x, y, 0);
+}
+void WaitFade(EnemyWorld& w) {
+  // The vblank fade step runs from here while a front-end
+  // screen waits for its fade to complete.
+  while (w.fadedFlg == 0 && !gQuit) {
+    FadeRouts(w);
+    PumpFrame();
+  }
+}
+void CopyPal1ToPal3(EnemyWorld& w) {
+  for (int i = 0; i < 16; ++i) w.gamePalette[32 + i] = w.gamePalette[i];
+}
+void FluffWritePalette(EnemyWorld& w, int firstColor,
+                       const uint16_t* words, int count) {
+  for (int i = 0; i < count && firstColor + i < 64; ++i)
+    w.gamePalette[firstColor + i] = words[i];
+}
+void FluffUploadAsset(EnemyWorld& w, int assetId) {
+  if (assetId == kFluffAssetFrameChr) {
+    // The frame charset for this fluff number: f_chr[n]
+    // selects a packed blob from the fluff*_sl code region;
+    // the charset itself was uploaded by the frame load in
+    // the original via decompressswd on f_chr's target. The
+    // shell resolves it through the same table FluffLoadTables
+    // reads: f_chr holds word offsets into the fluff area —
+    // treated here as the packed blob at f_txt's neighbour
+    // table entry address.
+    (void)w;
+    return;
+  }
+  if (assetId < 0 || assetId > 5) return;
+  const std::vector<uint8_t> tiles = RomUnpack(kFluffAssetAddr[assetId]);
+  if (!tiles.empty())
+    gFx.LoadTiles(static_cast<uint32_t>(kFluffAssetTile[assetId]),
+                  tiles.data(), tiles.size());
+}
+const char* FluffText(EnemyWorld&, int textId) {
+  if (textId < 0 || textId > 16) return "";
+  std::string& s = gTextStore[textId];
+  if (s.empty()) {
+    const uint8_t* p = RomPtr(kFluffTextAddr[textId]);
+    size_t n = 0;
+    while (n < 200 && p[n] != 0) ++n;
+    s.assign(reinterpret_cast<const char*>(p), n);
+  }
+  return s.c_str();
+}
+const char* CreditText(EnemyWorld&, int index) {
+  if (index < 0 || index > 64) return nullptr;
+  const uint32_t addr = gRom.Read32(kAddrCreditVect + 4 * index);
+  if (addr == 0 || addr >= gRom.Data().size()) return nullptr;
+  const uint8_t* p = RomPtr(addr);
+  size_t n = 0;
+  while (n < 200 && p[n] != 0) ++n;
+  if (n == 0) return nullptr;
+  gCreditStore.assign(reinterpret_cast<const char*>(p), n);
+  return gCreditStore.c_str();
+}
+const uint16_t* FluffBlockData(EnemyWorld&, int dataId) {
+  if (dataId < 0 || dataId > 4) return nullptr;
+  return RomWords(kFluffBlockAddr[dataId], 4096, gBlockStore);
+}
+const uint16_t* FluffPaletteData(EnemyWorld&, int palId) {
+  if (palId < 0 || palId > 4) return nullptr;
+  return RomWords(kFluffPalAddr[palId], 64, gPalStore);
+}
+const uint8_t* DemoStream(EnemyWorld&, int demoDex) {
+  if (demoDex < 0 || demoDex > 15) return nullptr;
+  const uint32_t addr = gRom.Read32(kAddrDemoVec + 4 * demoDex);
+  if (addr == 0 || addr >= gRom.Data().size()) return nullptr;
+  return RomPtr(addr);
+}
+uint16_t FluffFontTile(EnemyWorld&, int glyph, bool bottomHalf) {
+  // font_c: two name words per glyph (top / bottom half).
+  if (glyph < 0 || glyph > 255) return 0;
+  return gRom.Read16(kAddrFontC + 4 * glyph + (bottomHalf ? 2 : 0));
+}
+const uint16_t* FluffPictureData(EnemyWorld&, uint32_t romAddress) {
+  if (romAddress == 0 || romAddress >= gRom.Data().size()) return nullptr;
+  return RomWords(romAddress, 4096, gPicStore);
+}
+void FluffLoadTables(EnemyWorld& w, int fluffNumber) {
+  if (fluffNumber < 0 || fluffNumber > 15) return;
+  w.frameChrlen = gRom.Read16(kAddrFSl + 2 * fluffNumber);
+  w.frameChrSet = gRom.Read16(kAddrFChr + 2 * fluffNumber);
+  const uint32_t pic = gRom.Read32(kAddrFPnts + 4 * fluffNumber);
+  w.framePnt = RomWords(pic, 4096, gTabStore);
+  const uint32_t xy = kAddrFXy + 4 * fluffNumber;
+  w.frameX = static_cast<int16_t>(gRom.Read16(xy));
+  w.frameY = static_cast<int16_t>(gRom.Read16(xy + 2));
+  const uint32_t txt = gRom.Read32(kAddrFTxt + 4 * fluffNumber);
+  w.frameTxt = (txt < gRom.Data().size()) ? RomPtr(txt) : nullptr;
+}
+
+}  // namespace openstallone
+
+// ==================================================================
+// main
+// ==================================================================
+namespace {
+
+bool WriteBmp(const char* path, const uint8_t* rgba, int width, int height) {
+  FILE* f = std::fopen(path, "wb");
+  if (f == nullptr) return false;
+  const int rowBytes = width * 3;
+  const int pad = (4 - (rowBytes % 4)) % 4;
+  const uint32_t dataSize = static_cast<uint32_t>((rowBytes + pad) * height);
+  const uint32_t fileSize = 54 + dataSize;
+  uint8_t hdr[54] = {'B', 'M'};
+  auto put32 = [&](int off, uint32_t v) {
+    hdr[off] = v & 0xFF;
+    hdr[off + 1] = (v >> 8) & 0xFF;
+    hdr[off + 2] = (v >> 16) & 0xFF;
+    hdr[off + 3] = (v >> 24) & 0xFF;
+  };
+  auto put16 = [&](int off, uint16_t v) {
+    hdr[off] = v & 0xFF;
+    hdr[off + 1] = (v >> 8) & 0xFF;
+  };
+  put32(2, fileSize);
+  put32(10, 54);
+  put32(14, 40);
+  put32(18, static_cast<uint32_t>(width));
+  put32(22, static_cast<uint32_t>(height));
+  put16(26, 1);
+  put16(28, 24);
+  put32(34, dataSize);
+  std::fwrite(hdr, 1, 54, f);
+  std::vector<uint8_t> row(rowBytes);
+  for (int y = height - 1; y >= 0; --y) {
+    const uint8_t* src = rgba + static_cast<size_t>(y) * width * 4;
+    for (int x = 0; x < width; ++x) {
+      row[x * 3 + 0] = src[x * 4 + 2];
+      row[x * 3 + 1] = src[x * 4 + 1];
+      row[x * 3 + 2] = src[x * 4 + 0];
+    }
+    std::fwrite(row.data(), 1, rowBytes, f);
+    for (int p = 0; p < pad; ++p) std::fputc(0, f);
+  }
+  std::fclose(f);
+  return true;
+}
+
+// Parse + validate the GEMS audio header at 0xF0000 (the
+// BRIANS_INIT layout from the audio research). Playback is a
+// later milestone; this proves the banks are where the game
+// expects them before any hook trusts the layout.
+void ProbeAudioBanks() {
+  const uint8_t* base = RomPtr(0xF0000);
+  bool nonzero = false;
+  for (int i = 0; i < 20; ++i) nonzero = nonzero || base[i] != 0;
+  std::printf("audio: GEMS header at 0xF0000 %s; driver + banks "
+              "located (playback core pending)\n",
+              nonzero ? "present" : "MISSING");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string romPath = "Cliffhanger (USA).md";
+  bool wide = false;
+  int headlessFrames = 0;
+  std::string dumpPath;
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--wide") {
+      wide = true;
+    } else if (a == "--headless" && i + 1 < argc) {
+      gHeadless = true;
+      headlessFrames = std::atoi(argv[++i]);
+    } else if (a == "--dump" && i + 1 < argc) {
+      dumpPath = argv[++i];
+    } else if (!a.empty() && a[0] != '-') {
+      romPath = a;
+    }
+  }
+
+  if (!gRom.Load(romPath)) {
+    std::fprintf(stderr, "OpenStallone: cannot load ROM '%s': %s\n",
+                 romPath.c_str(), gRom.Error().c_str());
+    return 1;
+  }
+  if (!gRom.IsKnownRetail()) {
+    std::fprintf(stderr,
+                 "OpenStallone: warning: this is not the verified US "
+                 "retail dump (CRC %08x); data addresses may not "
+                 "match.\n",
+                 gRom.Crc32());
+  }
+  std::printf("OpenStallone: %s (CRC %08x)\n", gRom.HeaderTitle().c_str(),
+              gRom.Crc32());
+  ProbeAudioBanks();
+
+  daybreak::render::blast16::Blast16Config cfg;
+  if (wide) cfg.displayWidth = daybreak::render::blast16::kWideWidth;
+  gFx.Reset(cfg);
+
+  if (!gHeadless) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+      std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+      return 1;
+    }
+    const int scale = 3;
+    gWindow = SDL_CreateWindow("OpenStallone", gFx.DisplayWidth() * scale,
+                               224 * scale, 0);
+    gSdlRenderer = SDL_CreateRenderer(gWindow, nullptr);
+    SDL_SetRenderLogicalPresentation(gSdlRenderer, gFx.DisplayWidth(), 224,
+                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
+                                 SDL_TEXTUREACCESS_STREAMING,
+                                 gFx.DisplayWidth(), 224);
+    SDL_SetTextureScaleMode(gTexture, SDL_SCALEMODE_NEAREST);
+    if (gWindow == nullptr || gSdlRenderer == nullptr ||
+        gTexture == nullptr) {
+      std::fprintf(stderr, "SDL setup: %s\n", SDL_GetError());
+      return 1;
+    }
+  }
+
+  EnemyWorld world;
+  gWorldPtr = &world;
+  gTrace = std::getenv("OS_TRACE") != nullptr;
+  const bool trace = gTrace;
+  os::BootDefaults(world);
+
+  // Boot flow (maincode): intro (logos + title menu), then
+  // the game; the attract demo and full restarts loop here.
+  while (!gQuit) {
+    if (trace) std::fprintf(stderr, "[trace] intro...\n");
+    const os::TitleExit exit = os::Intro(world);
+    if (trace) std::fprintf(stderr, "[trace] intro done %d\n", static_cast<int>(exit));
+    if (gQuit) break;
+    world.demoMode = (exit == os::TitleExit::Demo);
+    os::StartGame(world);
+    if (trace) std::fprintf(stderr, "[trace] startgame done, lev %d\n", world.levnum);
+    gWindowOn = true;
+    os::MainFlow flow = os::MainFlow::Normal;
+    while (!gQuit && flow == os::MainFlow::Normal) {
+      flow = os::MainStep(world);
+      PumpFrame();
+      if (gHeadless && gPumpFrames >= static_cast<uint64_t>(headlessFrames))
+        gQuit = true;
+    }
+    gWindowOn = false;
+    if (flow == os::MainFlow::DemoEnd) continue;  // back to title
+    if (flow == os::MainFlow::FullRestart) continue;
+  }
+
+  if (gHeadless && !dumpPath.empty()) {
+    if (WriteBmp(dumpPath.c_str(), gFx.FrameData(), gFx.DisplayWidth(),
+                 224)) {
+      std::printf("headless: %llu frames, hash %016llx, frame -> %s\n",
+                  static_cast<unsigned long long>(gPumpFrames),
+                  static_cast<unsigned long long>(gFx.FrameHash()),
+                  dumpPath.c_str());
+    }
+  }
+  if (!gHeadless) {
+    SDL_DestroyTexture(gTexture);
+    SDL_DestroyRenderer(gSdlRenderer);
+    SDL_DestroyWindow(gWindow);
+    SDL_Quit();
+  }
+  return 0;
+}

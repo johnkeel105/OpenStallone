@@ -23,3 +23,10 @@ target_compile_features(daybreak_blast16 PUBLIC cxx_std_20)
 add_subdirectory(game)
 add_subdirectory(tools/romtest)
 add_subdirectory(tools/enemytest)
+
+# The playable application (needs SDL3; skip with
+# -DOPENSTALLONE_APP=OFF for the tools-only build).
+option(OPENSTALLONE_APP "Build the OpenStallone application" ON)
+if(OPENSTALLONE_APP)
+  add_subdirectory(app)
+endif()

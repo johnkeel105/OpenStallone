@@ -22,7 +22,6 @@ void openstallone::UploadFaceTiles(EnemyWorld&, int) {}
 void openstallone::UploadDynTiles(EnemyWorld&, int, const uint8_t*, size_t) {}
 void openstallone::StopSfx(int) {}
 void openstallone::PlaySfx(int) {}
-void openstallone::DarkFader(EnemyWorld&) {}
 int g_lastAnim[16];
 void openstallone::NmeAnim(EnemyWorld&, int i, int frame) {
   g_lastAnim[i] = frame;

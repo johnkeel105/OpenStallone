@@ -1425,6 +1425,12 @@ void SetBlackout(EnemyWorld& w, int dex, int dir) {
   w.pfaderD = static_cast<int16_t>(dir);
 }
 
+// dark_fader (MAIN.S:2057): fade to black — set_blackout
+// with fade_dex 3 and the def_blackout target (16). (The
+// MAIN.S slice counted the row ported via the setter but
+// never emitted the wrapper; added at shell integration.)
+void DarkFader(EnemyWorld& w) { SetBlackout(w, 3, 16); }
+
 void SetWhiteout(EnemyWorld& w, int dex, int dir) {
   w.fadeDex = static_cast<int16_t>(dex);
   w.fadeCnt = 0;
