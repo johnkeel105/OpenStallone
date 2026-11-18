@@ -325,7 +325,16 @@ void PumpFrame() {
                  gWorldPtr->levnum, gWorldPtr->nmiPhase, gWorldPtr->fluffFlag,
                  gWorldPtr->fadedFlg, gWorldPtr->pfader);
   PollInput();
+  // The vblank service tick (v_blank): pad reads with
+  // debounce, the GEMS sfx/music dispatch, the sprite DMA
+  // flushes, the panel dump and the fluff fade step. The
+  // game code was written expecting the shell to run this
+  // once per frame (see VBlankService's header in
+  // game/main.cpp); without it the front-end never sees a
+  // pad press and sprite tiles never reach the renderer.
+  if (gWorldPtr) os::VBlankService(*gWorldPtr);
   Present();
+
   // Audio: render this frame's slice of sound (53267 Hz /
   // 60 fps, fractionally accumulated). Headless runs render
   // and discard, so the sound driver's state advances exactly
@@ -441,12 +450,29 @@ void FadeRouts(EnemyWorld& w) {
     w.blackinFlg = 0;
     w.whiteoutFlg = 0;
     w.blackoutFlg = 0;
+    // On hardware the fader writes into CRAM, so when a fade
+    // completes its target palette IS the live palette from
+    // then on. Mirror that: adopt the completed palette as
+    // the world's standing palette, or Present() falls back
+    // to whatever stale colours the gameplay palette holds
+    // (on the title screen: black text banks).
+    if (w.fadePalette != nullptr && w.fadePalette != w.gamePalette) {
+      const int count = w.frameFlg != 0 ? 32 : 64;
+      for (int i = 0; i < count; ++i) w.gamePalette[i] = w.fadePalette[i];
+    }
     return;
   }
-  if (w.blackinFlg || w.whiteoutFlg)
+  // Direction follows fade_routs' priority chain (MAIN.S:2113):
+  // blackin steps down, then blackout up, whitein up, whiteout
+  // down — NOT a flag OR: when a fade-out is armed while a
+  // fade-in is still flagged (death during the start fade-in),
+  // the chain still steps toward the CURRENT pfader_d.
+  if (w.blackinFlg)
     w.pfader = static_cast<int16_t>(w.pfader - 2);
-  else
+  else if (w.blackoutFlg || w.whiteinFlg)
     w.pfader = static_cast<int16_t>(w.pfader + 2);
+  else if (w.whiteoutFlg)
+    w.pfader = static_cast<int16_t>(w.pfader - 2);
 }
 
 // ---- pads & timing ----
@@ -495,9 +521,14 @@ const uint16_t* LevelPaletteData(EnemyWorld& w) {
 }
 const uint16_t* PanelLayout(EnemyWorld&) { return kPanel; }
 void UploadPanelTiles(EnemyWorld&) {
-  // dnld_bits: pan_chr (SWD-packed) -> tile pan_off (0x780).
-  const std::vector<uint8_t> tiles = RomUnpack(kAddrPanChr);
-  if (!tiles.empty()) gFx.LoadTiles(0x780, tiles.data(), tiles.size());
+  // dnld_bits (MAIN.S:709): a RAW word copy of pan_chr
+  // (panel2.seg is stored uncompressed) — 128 tiles, 4096
+  // bytes — to pan_cbase (tile pan_off 0x780). An earlier
+  // version SWD-decompressed it; the decompressor rightly
+  // failed on raw data and the panel never appeared (P-12).
+  const std::span<const uint8_t> rom = gRom.Data();
+  if (kAddrPanChr + 4096 <= rom.size())
+    gFx.LoadTiles(0x780, rom.data() + kAddrPanChr, 4096);
 }
 void SetCharsetA(EnemyWorld& w) {
   LevelCache& lv = LoadLevel(w.levnum);
@@ -691,10 +722,10 @@ void WipeBot(EnemyWorld&) {
     for (int x = 0; x < 64; ++x) gFx.SetCell(Plane::B, x, y, 0);
 }
 void WaitFade(EnemyWorld& w) {
-  // The vblank fade step runs from here while a front-end
-  // screen waits for its fade to complete.
+  // The fade steps inside the vblank service, which
+  // PumpFrame now runs once per frame; just pump until the
+  // fader reports completion.
   while (w.fadedFlg == 0 && !gQuit) {
-    FadeRouts(w);
     PumpFrame();
   }
 }
@@ -942,7 +973,11 @@ int main(int argc, char** argv) {
     gWindowOn = true;
     os::MainFlow flow = os::MainFlow::Normal;
     while (!gQuit && flow == os::MainFlow::Normal) {
-      flow = os::MainStep(world);
+      // MainPhase, not MainStep: the phase machine owns the
+      // death/resurrect, level-change and game-over flows —
+      // calling the phase-0 step directly wedges the game in
+      // the resurrect phase after the first death (P-13).
+      flow = os::MainPhase(world);
       PumpFrame();
       if (gHeadless && gPumpFrames >= static_cast<uint64_t>(headlessFrames))
         gQuit = true;
