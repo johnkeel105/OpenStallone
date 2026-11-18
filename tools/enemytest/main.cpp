@@ -15,58 +15,17 @@ void openstallone::PlayMusic(int) {}
 void openstallone::PlrAnim(EnemyWorld&, int) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
 void openstallone::SetChopPalette(EnemyWorld&, bool) {}
-void openstallone::DoCampfire(EnemyWorld&) {}
-void openstallone::Waterdeath(EnemyWorld&) {}
-bool openstallone::PlrHurt(EnemyWorld&) { return false; }
-void openstallone::ClimbOff(EnemyWorld&) {}
-void openstallone::ClimbOn(EnemyWorld&) {}
-void openstallone::OffEdge(EnemyWorld&) {}
-void openstallone::Keel(EnemyWorld&) {}
-bool openstallone::JtHoh(EnemyWorld&) { return false; }
-void openstallone::J_Ud(EnemyWorld&) {}
-void openstallone::JfLr(EnemyWorld&) {}
-void openstallone::Attack(EnemyWorld&) {}
-void openstallone::Pickup(EnemyWorld&) {}
-void openstallone::Block(EnemyWorld&) {}
-void openstallone::Climb(EnemyWorld&) {}
-void openstallone::DoGun(EnemyWorld&) {}
-void openstallone::DoKnife(EnemyWorld&) {}
-void openstallone::EdgeTeeter(EnemyWorld&) {}
-void openstallone::Bulldozer(EnemyWorld&) {}
-bool openstallone::TstDButtonA(EnemyWorld&) { return false; }
-bool openstallone::TstDButtonB(EnemyWorld&) { return false; }
-bool openstallone::TstDButtonC(EnemyWorld&) { return false; }
-bool openstallone::TstButtonA(EnemyWorld&) { return false; }
-bool openstallone::TstButtonB(EnemyWorld&) { return false; }
-bool openstallone::TstButtonC(EnemyWorld&) { return false; }
-bool openstallone::TstPickup(EnemyWorld&) { return false; }
-bool openstallone::TstGun(EnemyWorld&) { return false; }
-bool openstallone::TstKnife(EnemyWorld&) { return false; }
-bool openstallone::SetSuprkick(EnemyWorld&) { return false; }
-void openstallone::SetPunch(EnemyWorld&) {}
-void openstallone::SetKick(EnemyWorld&) {}
-void openstallone::SetBlock(EnemyWorld&) {}
-void openstallone::ClrKnifegun(EnemyWorld&) {}
-void openstallone::WalkRte(EnemyWorld&) {}
-void openstallone::WalkLft(EnemyWorld&) {}
-void openstallone::WalkUp(EnemyWorld&) {}
-void openstallone::WalkDn(EnemyWorld&) {}
-bool openstallone::TstOnLadd1(EnemyWorld&) { return false; }
-bool openstallone::TstOnLadd2(EnemyWorld&) { return false; }
 void openstallone::SetPDefault(EnemyWorld&) {}
-void openstallone::MvPL2(EnemyWorld&, int, int) {}
-void openstallone::MvPR2(EnemyWorld&, int, int) {}
-bool openstallone::TstTeeter(EnemyWorld&) { return false; }
-bool openstallone::TstLand(EnemyWorld&) { return true; }
-bool openstallone::TstWater(EnemyWorld&) { return false; }
-bool openstallone::TstObsticle(EnemyWorld&) { return false; }
-void openstallone::SetWaterdeath(EnemyWorld&) {}
-bool openstallone::Test4Plr(EnemyWorld&, int) { return false; }
-bool openstallone::TstHoles2(EnemyWorld&) { return false; }
-void openstallone::MvPL1(EnemyWorld&, int) {}
-void openstallone::MvPR1(EnemyWorld&, int) {}
-void openstallone::MvPUlft(EnemyWorld&, int) {}
-void openstallone::MvPDlft(EnemyWorld&, int) {}
+void openstallone::Mj2(EnemyWorld&) {}
+void openstallone::PrntAmmoc(EnemyWorld&) {}
+void openstallone::BlitEdge(EnemyWorld&, const uint16_t*, bool, uint16_t, uint16_t) {}
+void openstallone::PanelWrite(EnemyWorld&, int, uint16_t) {}
+void openstallone::UploadFaceTiles(EnemyWorld&, int) {}
+void openstallone::UploadDynTiles(EnemyWorld&, int, const uint8_t*, size_t) {}
+bool openstallone::PlrFrmInfo(int, int&, int&) { return false; }
+bool openstallone::NmeFrmInfo(int, int, int&, int&) { return false; }
+void openstallone::StopSfx(int) {}
+void openstallone::AnimWalk(EnemyWorld&) {}
 int32_t openstallone::LevScorMul(int32_t v) { return v; }
 void openstallone::PlaySfx(int) {}
 void openstallone::KillSfx() {}

@@ -27,6 +27,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
+
+#include "game/enemies.h"
 
 #include "src/render/blast16/blast16_renderer.h"
 
@@ -98,5 +101,31 @@ void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
 // composite path is BuildPlane for both planes.
 void BuildLevelBackground(daybreak::render::blast16::Blast16Renderer& renderer,
                           const LevelArt& art);
+
+// The level spawn/collision tables (MAIN.S set_tables):
+// detect_v / trig_v / trig_dat_v are three more ROM pointer
+// vectors, 15 entries each (levels 0-14; the graphics vectors
+// above only cover 13). detect_tab is the per-block collision
+// attribute table the DETECT.S probes index by (block word
+// >> 3); trigger_tab / trigger_tab_dat are the level's spawn
+// list and its parallel data list (TRIGEQUS.S layouts).
+inline constexpr size_t kDetectVector = 0x132a;
+inline constexpr size_t kTrigVector = 0x1366;
+inline constexpr size_t kTrigDatVector = 0x13a2;
+inline constexpr int kTableLevelCount = 15;
+
+// One level's spawn tables, copied out of the ROM. The spawn
+// list runs to its pal/typ == 0xFF/0xFF terminator; the data
+// list is parsed for the same count. detectTab holds the
+// first detectBytes bytes of the attribute table (callers
+// size it from the level's block sets: index max is the
+// largest block byte offset >> 3).
+struct SpawnTables {
+  std::vector<uint8_t> detectTab;
+  std::vector<TriggerDef> defs;
+  std::vector<TriggerDat> dats;
+};
+SpawnTables LoadSpawnTables(const RomImage& rom, int level,
+                            size_t detectBytes);
 
 }  // namespace openstallone

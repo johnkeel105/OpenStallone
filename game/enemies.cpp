@@ -170,7 +170,7 @@ void AddNmeScore(EnemyWorld& w, int i) {
 
 void BossClr(EnemyWorld& w) {
   w.bossOn = false;
-  w.newNmePan = true;
+  w.nmePanState = 1;
 }
 
 void ChangeLev(EnemyWorld& w) {
@@ -963,8 +963,8 @@ bool InZLimits(const EnemyWorld& w, int i) {
 bool PlrFacing(const EnemyWorld& w, int i) {
   if (w.plr < 0) return false;
   const bool flip = HiBit(w.ob.stat[w.plr], obstat::XFlip);
-  if (GetObX(w, w.plr) < GetObX(w, i)) return flip;
-  return !flip;
+  if (GetObX(w, w.plr) < GetObX(w, i)) return !flip;
+  return flip;
 }
 
 // ---- Master AI engine ----
@@ -4306,7 +4306,7 @@ void Nr40Chopper(EnemyWorld& w, int i) {
     w.chopPhase = kCWait;
     SetNmeAnim2(w, i, kAnim_rot_anm, kAnimDel_rot_del);
     DeclareType(w, i);
-    w.newNmePan = true;
+    w.nmePanState = 1;
     w.nmeNumber = 5;
     ob.wid[i] = 0x30;
     ob.hig[i] = 0x40;
@@ -5669,6 +5669,1651 @@ void Fall(EnemyWorld& w) {
   if (!water && TstObsticle(w)) return;
   ob.ypos[i] = ob.feet[i];
   StopFall(w);
+}
+
+// ---- Player combat and weapons (GAME.S) ----
+// The player's hand-to-hand chains (punch/kick/suprkick/block),
+// the gun and knife draw/fire/throw cycles, and the proximity
+// pickup, plus the MAIN.S button tests they all gate on.
+//
+// Conventions inherited from the original:
+//  - The tst_button_* routines are bare `btst` against the pad
+//    byte: they return here as bool "bit is set". Callers in the
+//    original branch on beq for "not pressed", which is the same
+//    test inverted. tst_button_* reads joy1 (held), tst_d_button_*
+//    reads d_joy1 (bits that went down this frame, produced by
+//    Joy1_Read's debounce in MAIN.S).
+//  - The gun/knife/pickup animation stepper (anim/anim_1/3/7)
+//    shares the climb_dex/climb_del counters — that is why those
+//    fields are named for climbing; the original reuses the same
+//    two RAM bytes for every player action animation.
+//  - an_seqfrm sequences are (frame, duration) byte pairs where
+//    negative frames are commands: -1 end, -2..-5 step forward/
+//    back 12/22 px, -32..-39 detection-box setups (dt_end parks
+//    the box via plrdet_end).
+// This section uses SetHiByte/SetLoByte from the anonymous
+// namespace earlier in enemies.cpp, and the already-ported
+// GetDetBase / SetPTect / MoveXFace / MoveXNface / GetFreeOb /
+// PLftRte / PUpDn / Standard.
+
+namespace {
+// Frame equates (GAME.S:24-88).
+inline constexpr int kCbStandFrm = 10, kCbJabFrm = 11,
+                     kCbRightCrossFrm = 12, kCbLeftCrossFrm = 14,
+                     kCbUpperCutFrm = 16, kCbBackhand1Frm = 20,
+                     kCbBackhand2Frm = 21, kCbMiddKickFrm = 23,
+                     kCbHeadKickFrm = 24, kCbBodyKickFrm = 25,
+                     kCbRoundhouseFrm = 26, kCbBlockStndFrm = 37,
+                     kCbBlockCrchFrm = 39, kCbPickupFrm = 63,
+                     kCbSuperKickFrm = 65, kCbDrawGunFrm = 75,
+                     kCbDrawKnifeFrm = 79, kCbSlash1Frm = 81,
+                     kCbSlash2Frm = 83, kCbKnfThrwFrm = 85;
+// gabe_action bits (CLIFHANG.S:588-599).
+inline constexpr uint16_t kCbGabePunch = 16, kCbGabeKick = 32,
+                          kCbGabeBlock = 128, kCbGabeSuper = 1024,
+                          kCbGabePickup = 16384, kCbGabeObject = 32768;
+// Sfx (CLIFHANG.S:97-108). The set_punch chain uses the raw
+// ids 9/10/11 from the source.
+inline constexpr int kSfxHeadKick = 13, kSfxBodyKick = 14,
+                     kSfxSuperKick = 15, kSfxSpinKick = 16,
+                     kSfxPickup = 22, kSfxKnifeSlash = 24;
+inline constexpr int kMaxAmmo = 12;  // max_ammo, CLIFHANG.S:44
+inline constexpr int kKpow1 = 8;     // kpow1 (set_kick charge cap)
+
+// an_seqfrm command bytes (GAME.S: an_end/an_sp*/dt_*).
+inline constexpr int8_t kAnEnd = -1, kAnSp1 = -2, kAnSp2 = -3,
+                        kAnSp3 = -4, kAnSp4 = -5, kDtEnd = -32,
+                        kDt1 = -33, kDt1a = -34, kDt2 = -35,
+                        kDt3 = -36, kDt4 = -37, kDt5 = -38, kDt6 = -39;
+
+// Punch/kick sequences (GAME.S: jab*_seq, bakh_seq,
+// kick*_seq, rndhouse_seq, suprkick_seq).
+inline constexpr int8_t kJab1Seq[] = {kCbStandFrm, 0, kDt1, 0, kCbJabFrm, 6,
+                                      kDtEnd, 0, kAnEnd, 0};
+inline constexpr int8_t kJab2Seq[] = {kCbLeftCrossFrm, 4, kDt1, 0,
+                                      kCbLeftCrossFrm + 1, 8, kDtEnd, 0,
+                                      kCbLeftCrossFrm, 1, kAnEnd, 0};
+inline constexpr int8_t kJab3Seq[] = {kCbRightCrossFrm, 4, kDt1, 0,
+                                      kCbRightCrossFrm + 1, 8, kDtEnd, 0,
+                                      kCbRightCrossFrm, 1, kAnEnd, 0};
+inline constexpr int8_t kJab4Seq[] = {kAnSp3, 0, kCbUpperCutFrm, 4, kDt1a, 0,
+                                      kCbUpperCutFrm + 1, 10, kDtEnd, 0,
+                                      kCbUpperCutFrm, 4, kAnSp4, 0,
+                                      kCbStandFrm, 0, kAnEnd, 0};
+inline constexpr int8_t kBakhSeq[] = {kCbBackhand1Frm, 2, kDt6, 0,
+                                      kCbBackhand2Frm, 3, kCbBackhand1Frm, 1,
+                                      kDtEnd, 0, kCbStandFrm, 0, kAnEnd, 0};
+inline constexpr int8_t kKick1Seq[] = {kCbMiddKickFrm, 3, kDt2, 0,
+                                       kCbHeadKickFrm, 10, kDtEnd, 0,
+                                       kCbMiddKickFrm, 3, kAnEnd, 0};
+inline constexpr int8_t kKick2Seq[] = {kCbMiddKickFrm, 3, kDt3, 0,
+                                       kCbBodyKickFrm, 10, kDtEnd, 0,
+                                       kCbMiddKickFrm, 3, kAnEnd, 0};
+inline constexpr int8_t kRndhouseSeq[] = {kCbRoundhouseFrm, 8, kAnSp1, 0,
+                                          kDt4, 0, kCbRoundhouseFrm + 1, 16,
+                                          kDtEnd, 0, kCbRoundhouseFrm + 2, 6,
+                                          kAnSp2, 0, kCbStandFrm, 0,
+                                          kAnEnd, 0};
+inline constexpr int8_t kSuprkickSeq[] = {
+    kCbSuperKickFrm, 8, kDt5, 0, kCbSuperKickFrm + 1, 6, kAnSp1, 0,
+    kCbSuperKickFrm + 2, 6, kCbSuperKickFrm + 3, 6, kAnSp2, 0,
+    kCbSuperKickFrm + 4, 6, kCbSuperKickFrm + 1, 6, kAnSp1, 0,
+    kCbSuperKickFrm + 2, 6, kCbSuperKickFrm + 3, 6, kAnSp2, 0,
+    kCbSuperKickFrm + 4, 6, kDtEnd, 0, kCbSuperKickFrm, 6, kCbStandFrm, 0,
+    kAnEnd, 0};
+
+// Byte-frame animation lists for the gun/knife/pickup cycles
+// (GAME.S: pup_anim, gun_anim, gun_fire_anim, init_*_anim,
+// knife_s*_anim). -1 terminates.
+inline constexpr int8_t kPupAnim[] = {kCbPickupFrm, kCbPickupFrm + 1,
+                                      kCbPickupFrm + 1, kCbPickupFrm, -1};
+inline constexpr int8_t kGunAnim[] = {kCbDrawGunFrm, kCbDrawGunFrm + 1, -1};
+inline constexpr int8_t kGunFireAnim[] = {
+    kCbDrawGunFrm + 2, kCbDrawGunFrm + 3, kCbDrawGunFrm + 2, kCbDrawGunFrm + 3,
+    kCbDrawGunFrm + 2, kCbDrawGunFrm + 3, kCbDrawGunFrm + 2, kCbDrawGunFrm + 3,
+    -1};
+inline constexpr int8_t kInitGunAnim[] = {kCbDrawGunFrm + 1, -1};
+// knife_s1_anim has no terminator of its own in the source:
+// it runs straight into knife_s2_anim's bytes, so the
+// effective list is slash1 pair then slash2 pair then -1.
+inline constexpr int8_t kKnifeS1Anim[] = {kCbSlash1Frm, kCbSlash1Frm + 1,
+                                          kCbSlash2Frm, kCbSlash2Frm + 1, -1};
+inline constexpr int8_t kKnifeS3Anim[] = {kCbSlash2Frm, kCbKnfThrwFrm, -1};
+inline constexpr int8_t kInitKnifeAnim[] = {kCbDrawKnifeFrm + 1, -1};
+
+// gset_fire (GAME.S, inside do_gun): start firing. When the
+// chopper is up, or ammo remains, it tails into do_gun2.
+void GSetFire(EnemyWorld& w);
+// kset_fire (GAME.S, inside do_knife): start a slash (returns
+// true — the original falls through into do_knife2) or arm a
+// throw (returns false).
+bool KSetFire(EnemyWorld& w);
+// The drawn-weapon "put it away" exits (do_gun .fin / do_knife
+// .fin, the latter after clr_knifegun at the grsf label).
+void GunAway(EnemyWorld& w) {
+  ClrKnifegun(w);
+  PlrAnim(w, kCbDrawGunFrm);
+  w.stutter = 8;
+}
+void KnifeAway(EnemyWorld& w) {
+  ClrKnifegun(w);
+  PlrAnim(w, kCbDrawKnifeFrm);
+  w.stutter = 8;
+}
+// The shared drawn-weapon turn step (do_gun/do_knife .turn):
+// count fire_turn down; at zero put the weapon away.
+// Returns true when the caller should finish (weapon away).
+bool DrawnTurn(EnemyWorld& w, bool knife) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  w.fireTurn = static_cast<uint8_t>(w.fireTurn - 1);
+  if (w.fireTurn == 0) {
+    if (knife)
+      KnifeAway(w);
+    else
+      GunAway(w);
+    return true;
+  }
+  if (Joy(w, kJoyLeft))
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+  else if (Joy(w, kJoyRight))
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+  return false;
+}
+}  // namespace
+
+// sub_plr_nrg (DETECT.S:1924): subtract d7 energy from the
+// player. Death when the hit meets either the lethal
+// threshold (plr_nrg) or the remaining energy. Returns the
+// tas outcome: true when dmg >= 8 (or on death).
+bool SubPlrNrg(EnemyWorld& w, int dmg) {
+  Objects& ob = w.ob;
+  const uint8_t d = static_cast<uint8_t>(dmg);
+  if (d >= w.plrNrg || d >= w.plrEnergy) {
+    SetHiBit(ob.stat[w.plr], obstat::Dead, true);
+    w.plrEnergy = 0;
+    w.plrNrg = 0;
+    PlaySfx(kSfxDieYell);
+    return true;
+  }
+  w.plrEnergy = static_cast<uint8_t>(w.plrEnergy - d);
+  return d >= 8;
+}
+
+// tst_button_a/b/c (MAIN.S:1815): is the (remappable) button
+// bit set in the held pad byte?
+bool TstButtonA(EnemyWorld& w) { return (w.joy1 >> w.buttonA) & 1; }
+bool TstButtonB(EnemyWorld& w) { return (w.joy1 >> w.buttonB) & 1; }
+bool TstButtonC(EnemyWorld& w) { return (w.joy1 >> w.buttonC) & 1; }
+// tst_d_button_a/b/c (MAIN.S:1806): same test against
+// d_joy1, the newly-pressed bits from the debounce.
+bool TstDButtonA(EnemyWorld& w) { return (w.dJoy1 >> w.buttonA) & 1; }
+bool TstDButtonB(EnemyWorld& w) { return (w.dJoy1 >> w.buttonB) & 1; }
+bool TstDButtonC(EnemyWorld& w) { return (w.dJoy1 >> w.buttonC) & 1; }
+
+// anim (GAME.S): step the byte-frame list at climb_dex.
+// Returns true ("yes") when the list has ended.
+bool Anim(EnemyWorld& w, const int8_t* seq) {
+  const int8_t f = seq[w.climbDex];
+  if (f < 0) return true;
+  PlrAnim(w, f);
+  w.climbDex = static_cast<uint8_t>(w.climbDex + 1);
+  return false;
+}
+// anim_1/anim_3/anim_7: anim gated to every 2nd/4th/8th
+// call by the climb_del counter.
+bool Anim1(EnemyWorld& w, const int8_t* seq) {
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 1);
+  if (w.climbDel) return false;
+  return Anim(w, seq);
+}
+bool Anim3(EnemyWorld& w, const int8_t* seq) {
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 3);
+  if (w.climbDel) return false;
+  return Anim(w, seq);
+}
+bool Anim7(EnemyWorld& w, const int8_t* seq) {
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 7);
+  if (w.climbDel) return false;
+  return Anim(w, seq);
+}
+
+// plrdet_end (GAME.S): park the player's detection box.
+void PlrDetEnd(EnemyWorld& w) { NmeDetEndD0(w, w.plr); }
+
+// change_dir (GAME.S:716): face the way the pad is held.
+void ChangeDir(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  if (Joy(w, kJoyLeft))
+    SetHiBit(ob.stat[w.plr], obstat::XFlip, true);
+  else if (Joy(w, kJoyRight))
+    SetHiBit(ob.stat[w.plr], obstat::XFlip, false);
+}
+
+// an_seqfrm (GAME.S): run one (frame, duration) sequence.
+// punchkick_cmp is the current entry's duration and
+// punchkick_dex the frames spent on it; command bytes are
+// executed in a chain (the original's .retry loop) until a
+// real frame or the end marker is reached.
+void AnSeqfrm(EnemyWorld& w, const int8_t* seq) {
+  if (w.punchkickDex != w.punchkickCmp) {
+    w.punchkickDex = static_cast<uint8_t>(w.punchkickDex + 1);
+    return;
+  }
+  for (;;) {  // .1 / .retry
+    const int idx = w.punchkickCnt * 2;
+    w.punchkickCmp = static_cast<uint8_t>(seq[idx + 1]);
+    w.punchkickDex = 0;
+    const int8_t f = seq[idx];
+    if (f >= 0) {
+      w.punchkickCnt = static_cast<uint8_t>(w.punchkickCnt + 1);
+      PlrAnim(w, f);
+      return;
+    }
+    if (f == kAnEnd) {  // .end
+      w.attackFlg = 0;
+      return;
+    }
+    switch (f) {
+      case kAnSp1: MoveXFace(w, w.plr, 12); break;
+      case kAnSp2: MoveXNface(w, w.plr, 12); break;
+      case kAnSp3: MoveXFace(w, w.plr, 22); break;
+      case kAnSp4: MoveXNface(w, w.plr, 22); break;
+      case kDtEnd: PlrDetEnd(w); break;
+      // dt_1: jab box. dt_1a: uppercut box.
+      case kDt1: GetDetBase(w, w.plr, 0x18, 8, -0x40, 0x18, 0x10); break;
+      case kDt1a: GetDetBase(w, w.plr, 0x0e, 8, -0x4c, 0x0e, 0x28); break;
+      // dt_2: body-kick box. dt_3: head-kick box.
+      case kDt2: GetDetBase(w, w.plr, 0x1e, 8, -0x30, 0x1e, 0x10); break;
+      case kDt3: GetDetBase(w, w.plr, 0x1e, 8, -0x40, 0x1e, 0x18); break;
+      // dt_4: roundhouse box. dt_5: superkick box.
+      case kDt4: GetDetBase(w, w.plr, 0x22, 0, -0x36, 0x22, 0x14); break;
+      case kDt5: GetDetBase(w, w.plr, 0x18, -0x14, -0x1c, 0x40, 0x1c); break;
+      // dt_6: backhand box (d3 itself is negative here).
+      case kDt6: GetDetBase(w, w.plr, -0x20, -0x20, -0x42, 0x28, 0x10); break;
+      default: break;  // an_sp5..7 / dt_7 / dt_8: skipped (.retry)
+    }
+    w.punchkickCnt = static_cast<uint8_t>(w.punchkickCnt + 1);  // .retry
+  }
+}
+
+// an_incfrm (GAME.S:3723): frame-counter stepper — advance
+// punchkick_dex towards the target in d7; on reaching it,
+// move to the next frame (frm+1) until punchkick_cnt meets
+// the limit in d6, which ends the attack. No callers remain
+// in the shipped source; ported as found.
+void AnIncfrm(EnemyWorld& w, int cntLimit, int targetDex) {
+  if (w.punchkickDex != static_cast<uint8_t>(targetDex)) {
+    w.punchkickDex = static_cast<uint8_t>(w.punchkickDex + 1);
+    return;
+  }
+  w.punchkickDex = 0;
+  w.punchkickCnt = static_cast<uint8_t>(w.punchkickCnt + 1);
+  if (w.punchkickCnt == static_cast<uint8_t>(cntLimit)) {
+    w.attackFlg = 0;
+    return;
+  }
+  PlrAnim(w, w.ob.frm[w.plr] + 1);
+}
+
+// set_punch (GAME.S:3260): start a jab, or — when the last
+// jab connected (plr_punching) — chain the combo: alternating
+// crosses by jab_cnt, or a backhand (attack 5) when the pad
+// is held towards the player's back. Ends in clr_punch.
+void SetPunch(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  w.punching = 0xff;
+  if (!w.plrPunching) {
+    w.jabCnt = 0;
+    w.attackFlg = 1;  // .j1
+    PlaySfx(9);
+  } else {
+    w.plrPunching = 0;
+    const bool flip = HiBit(ob.stat[i], obstat::XFlip);
+    const bool toBack = flip ? Joy(w, kJoyRight) : Joy(w, kJoyLeft);
+    if (toBack) {
+      w.attackFlg = 5;  // .set_bakh (no sfx on this branch)
+    } else {
+      w.jabCnt = static_cast<uint8_t>((w.jabCnt + 1) & 3);
+      if (w.jabCnt == 0) {
+        w.attackFlg = 1;  // .j1
+        PlaySfx(9);
+      } else if (w.jabCnt == 1) {
+        w.attackFlg = 3;  // .j2 (cross mapping is swapped, as shipped)
+        PlaySfx(9);
+      } else if (w.jabCnt == 2) {
+        w.attackFlg = 2;  // .j3
+        PlaySfx(10);
+      } else {
+        w.attackFlg = 4;  // .j4
+        PlaySfx(11);
+      }
+    }
+  }
+  ClrPunch(w);  // .clr falls through into clr_punch
+}
+
+// clr_punch (GAME.S:3297).
+void ClrPunch(EnemyWorld& w) {
+  w.punchkickDex = 0;
+  w.punchkickCnt = 0;
+  w.powerKick = 0;
+  w.punching = 0;
+  w.kicking = 0;
+}
+
+// set_kick (GAME.S:3331): start a kick. With B held, each
+// call charges power_kick; at kpow1+1 the charge becomes
+// the spin kick (attack 10) instead. A chained kick
+// (kick_again, armed by do_kick1/2) starts at sequence
+// count 1, and kick_cnt picks body vs head height.
+void SetKick(EnemyWorld& w) {
+  if (w.kickAgain) {
+    w.punchkickCnt = 1;  // .ka
+  } else if (!TstButtonB(w)) {
+    w.punchkickCnt = 0;  // .kick
+    w.kickCnt = 0;
+  } else {
+    w.kicking = 0xff;
+    w.powerKick = static_cast<uint8_t>(w.powerKick + 1);
+    if (w.powerKick >= kKpow1 + 1) {
+      w.attackFlg = 10;  // .str
+      w.punchkickCnt = 0;
+      PlaySfx(kSfxSpinKick);
+      ClrKick(w);
+    }
+    return;  // still charging (or spun, via clr_kick)
+  }
+  // .1
+  w.attackFlg = 8;
+  PlaySfx(kSfxBodyKick);
+  if (w.kickCnt) {
+    w.attackFlg = static_cast<uint8_t>(w.attackFlg + 1);  // 9: head kick
+    PlaySfx(kSfxHeadKick);
+  }
+  ClrKick(w);  // .clr
+}
+
+// clr_kick (GAME.S:3358). Note it does NOT clear
+// punchkick_cnt (clr_punch does) — the kick chain keeps it.
+void ClrKick(EnemyWorld& w) {
+  w.punchkickDex = 0;
+  w.powerKick = 0;
+  w.punching = 0;
+  w.kicking = 0;
+  w.kickAgain = 0;
+}
+
+// set_suprkick (GAME.S:3310): the superkick costs 8 energy
+// (sub_plr_nrg) and needs more than 8 to start. Returns the
+// tas outcome.
+bool SetSuprkick(EnemyWorld& w) {
+  if (static_cast<int8_t>(w.plrEnergy) <= 8) return false;
+  SubPlrNrg(w, 8);
+  w.attackFlg = 0x0b;
+  ClrKick(w);
+  w.punchkickCnt = 0;
+  w.gabeAction = 0;
+  w.gabeAction |= kCbGabeSuper;
+  PlaySfx(kSfxSuperKick);
+  SetPTect(w, w.plr, (2 * 12) + 4, 0x20, 8, 4);
+  return true;
+}
+
+// setclr_punch / setclr_kick (GAME.S): after an attack
+// sequence step, publish the gabe_action word — cleared
+// first, then the punch/kick bit re-set while the attack
+// is still live. (In setclr_kick the and with ~gabe_kick
+// after the clear is a no-op, as shipped.)
+void SetClrPunch(EnemyWorld& w) {
+  w.gabeAction = 0;
+  if (w.attackFlg) w.gabeAction |= kCbGabePunch;
+}
+void SetClrKick(EnemyWorld& w) {
+  w.gabeAction = 0;
+  if (!w.attackFlg) {
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kCbGabeKick);
+    return;
+  }
+  w.gabeAction |= kCbGabeKick;
+}
+
+// attack (GAME.S:3367): dispatch on attack_flg through
+// attack_rout. Entries 0, 6 and 7 are `bra.l 0` in the
+// original — a jump to address 0; they are unreachable
+// through control (it only calls attack with 1..5/8..11
+// live) and are left as a no-op here.
+void Attack(EnemyWorld& w) {
+  switch (w.attackFlg) {
+    case 1: DoJab1(w); break;
+    case 2: DoJab2(w); break;
+    case 3: DoJab3(w); break;
+    case 4: DoJab4(w); break;
+    case 5: DoBakh(w); break;
+    case 8: DoKick1(w); break;
+    case 9: DoKick2(w); break;
+    case 10: DoRoundh(w); break;
+    case 11: DoSuprkick(w); break;
+    default: break;  // bra.l 0 in the original
+  }
+}
+
+// do_jab1..4 / do_bakh (GAME.S:3388): run the jab sequence,
+// then setclr_punch. The backhand also drops plr_punching
+// once the attack has fully ended.
+void DoJab1(EnemyWorld& w) {
+  AnSeqfrm(w, kJab1Seq);
+  SetClrPunch(w);
+}
+void DoJab2(EnemyWorld& w) {
+  AnSeqfrm(w, kJab2Seq);
+  SetClrPunch(w);
+}
+void DoJab3(EnemyWorld& w) {
+  AnSeqfrm(w, kJab3Seq);
+  SetClrPunch(w);
+}
+void DoJab4(EnemyWorld& w) {
+  AnSeqfrm(w, kJab4Seq);
+  SetClrPunch(w);
+}
+void DoBakh(EnemyWorld& w) {
+  AnSeqfrm(w, kBakhSeq);
+  if (!w.attackFlg) w.plrPunching = 0;
+  SetClrPunch(w);
+}
+
+// tst_4_block / tst_4_super (GAME.S): mid-kick traps, only
+// live at the very start of a kick sequence (cnt == 0).
+bool Tst4Block(EnemyWorld& w) {
+  if (w.punchkickCnt) return false;
+  return TstButtonC(w);
+}
+bool Tst4Super(EnemyWorld& w) {
+  if (w.punchkickCnt) return false;
+  if (static_cast<int8_t>(w.plrEnergy) <= 8) return false;
+  return TstButtonA(w);
+}
+
+// do_kick1 / do_kick2 (GAME.S): the block and superkick
+// traps run first; the shared dk2 tail watches for a
+// chained follow-up kick (plr_kicking, cnt >= 5, fresh B)
+// which toggles kick_cnt for the next kick's height.
+void DoKick1(EnemyWorld& w) {
+  if (Tst4Block(w)) {
+    SetBlock2(w);
+    return;
+  }
+  if (Tst4Super(w)) {
+    SetSuprkick(w);
+    return;
+  }
+  AnSeqfrm(w, kKick1Seq);  // dk2
+  SetClrKick(w);
+  if (!w.plrKicking) return;
+  if (w.punchkickCnt < 5) return;
+  if (!TstDButtonB(w)) return;
+  w.plrKicking = 0;
+  w.kickAgain = 0xff;
+  w.kickCnt = static_cast<uint8_t>(w.kickCnt ^ 1);
+}
+void DoKick2(EnemyWorld& w) {
+  if (Tst4Block(w)) {
+    SetBlock2(w);
+    return;
+  }
+  if (Tst4Super(w)) {
+    SetSuprkick(w);
+    return;
+  }
+  AnSeqfrm(w, kKick2Seq);  // dk2
+  SetClrKick(w);
+  if (!w.plrKicking) return;
+  if (w.punchkickCnt < 5) return;
+  if (!TstDButtonB(w)) return;
+  w.plrKicking = 0;
+  w.kickAgain = 0xff;
+  w.kickCnt = static_cast<uint8_t>(w.kickCnt ^ 1);
+}
+// do_roundh (GAME.S): roundhouse — same traps, no chain.
+void DoRoundh(EnemyWorld& w) {
+  if (Tst4Block(w)) {
+    SetBlock2(w);
+    return;
+  }
+  if (Tst4Super(w)) {
+    SetSuprkick(w);
+    return;
+  }
+  AnSeqfrm(w, kRndhouseSeq);
+  SetClrKick(w);
+}
+// do_suprkick (GAME.S:3443): run the superkick sequence;
+// when it ends, drop the gabe_super bit.
+void DoSuprkick(EnemyWorld& w) {
+  AnSeqfrm(w, kSuprkickSeq);
+  if (!w.attackFlg)
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kCbGabeSuper);
+}
+
+// set_block2 (GAME.S): the kick-trap entry to blocking —
+// cancels the attack and stops the spin-kick sfx, then
+// falls into set_block.
+void SetBlock2(EnemyWorld& w) {
+  w.attackFlg = 0;
+  StopSfx(kSfxSpinKick);  // kill spinkick_s
+  SetBlock(w);
+}
+// set_block (GAME.S:3748): enter blocking — refused while
+// a weapon is out, on a ladder, or hand-over-hand.
+void SetBlock(EnemyWorld& w) {
+  if (w.knifeFlg || w.gunFlg || w.onLaddFlg || w.hohFlg) return;  // sbx
+  w.blockFlg = 0xff;
+  w.gabeAction = 0;
+  w.gabeAction |= kCbGabeBlock;
+}
+// block (GAME.S:3760): while B and C are both held, face
+// the pad and show the standing or crouched block frame.
+// Releasing either ends it (via standard).
+void Block(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (!TstButtonB(w) || !TstButtonC(w)) {
+    w.blockFlg = 0;
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kCbGabeBlock);
+    Standard(w);
+    return;
+  }
+  if (Joy(w, kJoyLeft))
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+  else if (Joy(w, kJoyRight))
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+  PlrAnim(w, Joy(w, kJoyDown) ? kCbBlockCrchFrm : kCbBlockStndFrm);
+}
+
+// clr_knifegun (GAME.S:1458): holster both weapons. Note
+// init_gun is SET here (st.b) — the next draw starts from
+// the "already initialised" branch.
+void ClrKnifegun(EnemyWorld& w) {
+  w.gunFlg = 0;
+  w.knifeFlg = 0;
+  w.fireGun = 0;
+  w.gunDrawn = 0;
+  w.initGun = 0xff;
+}
+
+// tst_pickup (GAME.S:925): DETECT has flagged a proximity
+// pickup (on_pickup + pickup_obx/oby/type are set there).
+bool TstPickup(EnemyWorld& w) {
+  if (!w.onPickup) return false;
+  w.pickupFlg = 0xff;
+  w.climbDex = 0;
+  w.climbDel = 0;
+  return true;
+}
+// pickup (GAME.S:941): play the pickup animation; at its
+// third frame, find the flagged object by exact position
+// and type and collect it.
+void Pickup(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  if (Anim3(w, kPupAnim)) {  // .fin
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kCbGabePickup);
+    w.gabeAction |= kCbGabeObject;
+    w.pickupFlg = 0;
+    w.climbDex = 0;
+    w.climbDel = 3;
+    w.initGun = 0;
+    w.fireGun = 0;
+    w.gunDrawn = 0;
+    return;
+  }
+  if (w.climbDel) return;
+  if (w.climbDex != 3) return;
+  for (int s = kMaxObjects - 1; s >= 0; --s) {
+    if (s == w.plr) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    if (ob.xpos[s] != w.pickupObx || ob.ypos[s] != w.pickupOby) continue;
+    if (ob.type[s] != w.pickupType) continue;
+    // .yes: collect it (stat2 is deliberately left alone).
+    ob.stat[s] = 0;
+    ob.stat1[s] = 0;
+    PlaySfx(kSfxPickup);
+    if (w.pickupType == static_cast<int>(ActorType::GunPickup)) {
+      w.gotGun = 0xff;
+      w.gunFlg = 0xff;
+      w.gotKnife = 0;
+      if (!w.chopFlg) {  // .gun: on chopper levels, no ammo grant
+        w.gunAmmo = 0xff;
+        w.ammoCnt = kMaxAmmo;
+        PrntAmmoc(w);
+      }
+    } else if (w.pickupType == static_cast<int>(ActorType::KnifePickup)) {
+      w.knivesDropped = static_cast<uint8_t>(w.knivesDropped - 1);
+      w.gotKnife = 0xff;
+      w.knifeFlg = 0xff;
+      w.gotGun = 0;
+      w.gunAmmo = 0;
+      w.gunFlg = 0;
+      PrntGabex(w);
+    } else {
+      w.gotGun = 0;
+      w.gotKnife = 0;
+    }
+    return;
+  }
+}
+
+// tst_gun (GAME.S:1011).
+bool TstGun(EnemyWorld& w) {
+  if (!w.gotGun) return false;
+  w.gunFlg = 0xff;
+  w.climbDex = 0;
+  w.climbDel = 0;
+  w.gunDrawn = 0;
+  return true;
+}
+// do_gun (GAME.S:1032): the gun cycle — draw (init_gun_anim
+// then gun_anim), hold/fire, turn, or put away.
+void DoGun(EnemyWorld& w) {
+  if (w.fireGun) {
+    DoGun2(w);
+    return;
+  }
+  if (w.gunDrawn) {
+    if (TstDButtonA(w)) {
+      GSetFire(w);
+      return;
+    }
+    if (PLftRte(w)) {
+      DrawnTurn(w, false);
+      return;
+    }
+    if (PUpDn(w)) GunAway(w);
+    return;
+  }
+  if (!w.initGun) {  // .1: draw, first stage
+    if (Anim3(w, kInitGunAnim)) {
+      w.initGun = 0xff;
+      w.gunDrawn = 0xff;
+      w.fireTurn = 8;
+    }
+    return;
+  }
+  // .1a: draw, second stage — ends by firing.
+  if (Anim3(w, kGunAnim)) GSetFire(w);
+}
+namespace {
+// gset_fire (see the forward declaration above).
+void GSetFire(EnemyWorld& w) {
+  w.fireGun = 0xff;
+  w.climbDex = 0;
+  w.climbDel = 3;
+  w.fireTurn = 8;
+  w.gunDrawn = 0xff;
+  w.gunReload = 0;
+  SetBullet(w);
+  if (w.chopFlg) {
+    DoGun2(w);
+    return;
+  }
+  w.ammoCnt = static_cast<uint8_t>(w.ammoCnt - 1);
+  if (w.ammoCnt) {
+    DoGun2(w);
+    return;
+  }
+  // Last round: the gun is spent and put away.
+  w.gunAmmo = 0;
+  w.gotGun = 0;
+  w.gunFlg = 0;
+  w.gotKnife = 0;
+  w.fireGun = 0;
+  PrntGabex(w);
+  w.stutter2 = 8;
+  w.stutter = 8;
+  PlrAnim(w, kCbStandFrm);
+}
+}  // namespace
+// do_gun2 (GAME.S:1097): the firing animation. A fresh A
+// press at frame 7+ arms the reload (and turns the player);
+// at the end, reload refires, otherwise the gun is held
+// (draw_gun_frm+1) and firing stops.
+void DoGun2(EnemyWorld& w) {
+  if (Anim1(w, kGunFireAnim)) {  // .fin
+    if (!w.ammoCnt) {            // .xa
+      w.fireGun = 0;
+      return;
+    }
+    if (w.gunReload) {
+      GSetFire(w);
+      return;
+    }
+    PlrAnim(w, kCbDrawGunFrm + 1);
+    w.fireGun = 0;
+    return;
+  }
+  if (w.climbDex < 7) return;
+  if (!TstDButtonA(w)) return;
+  w.gunReload = 0xff;
+  ChangeDir(w);
+}
+// set_bullet (GAME.S:1134): spawn the player's bullet
+// (type Bullet1) ahead of the gun, direction from facing.
+void SetBullet(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  PlaySfx(kSfxMachineGun);
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  ob.frm[s] = 0;
+  int x = ob.xpos[i];
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat1[s] = 0x0020;
+    ob.stat[s] = 0x1302;
+    x -= 0x1c;
+  } else {
+    ob.stat1[s] = 0x0000;
+    ob.stat[s] = 0x1102;
+    x += 0x14;
+  }
+  ob.xpos[s] = static_cast<int16_t>(x);
+  ob.stat2[s] = 0x6060;
+  if (w.chopFreak) {  // chopper levels: priority + z-tect
+    SetLoBit(ob.stat2[s], obstat2_a::ZTect, true);
+    SetHiBit(ob.stat[s], obstat::Prior, true);
+  }
+  ob.type[s] = static_cast<uint8_t>(ActorType::Bullet1);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Bullet1);
+  ob.ypos[s] = static_cast<int16_t>(ob.ypos[i] - 0x31);
+  ob.feet[s] = ob.feet[i];
+  ob.wid[s] = 0x10;
+  ob.hig[s] = 4;
+  ob.wido[s] = 8;
+  ob.higo[s] = 2;
+  ob.tmp8[s] = ob.tmp8[i];
+  SetHiByte(ob.tmp1[s], 0x28);  // bullet lifetime (nr8)
+  ob.tmp2[s] = 0;
+}
+
+// tst_knife (GAME.S:1335).
+bool TstKnife(EnemyWorld& w) {
+  if (!w.gotKnife) return false;
+  w.knifeFlg = 0xff;
+  w.climbDex = 0;
+  w.climbDel = 0;
+  w.gunDrawn = 0;
+  return true;
+}
+// do_knife (GAME.S:1355): the knife cycle. fire_gun is the
+// shared weapon-state byte: negative (0xff) = slashing,
+// 1 = throwing, 0 = drawn/idle.
+void DoKnife(EnemyWorld& w) {
+  if (static_cast<int8_t>(w.fireGun) < 0) {
+    DoKnife2(w);
+    return;
+  }
+  if (w.fireGun) {
+    DoKnife3(w);
+    return;
+  }
+  if (w.gunDrawn) {
+    if (TstDButtonA(w)) {
+      if (KSetFire(w)) DoKnife2(w);
+      return;
+    }
+    if (PLftRte(w)) {
+      DrawnTurn(w, true);
+      return;
+    }
+    if (PUpDn(w)) KnifeAway(w);
+    return;
+  }
+  if (w.initGun) {  // already initialised: fire at once
+    if (KSetFire(w)) DoKnife2(w);
+    return;
+  }
+  if (Anim3(w, kInitKnifeAnim)) {
+    w.initGun = 0xff;
+    w.gunDrawn = 0xff;
+    w.fireTurn = 8;
+  }
+}
+namespace {
+// kset_fire (see the forward declaration above).
+bool KSetFire(EnemyWorld& w) {
+  w.climbDex = 0;
+  w.climbDel = 7;
+  if (TstButtonB(w)) {  // B held: throw instead of slash
+    w.fireGun = 1;
+    return false;
+  }
+  w.fireGun = 0xff;
+  w.fireTurn = 8;
+  w.gunDrawn = 0xff;
+  w.gunReload = 0;
+  return true;  // falls through into do_knife2
+}
+}  // namespace
+// do_knife2 (GAME.S:1405): the slash. The strike box is
+// live while climb_dex is 2..4 (attack_flg = -2 for the
+// DETECT pass), the slash sfx plays at dex 1 and 3, and a
+// fresh A press at dex 3+ arms the reload/turn.
+void DoKnife2(EnemyWorld& w) {
+  if (Anim7(w, kKnifeS1Anim)) {  // .fin
+    if (w.gunReload) {
+      if (KSetFire(w)) DoKnife2(w);
+      return;
+    }
+    PlrAnim(w, kCbDrawKnifeFrm + 1);
+    w.fireGun = 0;
+    PlrDetEnd(w);
+    w.attackFlg = 0;
+    return;
+  }
+  if (!w.climbDel && (w.climbDex == 1 || w.climbDex == 3))
+    PlaySfx(kSfxKnifeSlash);
+  if (w.climbDex >= 2 && w.climbDex <= 4) {
+    w.attackFlg = static_cast<uint8_t>(-2);
+    GetDetBase(w, w.plr, 0x34, 6, -0x3c, 0x34, 0x20);
+  }
+  if (w.climbDex >= 3 && TstDButtonA(w)) {
+    w.gunReload = 0xff;
+    ChangeDir(w);
+  }
+}
+// do_knife3 (GAME.S:1444): the throw — at climb_dex 2 the
+// knife leaves (set_knf); the knife is then gone.
+void DoKnife3(EnemyWorld& w) {
+  if (Anim7(w, kKnifeS3Anim)) {  // .fin
+    w.fireGun = 0;
+    w.gotKnife = 0;
+    w.knifeFlg = 0;
+    return;
+  }
+  if (w.climbDel) return;
+  if (w.climbDex != 2) return;
+  SetKnf(w);
+}
+// set_knf (GAME.S:1466): spawn the thrown knife (type
+// Knife) ahead of the player. Unlike set_bullet it sets
+// stat2 before the facing test and clears nothing else.
+void SetKnf(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  const int s = GetFreeOb(w);
+  if (s < 0) return;
+  int x = ob.xpos[i];
+  ob.stat2[s] = 0x4020;
+  if (HiBit(ob.stat[i], obstat::XFlip)) {
+    ob.stat1[s] = 0x0020;
+    ob.stat[s] = 0x1302;
+    x -= 0x1c;
+  } else {
+    ob.stat1[s] = 0x0000;
+    ob.stat[s] = 0x1102;
+    x += 0x14;
+  }
+  ob.xpos[s] = static_cast<int16_t>(x);
+  ob.ypos[s] = static_cast<int16_t>(ob.ypos[i] - 0x35);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Knife);
+  ob.types[s] = static_cast<uint16_t>(ActorType::Knife);
+  ob.feet[s] = ob.feet[i];
+  ob.wid[s] = 0x10;
+  ob.hig[s] = 4;
+  ob.wido[s] = 8;
+  ob.higo[s] = 2;
+  ob.tmp8[s] = ob.tmp8[i];
+}
+
+// weap_sfx (GAME.S:582): the shared weapon swing sound.
+void WeapSfx(EnemyWorld& w) {
+  (void)w;
+  PlaySfx(19);  // sfx 19
+}
+
+// ---- Ground movement and in-air steering (GAME.S) ----
+// Fragment for enemies.cpp: append INSIDE namespace
+// openstallone, before its closing brace. Ports the
+// player's ground walks (walk_rte/lft/up/dn), the mv_p_*
+// player-mover family, the in-air steering (jf_lr/j_ud),
+// the level-2 slope helpers, the VRAM edge-address
+// calculators, and the lift-carry nudges (mv_p_l1/r1 and
+// mv_p_ulft/dlft from NMES.S) that move_lift_x/y tail-
+// branch into -- those four retire the MvPL1/MvPR1/
+// MvPUlft/MvPDlft hooks declared in enemies.h.
+//
+// Register conventions of the originals, mapped the same
+// way the already-ported MvPU/MvPD family maps them:
+//   a1 = the player object (obxyfrm + plr), d0 = plr
+//   d7 = speed argument  -> the explicit `spd` parameter
+//   mv_plr_* (no speed in d7) read plr_x_spd / plr_y_spd
+// The DETECT.S feet/sprite tests these routines call are
+// tas-idiom predicates: bmi = "yes". Their bool hooks
+// below return that yes value; each hook comment states
+// what "yes" means for that test.
+
+namespace {
+// joy1 bit indices (CLIFHANG.S: up 0, down 1, left 2,
+// right 3). The header's kJoy* constants carry the same
+// values; a local helper keeps this fragment standalone.
+inline constexpr int kPadUpM = 0, kPadDownM = 1, kPadLeftM = 2,
+                     kPadRightM = 3;
+bool JoyM(const EnemyWorld& w, int bit) { return (w.joy1 >> bit) & 1; }
+
+// mod_feet2 (GAME.S): store `value` as the player's feet
+// and refresh the feet phase bytes. mod_feet2 falls into
+// mod_feet3 + get_feet_x, which is exactly what the
+// already-ported GetFeetFeet computes from feet/xpos.
+void ModFeet2Val(EnemyWorld& w, int i, int value) {
+  w.ob.feet[i] = static_cast<int16_t>(value);
+  GetFeetFeet(w, i);
+}
+
+// ybase (GAME.S): plane-A nametable row base addresses
+// for the scrolling edge calculators. The table in the
+// source is rotated: rows 14/15 wrap to $c000/$c100 (the
+// straight $c000-first version above it is commented
+// out). GAME.S, ybase dc.w block before mod_lr_addrs.
+inline constexpr uint16_t kYBase[16] = {
+    0xc200, 0xc300, 0xc400, 0xc500, 0xc600, 0xc700, 0xc800, 0xc900,
+    0xca00, 0xcb00, 0xcc00, 0xcd00, 0xce00, 0xcf00, 0xc000, 0xc100};
+
+inline constexpr uint16_t kGabeEdgeM = 2048;  // gabe_edge
+inline constexpr int kMaxFallSpdM = 6;        // max_fall_spd
+}  // namespace
+
+// plr_lft_ok (GAME.S): can the player move left without
+// the camera following? Yes when he is more than $92
+// into the map from its left edge. The plr_stop /
+// plr_right check in the source (.1) is DEAD CODE: the
+// lock test that branched to it is commented out and the
+// fall-through path branches over it, so it never runs.
+bool PlrLftOk(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return false;
+  const int16_t d1 =
+      static_cast<int16_t>(w.ob.xpos[i] - w.mapXP);
+  return d1 > 0x92;
+}
+
+// plr_rte_ok (GAME.S): mirror test, $80+$e8 into the map.
+// Its .1 block (plr_stop / plr_left) is dead for the
+// same reason as plr_lft_ok's.
+bool PlrRteOk(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return false;
+  const int16_t d1 =
+      static_cast<int16_t>(w.ob.xpos[i] - w.mapXP);
+  return d1 <= 0x80 + 0xe8;
+}
+
+// mv_p_l (GAME.S): move the player left by spd, gated on
+// plr_lft_ok (re-tested here even when the caller just
+// tested it -- the original tests twice on the
+// mv_plr_lft fall-through path). Sets walk_l.
+void MvPL(EnemyWorld& w, int i, int spd) {
+  if (!PlrLftOk(w)) {
+    ModXX(w);
+    return;
+  }
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] - spd);
+  w.walkL = 0xff;
+  ModXX(w);
+}
+
+// mv_p_r (GAME.S): mirror of mv_p_l. Sets walk_r.
+void MvPR(EnemyWorld& w, int i, int spd) {
+  if (!PlrRteOk(w)) {
+    ModXX(w);
+    return;
+  }
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] + spd);
+  w.walkR = 0xff;
+  ModXX(w);
+}
+
+// mv_p_l2 (GAME.S): unchecked left move (no plr_lft_ok,
+// no walk_l). Declared in enemies.h; defined here.
+void MvPL2(EnemyWorld& w, int i, int spd) {
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] - spd);
+  ModXX(w);
+}
+
+// mv_p_r2 (GAME.S): unchecked right move. Declared in
+// enemies.h; defined here.
+void MvPR2(EnemyWorld& w, int i, int spd) {
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] + spd);
+  ModXX(w);
+}
+
+// mv_p_l2a (GAME.S): plr_lft_ok-gated left move, but
+// unlike mv_p_l it does NOT set walk_l.
+void MvPL2a(EnemyWorld& w, int i, int spd) {
+  if (!PlrLftOk(w)) {
+    ModXX(w);
+    return;
+  }
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] - spd);
+  ModXX(w);
+}
+
+// mv_p_r2a (GAME.S): plr_rte_ok-gated right move, no
+// walk_r (used by the ladder shuffle in walk_rte).
+void MvPR2a(EnemyWorld& w, int i, int spd) {
+  if (!PlrRteOk(w)) {
+    ModXX(w);
+    return;
+  }
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] + spd);
+  ModXX(w);
+}
+
+// mv_p_u1 (GAME.S): unchecked up move by spd. (mv_p_u /
+// mv_p_d / mv_p_u2 / mv_p_d2 are already ported as
+// MvPU/MvPD/MvPU2/MvPD2; mv_p_d is the plr_dn_ok-gated
+// one, mv_p_d1 below is not.)
+void MvPU1(EnemyWorld& w, int i, int spd) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] - spd);
+  ModYY(w);
+}
+
+// mv_p_d1 (GAME.S): unchecked down move by spd (the
+// lift-carry down nudge; mv_plr_dn1 loads plr_y_spd
+// first, the lift path loads it from the lift instead).
+void MvPD1(EnemyWorld& w, int i, int spd) {
+  w.ob.ypos[i] = static_cast<int16_t>(w.ob.ypos[i] + spd);
+  ModYY(w);
+}
+
+// mv_plr_lft (GAME.S): face left and move left at
+// plr_x_spd, gated on plr_lft_ok; falls through into
+// mv_p_l, which tests plr_lft_ok a second time.
+void MvPlrLft(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (!PlrLftOk(w)) {
+    ModXX(w);
+    return;
+  }
+  const int spd = w.plrXSpd;
+  SetHiBit(w.ob.stat[i], obstat::XFlip, true);
+  MvPL(w, i, spd);
+}
+
+// mv_plr_rte (GAME.S): face right and move right at
+// plr_x_spd, gated on plr_rte_ok (tested twice, as in
+// the original fall-through into mv_p_r).
+void MvPlrRte(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (!PlrRteOk(w)) {
+    ModXX(w);
+    return;
+  }
+  const int spd = w.plrXSpd;
+  SetHiBit(w.ob.stat[i], obstat::XFlip, false);
+  MvPR(w, i, spd);
+}
+
+// mv_p_l1 (GAME.S, tail-called by NMES.S move_lift_x):
+// the horizontal lift-carry nudge. Moves the PLAYER at
+// plr_x_spd (move_lift_x stored the lift's x speed
+// there). Unlike mv_p_l there is no plr_lft_ok test;
+// instead there is an absolute screen-space stop at
+// xpos <= $84 and the plr_stop/plr_right gate. Does not
+// touch the player's flip (that is mv_plr_lft1, a
+// different entry the lift code does not use).
+void MvPL1(EnemyWorld& w, int /*lift*/) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (w.plrStop && w.plrRight) return;  // mvx11: no mod_xx
+  if (static_cast<int16_t>(w.ob.xpos[i]) <= 0x84) {
+    ModXX(w);
+    return;
+  }
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] - w.plrXSpd);
+  w.walkL = 0xff;
+  ModXX(w);
+}
+
+// mv_p_r1 (GAME.S, tail-called by NMES.S move_lift_x):
+// the right lift-carry nudge. No position limit at all
+// (asymmetric with mv_p_l1's $84 stop -- kept literal).
+void MvPR1(EnemyWorld& w, int /*lift*/) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (w.plrStop && w.plrLeft) return;  // mvx11: no mod_xx
+  w.ob.xpos[i] = static_cast<int16_t>(w.ob.xpos[i] + w.plrXSpd);
+  w.walkR = 0xff;
+  ModXX(w);
+}
+
+// mv_p_ulft (NMES.S): the up lift-carry nudge. A wrapper
+// that points the mover at the player and falls into
+// mv_p_u1 with d7 = plr_y_spd (set by move_lift_y from
+// the lift's y speed).
+void MvPUlft(EnemyWorld& w, int /*lift*/) {
+  const int i = w.plr;
+  if (i < 0) return;
+  MvPU1(w, i, w.plrYSpd);
+}
+
+// mv_p_dlft (NMES.S): the down lift-carry nudge. The
+// player is only dragged down while his feet are above
+// map_y_p + $128+$38; at or below that the lift moves
+// without him.
+void MvPDlft(EnemyWorld& w, int /*lift*/) {
+  const int i = w.plr;
+  if (i < 0) return;
+  const int16_t d2 =
+      static_cast<int16_t>(w.ob.feet[i] - w.mapYP);
+  if (d2 >= 0x128 + 0x38) return;
+  MvPD1(w, i, w.plrYSpd);
+}
+
+// tst_slope (GAME.S): level 2 is the slope level. While
+// the player's x is left of $d00+$80 he is on the slope.
+// On every other level the routine returns WITHOUT
+// touching slope_flg, so a stale flag survives a level
+// change (kept literal).
+void TstSlope(EnemyWorld& w) {
+  if (w.levnum != 2) return;
+  const int i = w.plr;
+  if (i < 0) return;
+  w.slopeFlg = static_cast<int16_t>(w.ob.xpos[i]) < 0xd00 + 0x80
+                   ? 0xff
+                   : 0;
+}
+
+// double_spd (GAME.S): the z-speed doubler test used by
+// j_ud. Yes on level 2 (the slope level), and on level
+// $a while the bats are on.
+bool DoubleSpd(EnemyWorld& w) {
+  if (w.levnum == 2) return true;
+  if (w.levnum == 0xa && w.batsOn) return true;
+  return false;
+}
+
+// slope_up (GAME.S): the slope z-compensation for a
+// leftward/uphill step of `spd`. slope_eor is a toggle:
+// eor.b #1 flips it on every call and the routine only
+// acts on the calls where it becomes 1, so slopes move
+// the player every OTHER call. Blocked (tst_feet_up
+// yes) aborts after the toggle.
+void SlopeUp(EnemyWorld& w, int spd) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (!w.slopeFlg) return;
+  w.slopeEor = static_cast<uint8_t>(w.slopeEor ^ 1);
+  if (w.slopeEor == 0) return;
+  if (TstFeetUp(w)) return;
+  w.plrYSpd = static_cast<int16_t>(spd);
+  MvPU2(w, i, w.plrYSpd);  // mv_plr_up2
+  ModFeet2Val(w, i, w.ob.feet[i] - w.plrYSpd);
+}
+
+// slope_dn (GAME.S): mirror of slope_up for a
+// rightward/downhill step.
+void SlopeDn(EnemyWorld& w, int spd) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (!w.slopeFlg) return;
+  w.slopeEor = static_cast<uint8_t>(w.slopeEor ^ 1);
+  if (w.slopeEor == 0) return;
+  if (TstFeetDn(w)) return;
+  w.plrYSpd = static_cast<int16_t>(spd);
+  MvPD2(w, i, w.plrYSpd);  // mv_plr_dn2
+  ModFeet2Val(w, i, w.ob.feet[i] + w.plrYSpd);
+}
+
+// fall_edge (GAME.S): the teeter-fall. While the player
+// tips off an edge he falls at the capped gravity rate
+// and drifts sideways (away from the edge, by
+// teeter_side) at walk_lr_spd. Over water he dies
+// instead (set_waterdeath, then clr_mode1).
+void FallEdge(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  GetUndPlr(w, i);
+  if (TstWater(w)) {
+    SetWaterdeath(w);
+    w.climbDex = 0;
+    w.teeterFlg = 0;
+    w.gabeAction =
+        static_cast<uint16_t>(w.gabeAction & ~kGabeEdgeM);
+    ClrMode1(w);
+    return;
+  }
+  if (w.fallDex == 0) {
+    w.fallDex = 4;
+    if (w.plrYSpd != kMaxFallSpdM) w.plrYSpd += 1;
+  }
+  w.fallDex = static_cast<uint8_t>(w.fallDex - 1);
+  MvPD2(w, i, w.plrYSpd);  // mv_plr_dn2
+  const int d7 = w.walkLrSpd;
+  if (w.teeterSide == 0)
+    MvPR2(w, i, d7);
+  else
+    MvPL2(w, i, d7);
+}
+
+// j_ud (GAME.S): in-air z (up/down the screen) steering.
+// Refreshes the under-player grid (via get_und_plr_old,
+// whose feet-based sampling is identical to
+// get_und_plr's), then moves the player and his feet
+// anchor by walk_ud_spd -- doubled where double_spd
+// says yes. The feet step recomputes the speed and the
+// double_spd test from scratch, as the original does.
+void J_Ud(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  GetUndPlr(w, i);  // get_und_plr_old: same sampling
+  if (JoyM(w, kPadUpM)) {
+    if (TstFeetUp(w)) return;  // blocked above
+    w.plrJmoved = 0xff;
+    int d7 = w.walkUdSpd;
+    if (DoubleSpd(w)) d7 = static_cast<int16_t>(d7 << 1);
+    MvPU(w, i, d7);  // mv_p_u
+    int d1 = w.walkUdSpd;
+    if (DoubleSpd(w)) d1 = static_cast<int16_t>(d1 << 1);
+    ModFeet2Val(w, i, w.ob.feet[i] - d1);
+    return;
+  }
+  if (JoyM(w, kPadDownM)) {
+    if (TstFeetDn(w)) return;  // blocked below
+    if (PlrDnOk(w, i)) return;
+    w.plrJmoved = 0xff;
+    int d7 = w.walkUdSpd;
+    if (DoubleSpd(w)) d7 = static_cast<int16_t>(d7 << 1);
+    MvPD(w, i, d7);  // mv_p_d (re-tests plr_dn_ok)
+    int d1 = w.walkUdSpd;
+    if (DoubleSpd(w)) d1 = static_cast<int16_t>(d1 << 1);
+    ModFeet2Val(w, i, w.ob.feet[i] + d1);
+  }
+}
+
+// jf_lr (GAME.S): in-air x steering. Two regimes:
+//  - run_flg set (a running jump): direction is the
+//    player's FACING (xflip), speed is walk_lr_spd, or
+//    3x walk_lr_spd while not falling; slope step 2.
+//  - otherwise direction is the joypad, speed is 2x
+//    walk_lr_spd; slope step 1.
+// A blocked feet test zeroes plr_x_spd and returns.
+// QUIRK (kept): in the non-run regime on level 2, if
+// right is NOT pressed the code branches back to the
+// right-move path anyway (.a -> .rt), so the player
+// drifts right on level 2 with no input.
+void JfLr(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  if (w.pastFeet) return;
+  if (w.runFlg) {
+    if (HiBit(w.ob.stat[i], obstat::XFlip)) {
+      // .jl: facing left
+      if (TstFeetLeft(w)) {
+        w.plrXSpd = 0;
+        return;
+      }
+      int d7 = w.walkLrSpd;
+      if (!w.fallFlg) d7 = static_cast<int16_t>((d7 << 1) + w.walkLrSpd);
+      w.plrXSpd = static_cast<int16_t>(d7);
+      w.plrJmoved = 0xff;
+      MvPlrLft(w);
+      SlopeUp(w, 2);
+      return;
+    }
+    // .jr: facing right
+    if (TstFeetRight(w)) {
+      w.plrXSpd = 0;
+      return;
+    }
+    int d7 = w.walkLrSpd;
+    if (!w.fallFlg) d7 = static_cast<int16_t>((d7 << 1) + w.walkLrSpd);
+    w.plrXSpd = static_cast<int16_t>(d7);
+    w.plrJmoved = 0xff;
+    MvPlrRte(w);
+    SlopeDn(w, 2);
+    return;
+  }
+  // .1: joypad-steered
+  if (JoyM(w, kPadRightM) || w.levnum == 2) {
+    // .rt (level 2 reaches here even with no right
+    // input -- see the quirk note above)
+    if (TstFeetRight(w)) {
+      w.plrXSpd = 0;
+      return;
+    }
+    const int d7 = static_cast<int16_t>(w.walkLrSpd << 1);
+    w.plrXSpd = d7;
+    w.plrJmoved = 0xff;
+    MvPlrRte(w);
+    SlopeDn(w, 1);
+    return;
+  }
+  if (JoyM(w, kPadLeftM)) {
+    if (TstFeetLeft(w)) {
+      w.plrXSpd = 0;
+      return;
+    }
+    const int d7 = static_cast<int16_t>(w.walkLrSpd << 1);
+    w.plrXSpd = d7;
+    w.plrJmoved = 0xff;
+    MvPlrLft(w);
+    SlopeUp(w, 1);
+  }
+}
+
+// walk_rte (GAME.S): one frame of walking right.
+// Branches, in order: hand-over-hand shuffle, ladder
+// shuffle, the plain walk. The plain walk is gated by
+// the camera window (plr_rte_ok's $168 limit is tested
+// here directly), sprite-sprite blocking, the feet
+// tests, plr_stop, edge and hole tests; then either the
+// run branch (run_flg, or a fresh double-press within
+// run_delay frames of standing) or the plain step.
+// Both step paths end in the slope_dn tail with step 2
+// (run) or 1 (walk).
+void WalkRte(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (i < 0) return;
+  if (w.hohFlg) {
+    // .hoh: hand-over-hand shuffle right
+    w.hohFlgr = static_cast<uint8_t>(w.hohFlgr - 1);
+    if (TstHohRight(w)) {
+      Standard(w);
+      return;
+    }
+    HohShuf(w);
+    w.plrXSpd = 1;
+    if (w.climbSdel) return;
+    const int d7 =
+        (w.climbDex == 1 || w.climbDex == 3) ? 0xc : 3;
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+    MvPR2(w, i, d7);
+    return;
+  }
+  if (w.onLaddFlg) {
+    // .clmb: ladder shuffle right
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+    if (TstClimbRight(w)) {
+      Standard(w);
+      return;
+    }
+    if (!PlrRteOk(w)) return;
+    ClimbShuf(w);
+    if (w.climbSdel) return;
+    if (w.climbDex == 0) return;
+    MvPR2a(w, i, 8);
+    return;
+  }
+  SaveRestart(w);
+  // Local ".standard" exit: when up/down is also held
+  // the walk animation plays without a step; otherwise
+  // the player goes to the standard (idle) routine.
+  auto localStandard = [&]() {
+    if (!PUpDn(w)) {
+      Standard(w);
+      return;
+    }
+    AnimWalk(w);
+  };
+  if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) > 0x80 + 0xe8) {
+    localStandard();
+    return;
+  }
+  if (TstS2sRight(w, w.plr)) {
+    // Blocked by another object: face right and stand.
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+    Standard(w);
+    return;
+  }
+  if (TstFeetRight(w)) {
+    localStandard();
+    return;
+  }
+  if (w.plrStop) {
+    localStandard();
+    return;
+  }
+  if (TstEdge(w)) {
+    localStandard();
+    return;
+  }
+  if (TstHoles(w)) return;  // hole fall triggered
+  if (w.runFlg || [&]() {
+        // .z2: run trigger -- a right press already in
+        // l_joy1, repeated within run_delay of standing,
+        // and not on a lift.
+        if (w.onLift) return false;
+        if (w.standCnt > 5) return false;  // run_delay
+        if (!((w.dJoy1 >> kPadRightM) & 1)) return false;
+        if (!((w.lJoy1 >> kPadRightM) & 1)) return false;
+        w.runFlg = 0xff;
+        return true;
+      }()) {
+    // .run (force_run = 1, so the ava_flg2 check is in)
+    if (!w.avaFlg2 && !w.campfireOn && !JoyM(w, kPadRightM)) {
+      Standard(w);
+      return;
+    }
+    // .y1
+    int d1 = static_cast<int16_t>(w.walkLrSpd << 1);
+    if (w.slopeFlg) d1 = static_cast<int16_t>(d1 + w.walkLrSpd);
+    w.plrXSpd = d1;
+    MvPlrRte(w);
+    AnimWalk(w);
+    SlopeDn(w, 2);
+    return;
+  }
+  // .1: the plain step
+  w.lJoy1 = static_cast<uint8_t>(w.joy1);
+  w.standCnt = 0;
+  w.plrXSpd = w.walkLrSpd;
+  MvPlrRte(w);
+  AnimWalk(w);
+  SlopeDn(w, 1);
+}
+
+// walk_lft (GAME.S): mirror of walk_rte. Differences
+// from the right walk, all kept: the camera gate is
+// $92 (plr_lft_ok's limit), the sprite-block exit SETS
+// xflip, the run branch is gated on bats_on2 instead of
+// ava_flg2/campfire, releasing the direction CLEARS
+// run_flg before standard (walk_rte does not), and the
+// run step has NO slope 3x addition (walk_rte's run
+// step is 3x walk_lr_spd on a slope; this one is 2x
+// everywhere). Slope tail is slope_up.
+void WalkLft(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (i < 0) return;
+  if (w.hohFlg) {
+    // .hoh: hand-over-hand shuffle left
+    w.hohFlgl = static_cast<uint8_t>(w.hohFlgl - 1);
+    if (TstHohLeft(w)) {
+      Standard(w);
+      return;
+    }
+    HohShuf(w);
+    w.plrXSpd = 1;
+    if (w.climbSdel) return;
+    const int d7 =
+        (w.climbDex == 1 || w.climbDex == 3) ? 0xc : 3;
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+    MvPL2(w, i, d7);
+    return;
+  }
+  if (w.onLaddFlg) {
+    // .clmb: ladder shuffle left
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+    if (TstClimbLeft(w)) {
+      Standard(w);
+      return;
+    }
+    if (!PlrLftOk(w)) return;
+    ClimbShuf(w);
+    if (w.climbSdel) return;
+    if (w.climbDex == 0) return;
+    MvPL2a(w, i, 8);
+    return;
+  }
+  SaveRestart(w);
+  auto localStandard = [&]() {
+    if (!PUpDn(w)) {
+      Standard(w);
+      return;
+    }
+    AnimWalk(w);
+  };
+  if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) <= 0x92) {
+    localStandard();
+    return;
+  }
+  if (TstS2sLeft(w, w.plr)) {
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+    Standard(w);
+    return;
+  }
+  if (TstFeetLeft(w)) {
+    localStandard();
+    return;
+  }
+  if (w.plrStop) {
+    localStandard();
+    return;
+  }
+  if (TstEdge(w)) {
+    localStandard();
+    return;
+  }
+  if (TstHoles(w)) return;
+  if (w.runFlg || [&]() {
+        if (w.onLift) return false;
+        if (w.standCnt > 5) return false;  // run_delay
+        if (!((w.dJoy1 >> kPadLeftM) & 1)) return false;
+        if (!((w.lJoy1 >> kPadLeftM) & 1)) return false;
+        w.runFlg = 0xff;
+        return true;
+      }()) {
+    // .run
+    if (!w.batsOn2 && !JoyM(w, kPadLeftM)) {
+      w.runFlg = 0;
+      Standard(w);
+      return;
+    }
+    // .y1
+    w.plrXSpd = static_cast<int16_t>(w.walkLrSpd << 1);
+    MvPlrLft(w);
+    AnimWalk(w);
+    SlopeUp(w, 2);
+    return;
+  }
+  // .1: the plain step
+  w.lJoy1 = static_cast<uint8_t>(w.joy1);
+  w.standCnt = 0;
+  w.plrXSpd = w.walkLrSpd;
+  MvPlrLft(w);
+  AnimWalk(w);
+  SlopeUp(w, 1);
+}
+
+// walk_up (GAME.S): one frame of walking up-screen (z).
+// On level 7 the feet test is skipped while ypos <=
+// $140 (the top stretch is open). A blocked step goes
+// to standard unless a diagonal (left/right also held)
+// is being pressed, in which case nothing happens.
+void WalkUp(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  SaveRestart(w);
+  if (TstS2sUp(w, w.plr)) return;  // blocked by an object
+  if (w.levnum == 7 &&
+      static_cast<int16_t>(w.ob.ypos[i]) <= 0x140) {
+    // .ab
+    if (PLftRte(w)) return;
+    Standard(w);
+    return;
+  }
+  if (TstFeetUp(w)) {
+    if (w.avaFlg2) return;
+    if (PLftRte(w)) return;
+    Standard(w);
+    return;
+  }
+  // .1: the step (run doubles the z speed)
+  int d1 = w.walkUdSpd;
+  if (w.runFlg) d1 = static_cast<int16_t>(d1 + w.walkUdSpd);
+  w.plrYSpd = static_cast<int16_t>(d1);
+  MvPU(w, i, w.plrYSpd);  // mv_plr_up
+  if (w.batsOn2) return;
+  if (w.avaFlg2) return;
+  if (PLftRte(w)) return;  // no walk anim on a diagonal
+  AnimWalk(w);
+}
+
+// walk_dn (GAME.S): mirror of walk_up, without the
+// level-7 exception.
+void WalkDn(EnemyWorld& w) {
+  const int i = w.plr;
+  if (i < 0) return;
+  SaveRestart(w);
+  if (TstS2sDn(w, w.plr)) return;  // blocked by an object
+  if (TstFeetDn(w)) {
+    if (w.avaFlg2) return;
+    if (PLftRte(w)) return;
+    Standard(w);
+    return;
+  }
+  // .1: the step (run doubles the z speed)
+  int d1 = w.walkUdSpd;
+  if (w.runFlg) d1 = static_cast<int16_t>(d1 + w.walkUdSpd);
+  w.plrYSpd = static_cast<int16_t>(d1);
+  MvPD(w, i, w.plrYSpd);  // mv_plr_dn
+  if (w.batsOn2) return;
+  if (w.avaFlg2) return;
+  if (PLftRte(w)) return;  // no walk anim on a diagonal
+  AnimWalk(w);
+}
+
+// mod_lr_addrs (GAME.S): the plane-A VRAM word addresses
+// of the left and right scrolling edges (the columns the
+// DMA edge blits write). Pure address arithmetic on
+// map_x_p / map_y_p through the ybase row table, masked
+// into the $c000 nametable page.
+void ModLrAddrs(EnemyWorld& w) {
+  const int yIdx = (w.mapYP & 0xff) >> 4;
+  uint16_t d6 = kYBase[yIdx];
+  uint16_t d5 = d6;
+  const int xOff =
+      ((w.mapXP & 0x1ff) >> 4) << 2;
+  d6 = static_cast<uint16_t>((d6 + xOff) & 0xcfff);
+  w.lEdgeAddr1 = d6;
+  w.lEdgeAddr2 = static_cast<uint16_t>((d6 + 2) & 0xcfff);
+  const int xOff2 =
+      ((static_cast<uint16_t>(w.mapXP + 336) & 0x1ff) >> 4) << 2;
+  d5 = static_cast<uint16_t>((d5 + xOff2) & 0xcfff);
+  w.rEdgeAddr1 = d5;
+  w.rEdgeAddr2 = static_cast<uint16_t>((d5 + 2) & 0xcfff);
+}
+
+// mod_tb_addrs (GAME.S): the top and bottom scrolling
+// edge addresses; the second address of each pair is a
+// full nametable row (+128 words... in address units,
+// +128) below the first.
+void ModTbAddrs(EnemyWorld& w) {
+  const int xOff = ((w.mapXP & 0x1ff) >> 4) << 2;
+  uint16_t d6 = static_cast<uint16_t>(xOff);
+  uint16_t d5 = static_cast<uint16_t>(xOff);
+  const int yIdx = (w.mapYP & 0xff) >> 4;
+  d6 = static_cast<uint16_t>((d6 + kYBase[yIdx]) & 0xcfff);
+  w.tEdgeAddr1 = d6;
+  w.tEdgeAddr2 = static_cast<uint16_t>((d6 + 128) & 0xcfff);
+  const int yIdx2 =
+      (static_cast<uint16_t>(w.mapYP + 240) & 0xff) >> 4;
+  d5 = static_cast<uint16_t>((d5 + kYBase[yIdx2]) & 0xcfff);
+  w.bEdgeAddr1 = d5;
+  w.bEdgeAddr2 = static_cast<uint16_t>((d5 + 128) & 0xcfff);
 }
 
 // nr14: explosion. Plays once and turns off; on chopper
@@ -7379,7 +9024,7 @@ void Nr28Qualen(EnemyWorld& w, int i) {
     GetAiTableEntries(w, i, kAiCont_AI_CONTQUALEN);
     DeclareType(w, i);
     QuaAnim2(w, i, kAnim_qua_stnd_anm);
-    w.newNmePan = true;
+    w.nmePanState = 1;
     w.nmeNumber = 4;
     w.bossPhase = 0;
     w.qualenDead = 0;
@@ -7790,7 +9435,7 @@ void Nr29Travers(EnemyWorld& w, int i) {
     GetAiTableEntries(w, i, kAiCont_AI_CONTTRAVERS);
     TraAnim2(w, i, kAnim_tra_stnd_anm);
     w.traversHit = 0;
-    w.newNmePan = true;
+    w.nmePanState = 1;
     w.nmeNumber = 3;
     w.bossOn = true;
     PlayMusic(kMusicBoss);
@@ -7908,7 +9553,7 @@ bool BossPhaseGate(EnemyWorld& w, int i,
 void Nr47Strngboss(EnemyWorld& w, int i) {
   if (!HiBit(w.ob.stat[i], obstat::Set)) {
     StrInit(w, i);
-    w.newNmePan = true;
+    w.nmePanState = 1;
     w.nmeNumber = 0;
     w.bossPhase = 0;
     w.bossOn = true;
@@ -7941,7 +9586,7 @@ void Nr48Kfuboss(EnemyWorld& w, int i) {
     ob.wido[i] = 8;
     ob.higo[i] = 4;
     KfuAnim2(w, i, kAnim_kfu_stnd_anm);
-    w.newNmePan = true;
+    w.nmePanState = 1;
     w.nmeNumber = 1;
     w.bossPhase = 0;
     w.bossOn = true;
@@ -7979,7 +9624,7 @@ void Nr49Boxboss(EnemyWorld& w, int i) {
       ob.wido[i] = 8;
       ob.higo[i] = 4;
       GetAiTableEntries(w, i, kAiCont_AI_CONTBOXER);
-      w.newNmePan = true;
+      w.nmePanState = 1;
       w.nmeNumber = 2;
       w.bossPhase = 0;
       w.bossOn = true;
@@ -7989,6 +9634,2566 @@ void Nr49Boxboss(EnemyWorld& w, int i) {
     return;
   }
   Nr26Main(w, i);
+}
+
+// =====================================================================
+// DETECT.S — sprite/background and sprite/sprite detection.
+//
+// Cliffhanger's collision file. Two halves:
+//
+//  * Player vs background: get_und_plr* fills the und_plr grid
+//    (6 rows x 5 cols of collision-attribute bytes around the
+//    player) from the level's map_buff through detect_tab, and
+//    the tst_* family pattern-matches that grid — feet stops,
+//    ladder climbs, hand-over-hand rails, holes, water, teeters.
+//
+//  * Sprite vs sprite: every object has a body box (get_x/get_y
+//    over obwh/obwho/obxyoff) and a feet-z band (get_feetz). The
+//    three loops — plr_2_nme_body (blocking + pickups),
+//    plr_2_nme_hit (the player's strike box vs enemies),
+//    nme_2_plr_hit (enemy strike boxes vs the player) and
+//    prj_2_nme_hit (the player's projectiles) — walk all 16
+//    objects, and the sub_*_nrg routines price the damage from
+//    attack_flg / the nme_hit_vals table.
+//
+// The originals signal through the tas yes/no idiom; here the
+// tests return bool (true = the tas-yes / bmi outcome), matching
+// the established port convention. Register pairs in the source
+// (d2/d3 = x range, d4/d5 = y range, d6/d7 = z range) become
+// out-parameters. Original bugs are preserved and flagged in
+// comments; see NOTES.md for the catalogue.
+// =====================================================================
+
+namespace {
+// The und_plr cell the centre of the player's feet sits over:
+// und_bot+2. Most landing tests key off it alone.
+inline int UndBot2(const EnemyWorld& w) { return w.undPlr[kUndBot + 2]; }
+
+// Shared tail of get_und_plr / get_und_plr_old / get_und_plr2
+// (gup1): the sample origin is (x - pxdmod, y - pydmod - $40),
+// gua2 clamps it into the map, then 6 rows of 5 cells are read
+// through detect_tab. Row stride is map_wide, as in the port's
+// GetUndPlr (the original walks mapline_tab; the level data
+// decode keeps the rows uniform).
+void FillUndPlr(EnemyWorld& w, int x, int y) {
+  if (w.mapBuff == nullptr || w.detectTab == nullptr ||
+      w.mapWideBytes <= 0) {
+    for (int k = 0; k < 30; ++k) w.undPlr[k] = kAttrFullSafe;
+    return;
+  }
+  int cx = x - 0x10 - 0x80;  // pxdmod, then gua2's -$80
+  if (cx < 0) cx = 0;
+  const int colByte = (cx >> 4) << 1;
+  int cy = y - 0xc - 0x40 - 0x80;  // pydmod + $40, then -$80
+  if (cy < 0) cy = 0;
+  const int row0 = cy >> 4;
+  for (int r = 0; r < 6; ++r) {
+    for (int c = 0; c < 5; ++c) {
+      const int off = (row0 + r) * w.mapWideBytes + colByte + c * 2;
+      const uint16_t cell = static_cast<uint16_t>(
+          (w.mapBuff[off] << 8) | w.mapBuff[off + 1]);
+      w.undPlr[r * 5 + c] = w.detectTab[cell >> 3];
+    }
+  }
+}
+
+// get_feet_x (GAME.S, already counted reimpl there): refresh
+// the feet x phase bytes from the player's x position.
+// tst_teeter calls it before its slide moves.
+void DetGetFeetX(EnemyWorld& w) {
+  const int x = w.ob.xpos[w.plr];
+  w.feetXP1 = static_cast<int16_t>(x & 0xf);
+  w.feetXP2 = static_cast<int16_t>((x + 8) & 0xf);
+}
+
+// teet1 / teet2 (DETECT.S): the shared teeter entries used by
+// tst_teeter and the half/full stop tests. teet1 faces the
+// player right (teeter_side clear), teet2 left (side set);
+// both enter set_teeter and nudge the player 8px, then yes.
+bool Teet1(EnemyWorld& w) {
+  w.teeterSide = 0;
+  SetTeeter(w);
+  MvPR(w, w.plr, 8);
+  return true;
+}
+bool Teet2(EnemyWorld& w) {
+  w.teeterSide = 0xff;
+  SetTeeter(w);
+  MvPL(w, w.plr, 8);
+  return true;
+}
+
+// p_facing (NMES.S, entered from DETECT.S sub_p_nrg): is the
+// player facing object i? Re-derived from the source here
+// because sub_p_nrg's blocking depends on the exact sense:
+// player left of the enemy -> facing means NOT flipped;
+// player right of it -> facing means flipped. (The existing
+// PlrFacing returns the opposite sense; see NOTES.md.)
+bool PFacing(const EnemyWorld& w, int i) {
+  if (w.plr < 0) return false;
+  const bool flip = HiBit(w.ob.stat[w.plr], obstat::XFlip);
+  if (GetObX(w, w.plr) < GetObX(w, i)) return !flip;
+  return flip;
+}
+}  // namespace
+
+// gua2 (DETECT.S): the map_buff byte offset of the cell under
+// pixel (x, y) — both coordinates are screen-modded (-$80) and
+// clamped at zero, x in 16px cells (2 bytes each), y in 16px
+// rows (mapline_tab in the original; uniform map_wide rows
+// here, as in GetUndNme).
+int Gua2(EnemyWorld& w, int x, int y) {
+  int cx = x - 0x80;
+  if (cx < 0) cx = 0;
+  int cy = y - 0x80;
+  if (cy < 0) cy = 0;
+  const int colByte = (cx >> 4) << 1;
+  const int row = cy >> 4;
+  return row * w.mapWideBytes + colByte;
+}
+
+// get_und_addrs (DETECT.S): gua2 at object i's position.
+int GetUndAddrs(EnemyWorld& w, int i) {
+  return Gua2(w, w.ob.xpos[i], w.ob.ypos[i]);
+}
+
+// gundob (DETECT.S): the collision attribute of the cell
+// under pixel (x, y), read through detect_tab.
+int Gundob(EnemyWorld& w, int x, int y) {
+  if (w.mapBuff == nullptr || w.detectTab == nullptr ||
+      w.mapWideBytes <= 0)
+    return kAttrFullSafe;
+  const int off = Gua2(w, x, y);
+  const uint16_t cell = static_cast<uint16_t>(
+      (w.mapBuff[off] << 8) | w.mapBuff[off + 1]);
+  return w.detectTab[cell >> 3];
+}
+
+// get_und_plr_old (DETECT.S): fill und_plr from object i's
+// x position and FEET. (Despite the name this is identical
+// input to get_und_plr — the "old" routine was never actually
+// different; both load d1 = xpos, d2 = feet.)
+void GetUndPlrOld(EnemyWorld& w, int i) {
+  FillUndPlr(w, w.ob.xpos[i], w.ob.feet[i]);
+}
+
+// get_und_plr2 (DETECT.S): fill und_plr from object i's x/y
+// position (used by the hand-over-hand tests, which want the
+// grid around the sprite origin rather than the feet).
+void GetUndPlr2(EnemyWorld& w, int i) {
+  FillUndPlr(w, w.ob.xpos[i], w.ob.ypos[i]);
+}
+
+// set_xy_regs (DETECT.S): in the original this only loads the
+// five block base pointers (obfeet/obxyfrm/obxyoff/obwh/obwho)
+// into a1-a5. The port accesses the arrays directly, so there
+// is nothing to set up; the function exists so the get_*
+// family's entry structure survives.
+void SetXYRegs(EnemyWorld&) {}
+
+// get_x (DETECT.S): object i's body-box x range.
+// x1 = |xpos - (unsigned byte)xoff - $80| + wido, x2 = x1 + wid.
+// The offset byte is zero-extended (moveq #0 + move.b) — an
+// xoff of -8 subtracts 248, as shipped — and a negative
+// intermediate is negated (the bpl/neg pair), not clamped.
+void GetX(EnemyWorld& w, int i, int& x1, int& x2) {
+  Objects& ob = w.ob;
+  int d2 = ob.xpos[i];
+  d2 -= static_cast<uint8_t>(ob.xoff[i]);
+  d2 -= 0x80;
+  if (d2 < 0) d2 = -d2;
+  d2 += ob.wido[i];
+  x1 = d2;
+  x2 = d2 + ob.wid[i];
+}
+
+// get_y (DETECT.S): object i's body-box y range, same shape
+// as get_x over ypos/yoff/higo/hig.
+void GetY(EnemyWorld& w, int i, int& y1, int& y2) {
+  Objects& ob = w.ob;
+  int d4 = ob.ypos[i];
+  d4 -= static_cast<uint8_t>(ob.yoff[i]);
+  d4 -= 0x80;
+  if (d4 < 0) d4 = -d4;
+  d4 += ob.higo[i];
+  y1 = d4;
+  y2 = d4 + ob.hig[i];
+}
+
+// get_xy (DETECT.S): get_y then get_x (the original falls
+// through from get_y into get_x).
+void GetXY(EnemyWorld& w, int i, int& x1, int& x2, int& y1, int& y2) {
+  GetY(w, i, y1, y2);
+  GetX(w, i, x1, x2);
+}
+
+// get_x_ob (DETECT.S): the compare-loops' x range. Unlike
+// get_x, the offset is a BYTE subtract (sub.b): only the low
+// byte of the running value changes, and there is no negate.
+// x1 = (xpos - $80 - xoff) + wido, x2 = x1 + wid.
+void GetXOb(EnemyWorld& w, int i, int& x1, int& x2) {
+  Objects& ob = w.ob;
+  uint16_t d3 = static_cast<uint16_t>(ob.xpos[i] - 0x80);
+  d3 = static_cast<uint16_t>(
+      (d3 & 0xff00) | ((d3 - static_cast<uint8_t>(ob.xoff[i])) & 0xff));
+  int v = static_cast<int16_t>(d3);
+  v += ob.wido[i];
+  x1 = v;
+  x2 = v + ob.wid[i];
+}
+
+// get_y_ob (DETECT.S): get_x_ob's y twin.
+void GetYOb(EnemyWorld& w, int i, int& y1, int& y2) {
+  Objects& ob = w.ob;
+  uint16_t d3 = static_cast<uint16_t>(ob.ypos[i] - 0x80);
+  d3 = static_cast<uint16_t>(
+      (d3 & 0xff00) | ((d3 - static_cast<uint8_t>(ob.yoff[i])) & 0xff));
+  int v = static_cast<int16_t>(d3);
+  v += ob.higo[i];
+  y1 = v;
+  y2 = v + ob.hig[i];
+}
+
+// get_plr_bodyxy / get_plr_bodyx / get_plr_bodyy (DETECT.S):
+// the player's body box. bodyy returns the y pair in the
+// x-pair's registers in the original (d4/d5 moved to d2/d3);
+// here it simply fills the y outs.
+void GetPlrBodyXY(EnemyWorld& w, int& x1, int& x2, int& y1, int& y2) {
+  GetXY(w, w.plr, x1, x2, y1, y2);
+}
+void GetPlrBodyX(EnemyWorld& w, int& x1, int& x2) {
+  GetX(w, w.plr, x1, x2);
+}
+void GetPlrBodyY(EnemyWorld& w, int& y1, int& y2) {
+  GetY(w, w.plr, y1, y2);
+}
+
+// get_nme_bodyxy / get_nme_bodyx / get_nme_bodyy (DETECT.S):
+// object i's body box. bodyx moves the x pair into the y
+// registers (d2/d3 -> d4/d5) in the original; the outs here
+// are the x pair regardless — see NOTES.md.
+void GetNmeBodyXY(EnemyWorld& w, int i, int& x1, int& x2, int& y1,
+                  int& y2) {
+  GetXY(w, i, x1, x2, y1, y2);
+}
+void GetNmeBodyX(EnemyWorld& w, int i, int& x1, int& x2) {
+  GetX(w, i, x1, x2);
+}
+void GetNmeBodyY(EnemyWorld& w, int i, int& y1, int& y2) {
+  GetY(w, i, y1, y2);
+}
+
+// get_feetz (DETECT.S): object i's feet-z band. The player
+// gets a $86 screen mod, explosions a special $8a mod and a
+// taller band, everything else $84. z2 = z1 + band height.
+void GetFeetZ(EnemyWorld& w, int i, int& z1, int& z2) {
+  Objects& ob = w.ob;
+  int d6 = ob.feet[i];
+  if (i == w.plr) {
+    d6 -= 0x86;
+    z1 = d6;
+    z2 = d6 + 8;
+    return;
+  }
+  if (ob.type[i] == static_cast<uint8_t>(ActorType::Explosion)) {
+    d6 -= 0x84 + 6;
+    z1 = d6;
+    z2 = d6 + 0xa + 0xa;
+    return;
+  }
+  d6 -= 0x84;
+  z1 = d6;
+  z2 = d6 + 8;
+}
+
+// get_plr_hitxy (DETECT.S): the player's strike box from
+// obtectxy/obtectwh; "no" (false) when tectx is parked at -1.
+// Note it never checks tecty — get_nme_hitxy checks both.
+bool GetPlrHitXY(EnemyWorld& w, int& x1, int& x2, int& y1, int& y2) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (ob.tectx[p] == -1) return false;
+  x1 = ob.tectx[p];
+  y1 = ob.tecty[p];
+  x2 = x1 + ob.tectw[p];
+  y2 = y1 + ob.tecth[p];
+  return true;
+}
+
+// get_nme_hitxy (DETECT.S): object i's strike box; "no" when
+// either tect coordinate is parked at -1.
+bool GetNmeHitXY(EnemyWorld& w, int i, int& x1, int& x2, int& y1,
+                 int& y2) {
+  Objects& ob = w.ob;
+  if (ob.tectx[i] == -1) return false;
+  if (ob.tecty[i] == -1) return false;
+  x1 = ob.tectx[i];
+  y1 = ob.tecty[i];
+  x2 = x1 + ob.tectw[i];
+  y2 = y1 + ob.tecth[i];
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// Player vs background: the und_plr tests.
+// ---------------------------------------------------------------------
+
+// tst_on_ladd1 (DETECT.S): a ladder top under the player's
+// feet — feet_y_p1 must be past $b and the three mid3 cells
+// ahead of centre all full_climb.
+bool TstOnLadd1(EnemyWorld& w) {
+  if (w.feetYP1 <= 0xb) return false;
+  return w.undPlr[kUndMid3 + 1] == kAttrFullClimb &&
+         w.undPlr[kUndMid3 + 2] == kAttrFullClimb &&
+         w.undPlr[kUndMid3 + 3] == kAttrFullClimb;
+}
+
+// tst_on_ladd2 (DETECT.S): a ladder below — feet_y_p2 still
+// in the first 4px and the three bot2 cells all full_climb.
+bool TstOnLadd2(EnemyWorld& w) {
+  if (w.feetYP2 >= 4) return false;
+  return w.undPlr[kUndBot2 + 1] == kAttrFullClimb &&
+         w.undPlr[kUndBot2 + 2] == kAttrFullClimb &&
+         w.undPlr[kUndBot2 + 3] == kAttrFullClimb;
+}
+
+// tst_ignore (DETECT.S): the "not really there" attributes —
+// empty, water, and the two up-stop ignores.
+bool TstIgnore(EnemyWorld&, int attr) {
+  return attr == kAttrIgnore || attr == kAttrFullWater ||
+         attr == kAttrFullWtrStopU || attr == kAttrIgnoreStopU;
+}
+
+// tst_land (DETECT.S, with its tst_safe fall-through): the
+// cell under the feet centre is landable unless it is a hole
+// or one of the ignore attributes.
+bool TstLand(EnemyWorld& w) {
+  const int d1 = UndBot2(w);
+  return d1 != kAttrFullHole && d1 != kAttrIgnore &&
+         d1 != kAttrIgnoreStopU;
+}
+
+// tst_water (DETECT.S): the cell under the feet centre is
+// water (or the water up-stop).
+bool TstWater(EnemyWorld& w) {
+  const int d1 = UndBot2(w);
+  return d1 == kAttrFullWtrStopU || d1 == kAttrFullWater ||
+         d1 == kAttrLhlfWater || d1 == kAttrRhlfWater;
+}
+
+// tst_obsticle (DETECT.S): tripping over a log/rock. Only
+// when grounded (no jump/fall) and the feet-centre cell is
+// log_rock. On a trip: the tripover sfx, log_rock_flg, the
+// wham state, and obsticle_hit (max_nrg/3 = 18) damage via
+// sub_plr_nrgd1.
+// Quirk preserved: the facing test and the XHit write use
+// d1 — which at this point holds the ATTRIBUTE ($12), i.e.
+// object slot 9 — not the player. See NOTES.md.
+bool TstObsticle(EnemyWorld& w) {
+  if (w.jumpFlg || w.fallFlg) return false;
+  if (UndBot2(w) != kAttrLogRock) return false;
+  PlaySfx(32);  // tripover_s
+  w.logRockFlg = 0xff;
+  SetPlrWham(w);
+  SubPlrNrgD1(w, kMaxNrg / 3);  // obsticle_hit
+  const int quirkSlot = kAttrLogRock / 2;  // d1 used as an offset
+  if (!HiBit(w.ob.stat[quirkSlot], obstat::XFlip))
+    SetLoBit(w.ob.stat[quirkSlot], obstat_a::XHit, true);
+  else
+    SetLoBit(w.ob.stat[quirkSlot], obstat_a::XHit, false);
+  return true;
+}
+
+// tst_full_stopr (DETECT.S): the full-stop set for the right
+// foot cell, with the level-2 thlf exception, the climb
+// exception off ladders, and the teeter fall-through when
+// the way is "ignore"-class and the player is not hurt.
+bool TstFullStopR(EnemyWorld& w, int attr) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (attr == kAttrFullStopR || attr == kAttrFullStopUR ||
+      attr == kAttrFullStopDR || attr == kAttrFullStopDLR ||
+      attr == kAttrFullStopULR)
+    return true;
+  if (w.levnum != 2 && attr == kAttrRhlfStopUR) return true;
+  if (!w.onLaddFlg && attr == kAttrFullClimb) return true;
+  if (!HiBit(ob.stat[p], obstat::Ouch)) {
+    if (w.onLift) return false;
+    if (w.jumpFlg) return false;
+    if (w.fallFlg) return false;
+  }
+  if (!TstIgnore(w, attr)) return false;
+  if (HiBit(ob.stat[p], obstat::Ouch)) return true;
+  return Teet1(w);
+}
+
+// tst_half_stopr (DETECT.S): right half-stops, only in the
+// right half of the cell (feet_x_p1 >= 8).
+bool TstHalfStopR(EnemyWorld& w, int attr) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (w.feetXP1 < 8) return false;
+  if (attr == kAttrRhlfStop || attr == kAttrRhlfStopUR ||
+      attr == kAttrRhlfStopDR)
+    return true;
+  if (attr != kAttrLhlfSafe && attr != kAttrRhlfWater) return false;
+  // .tt: the safe/water half cells only count when grounded.
+  if (w.onLift) return false;
+  if (w.jumpFlg) return false;
+  if (w.fallFlg) return false;
+  if (HiBit(ob.stat[p], obstat::Ouch)) return true;
+  return Teet1(w);
+}
+
+// tst_feet_right (DETECT.S): rightward foot collision for
+// this frame. Level 2 has a ledge-drop special case first;
+// then (unless invincible) the obstacle trip test; then the
+// full/half stop tests on und_bot+3.
+bool TstFeetRight(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (w.levnum == 2 && !HiBit(ob.stat[p], obstat::Ouch)) {
+    const int a = UndBot2(w);
+    if (a == kAttrThlfStopUR || a == kAttrThlfStop) {
+      if (w.jumpFlg) ob.feet[p] = static_cast<int16_t>(ob.feet[p] + 4);
+      MvPD2(w, p, 4);
+    }
+  }
+  if (!w.invincible && TstObsticle(w)) return true;
+  const int d1 = w.undPlr[kUndBot + 3];
+  if (TstFullStopR(w, d1)) return true;
+  if (TstHalfStopR(w, d1)) return true;
+  return false;
+}
+
+// tst_full_stopl (DETECT.S): left twin of tst_full_stopr.
+// Differences kept: thlf_stopul matches on every level, and
+// the teeter tail is teet2.
+bool TstFullStopL(EnemyWorld& w, int attr) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (attr == kAttrFullStopL || attr == kAttrFullStopUL ||
+      attr == kAttrFullStopDL || attr == kAttrFullStopDLR ||
+      attr == kAttrFullStopULR)
+    return true;
+  if (attr == kAttrLhlfStopUL) return true;
+  if (!w.onLaddFlg && attr == kAttrFullClimb) return true;
+  if (!HiBit(ob.stat[p], obstat::Ouch)) {
+    if (w.onLift) return false;
+    if (w.jumpFlg) return false;
+    if (w.fallFlg) return false;
+  }
+  if (!TstIgnore(w, attr)) return false;
+  if (HiBit(ob.stat[p], obstat::Ouch)) return true;
+  return Teet2(w);
+}
+
+// tst_half_stopl (DETECT.S): left half-stops, only in the
+// left half of the cell (feet_x_p1 < 8).
+bool TstHalfStopL(EnemyWorld& w, int attr) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  if (w.feetXP1 >= 8) return false;
+  if (attr == kAttrLhlfStop || attr == kAttrLhlfStopUL ||
+      attr == kAttrLhlfStopDL)
+    return true;
+  if (attr != kAttrRhlfSafe && attr != kAttrLhlfWater) return false;
+  if (w.onLift) return false;
+  if (w.jumpFlg) return false;
+  if (w.fallFlg) return false;
+  if (HiBit(ob.stat[p], obstat::Ouch)) return true;
+  return Teet2(w);
+}
+
+// tst_feet_left (DETECT.S): leftward foot collision —
+// obstacle test (unless invincible), then full/half stops
+// on und_bot+1.
+bool TstFeetLeft(EnemyWorld& w) {
+  if (!w.invincible && TstObsticle(w)) return true;
+  const int d1 = w.undPlr[kUndBot + 1];
+  if (TstFullStopL(w, d1)) return true;
+  if (TstHalfStopL(w, d1)) return true;
+  return false;
+}
+
+// tst_full_stopu1 (DETECT.S): one cell of the up-stop test.
+bool TstFullStopU1(EnemyWorld& w, int attr) {
+  if (attr == kAttrFullStopU || attr == kAttrFullWtrStopU ||
+      attr == kAttrFullStopUR || attr == kAttrFullStopUL ||
+      attr == kAttrIgnoreStopU || attr == kAttrFullStopUD)
+    return true;
+  if (!w.jumpFlg && !w.fallFlg &&
+      !HiBit(w.ob.stat[w.plr], obstat::Ouch) && !w.invincible &&
+      attr == kAttrLogRock)
+    return true;
+  if (!w.onLaddFlg && attr == kAttrFullClimb) return true;
+  if (LockTest(w) && attr == kAttrFullClimb) return true;
+  if (w.chopLanded && attr == kAttrFullClimb) return true;
+  if (w.onLift) return false;
+  if (w.jumpFlg) return false;
+  if (w.fallFlg) return false;
+  return TstIgnore(w, attr);
+}
+
+// tst_full_stopu (DETECT.S): head collision. feet_y_p1 must
+// be past $b. The original calls tst_full_stopu1 on
+// und_mid3+2 first and THROWS THE RESULT AWAY (the next
+// move.b/bsr overwrites the flags); only +3 and +1 decide.
+// The dead call is omitted here — it has no side effects.
+bool TstFullStopU(EnemyWorld& w) {
+  if (w.feetYP1 <= 0xb) return false;
+  if (TstFullStopU1(w, w.undPlr[kUndMid3 + 3])) return true;
+  if (TstFullStopU1(w, w.undPlr[kUndMid3 + 1])) return true;
+  return false;
+}
+
+// tst_half_stopu (DETECT.S): head half-stops (thlf class),
+// only in the top 8px of the cell, over the bot row.
+bool TstHalfStopU(EnemyWorld& w) {
+  if (w.feetYP1 >= 8) return false;
+  auto thsu = [](int attr) {
+    return attr == kAttrThlfStop || attr == kAttrThlfStopUL ||
+           attr == kAttrThlfStopUR || attr == kAttrThlfWater;
+  };
+  if (thsu(w.undPlr[kUndBot + 2])) return true;
+  if (thsu(w.undPlr[kUndBot + 3])) return true;
+  if (thsu(w.undPlr[kUndBot + 1])) return true;
+  return false;
+}
+
+// tst_feet_up (DETECT.S): upward collision = full stops,
+// else half stops.
+bool TstFeetUp(EnemyWorld& w) {
+  if (TstFullStopU(w)) return true;
+  return TstHalfStopU(w);
+}
+
+// tst_full_stopd1 (DETECT.S): one cell of the down-stop test.
+bool TstFullStopD1(EnemyWorld& w, int attr) {
+  if (attr == kAttrFullStopD || attr == kAttrFullStopDR ||
+      attr == kAttrFullStopDL || attr == kAttrFullStopUD)
+    return true;
+  bool climbPath = false;
+  if (w.jumpFlg || w.fallFlg) {
+    climbPath = true;  // .a
+  } else {
+    if (!HiBit(w.ob.stat[w.plr], obstat::Ouch) && !w.invincible &&
+        attr == kAttrLogRock)
+      return true;
+    if (LockTest(w)) climbPath = true;  // -> .a
+  }
+  if (climbPath && attr == kAttrFullClimb) return true;
+  if (w.onLift) return false;
+  if (w.jumpFlg) return false;
+  return TstIgnore(w, attr);
+}
+
+// tst_full_stopd (DETECT.S): landing collision on the bot2
+// row; feet_y_p2 must still be in the first 4px.
+bool TstFullStopD(EnemyWorld& w) {
+  if (w.feetYP2 >= 4) return false;
+  if (TstFullStopD1(w, w.undPlr[kUndBot2 + 2])) return true;
+  if (TstFullStopD1(w, w.undPlr[kUndBot2 + 3])) return true;
+  if (TstFullStopD1(w, w.undPlr[kUndBot2 + 1])) return true;
+  return false;
+}
+
+// tst_half_stopd (DETECT.S): landing half-stops (bhlf class)
+// over the bot row; the +1 cell is only checked when
+// feet_x_p1 <= $d.
+bool TstHalfStopD(EnemyWorld& w) {
+  if (w.feetYP1 >= 0xb) return false;
+  auto thsd = [](int attr) {
+    return attr == kAttrBhlfStop || attr == kAttrBhlfStopDL ||
+           attr == kAttrBhlfStopDR || attr == kAttrBhlfWater;
+  };
+  if (thsd(w.undPlr[kUndBot + 2])) return true;
+  if (thsd(w.undPlr[kUndBot + 3])) return true;
+  if (w.feetXP1 > 0xd) return false;
+  if (thsd(w.undPlr[kUndBot + 1])) return true;
+  return false;
+}
+
+// tst_feet_dn (DETECT.S): downward collision = full stops,
+// else half stops.
+bool TstFeetDn(EnemyWorld& w) {
+  if (TstFullStopD(w)) return true;
+  return TstHalfStopD(w);
+}
+
+// tst_climb_left / tst_cl (DETECT.S): "yes" when the wall of
+// climb cells to the left has a gap (any of the four cells
+// is NOT full_climb). tst_climb_left additionally requires
+// feet_x_p1 == 0; tst_cl is the swing routines' ungated twin.
+bool TstCl(EnemyWorld& w) {
+  return w.undPlr[kUndMid1] != kAttrFullClimb ||
+         w.undPlr[kUndMid2] != kAttrFullClimb ||
+         w.undPlr[kUndMid3] != kAttrFullClimb ||
+         w.undPlr[kUndBot] != kAttrFullClimb;
+}
+bool TstClimbLeft(EnemyWorld& w) {
+  if (w.feetXP1 != 0) return false;
+  return TstCl(w);
+}
+
+// tst_climb_right / tst_cr (DETECT.S): the right-hand twins.
+// climb_right checks the +3 column; cr checks the +4 column.
+bool TstClimbRight(EnemyWorld& w) {
+  return w.undPlr[kUndMid1 + 3] != kAttrFullClimb ||
+         w.undPlr[kUndMid2 + 3] != kAttrFullClimb ||
+         w.undPlr[kUndMid3 + 3] != kAttrFullClimb ||
+         w.undPlr[kUndBot + 3] != kAttrFullClimb;
+}
+bool TstCr(EnemyWorld& w) {
+  return w.undPlr[kUndMid1 + 4] != kAttrFullClimb ||
+         w.undPlr[kUndMid2 + 4] != kAttrFullClimb ||
+         w.undPlr[kUndMid3 + 4] != kAttrFullClimb ||
+         w.undPlr[kUndBot + 4] != kAttrFullClimb;
+}
+
+// tst_swing_left (DETECT.S): can the hand-over-hand swing
+// continue left? Test here; if not, shift the player one
+// cell left, refill the grid, and test again. The grid is
+// refilled at the real position on both exits.
+bool TstSwingLeft(EnemyWorld& w) {
+  if (TstCl(w)) return true;
+  const int p = w.plr;
+  const int16_t saved = w.ob.xpos[p];
+  w.ob.xpos[p] = static_cast<int16_t>(saved - 0x10);
+  GetUndPlr(w, p);
+  w.ob.xpos[p] = saved;
+  const bool yes = TstCl(w);
+  GetUndPlr(w, p);
+  return yes;
+}
+
+// tst_swing_right (DETECT.S): right-hand twin of
+// tst_swing_left (shifts +$10).
+bool TstSwingRight(EnemyWorld& w) {
+  if (TstCr(w)) return true;
+  const int p = w.plr;
+  const int16_t saved = w.ob.xpos[p];
+  w.ob.xpos[p] = static_cast<int16_t>(saved + 0x10);
+  GetUndPlr(w, p);
+  w.ob.xpos[p] = saved;
+  const bool yes = TstCr(w);
+  GetUndPlr(w, p);
+  return yes;
+}
+
+namespace {
+// The shared .tcd shape of tst_climb_up / tst_climb_down:
+// "yes" when any checked cell of the row differs from d1 —
+// centre first, then (unless feet_x_p1 == 0) both sides;
+// at feet_x_p1 == 0 only the left cell is checked.
+bool TcdRow(const EnemyWorld& w, int rowBase, int d1) {
+  if (w.undPlr[rowBase + 2] != d1) return true;
+  if (w.feetXP1 == 0) return w.undPlr[rowBase + 1] != d1;
+  if (w.undPlr[rowBase + 1] != d1) return true;
+  if (w.undPlr[rowBase + 3] != d1) return true;
+  return false;
+}
+}  // namespace
+
+// tst_climb_up (DETECT.S): two passes over the top row —
+// first against full_safe, then (only if that said yes)
+// against full_climb; the second pass decides.
+bool TstClimbUp(EnemyWorld& w) {
+  if (!TcdRow(w, kUndTop, kAttrFullSafe)) return false;
+  return TcdRow(w, kUndTop, kAttrFullClimb);
+}
+
+// tst_climb_down (DETECT.S): tst_climb_up's twin over the
+// bot2 row.
+bool TstClimbDown(EnemyWorld& w) {
+  if (!TcdRow(w, kUndBot2, kAttrFullSafe)) return false;
+  return TcdRow(w, kUndBot2, kAttrFullClimb);
+}
+
+// tst_cfall_down (DETECT.S): "yes" when the bot row under
+// the player is all full_safe (centre, left, and — unless
+// feet_x_p1 == 0 — right).
+bool TstCfallDown(EnemyWorld& w) {
+  if (w.undPlr[kUndBot + 2] != kAttrFullSafe) return false;
+  if (w.feetXP1 == 0) return w.undPlr[kUndBot + 1] == kAttrFullSafe;
+  if (w.undPlr[kUndBot + 1] != kAttrFullSafe) return false;
+  return w.undPlr[kUndBot + 3] == kAttrFullSafe;
+}
+
+// tst_hoh_left / tst_hoh_right (DETECT.S): refill the grid
+// from the sprite origin (get_und_plr2) and test the top
+// corner cell against hand_o_hand. The sense is inverted
+// from what the names suggest: "yes" means the corner cell
+// is NOT a hand-over-hand rail. Kept literal.
+bool TstHohLeft(EnemyWorld& w) {
+  GetUndPlr2(w, w.plr);
+  return w.undPlr[kUndTop] != kAttrHandOHand;
+}
+bool TstHohRight(EnemyWorld& w) {
+  GetUndPlr2(w, w.plr);
+  return w.undPlr[kUndTop + 4] != kAttrHandOHand;
+}
+
+// tst_edge (DETECT.S): at a platform edge, pressing toward
+// it — the cell ahead-below is ignore-class. Only grounded
+// (no lift, no jump, no fall).
+bool TstEdge(EnemyWorld& w) {
+  if (w.onLift) return false;
+  if (w.fallFlg) return false;
+  if (w.jumpFlg) return false;
+  if (w.joy1 & (1 << kJoyLeft))
+    return TstIgnore(w, w.undPlr[kUndBot + 1]);
+  if (w.joy1 & (1 << kJoyRight))
+    return TstIgnore(w, w.undPlr[kUndBot + 3]);
+  return false;
+}
+
+// tst_holes (DETECT.S): the gated entry to tst_holes2 —
+// no holes test while on a lift or airborne.
+bool TstHoles(EnemyWorld& w) {
+  if (w.onLift) return false;
+  if (w.fallFlg) return false;
+  if (w.jumpFlg) return false;
+  return TstHoles2(w);
+}
+
+// tst_holes2 (DETECT.S): the feet-centre cell is a full
+// hole, and at least one neighbour cell is too — the player
+// is centred over the gap (and slid 12px toward the second
+// hole cell) and starts falling via make_fall2. When not
+// already falling, make_fall2's fresh state stands; when
+// falling, the fall speed is preserved minus 1 (the source
+// reloads plr_y_spd around the call).
+bool TstHoles2(EnemyWorld& w) {
+  if (w.disabLeftright) return false;
+  if (UndBot2(w) != kAttrFullHole) return false;
+  if (w.undPlr[kUndBot + 3] == kAttrFullHole)
+    MvPR(w, w.plr, 0xc);
+  else if (w.undPlr[kUndBot + 1] == kAttrFullHole)
+    MvPL(w, w.plr, 0xc);
+  else
+    return false;
+  if (!w.fallFlg) {
+    MakeFall2(w);
+  } else {
+    const int16_t spd = w.plrYSpd;
+    MakeFall2(w);
+    w.plrYSpd = static_cast<int16_t>(spd - 1);
+  }
+  return true;
+}
+
+// tst_teeter (DETECT.S): the player is standing at a
+// platform edge and should start teetering. The cell under
+// the feet centre selects the case: full_safe looks for an
+// ignore/water cell to either side; the half-safe and
+// half-water cells look on their open side only. Each hit
+// slides the player by his in-cell phase and enters the
+// matching teet tail.
+bool TstTeeter(EnemyWorld& w) {
+  const int a = UndBot2(w);
+  if (a == kAttrFullSafe) {
+    const int r = w.undPlr[kUndBot + 3];
+    if (r == kAttrIgnore || r == kAttrFullWater) {
+      DetGetFeetX(w);
+      MvPL(w, w.plr, w.feetXP1);
+      return Teet1(w);
+    }
+    const int l = w.undPlr[kUndBot + 1];
+    if (l == kAttrIgnore || l == kAttrFullWater) {
+      DetGetFeetX(w);
+      MvPR(w, w.plr, w.feetXP1 ^ 0xf);
+      return Teet2(w);
+    }
+    return false;
+  }
+  if (a == kAttrLhlfSafe || a == kAttrRhlfWater) {
+    // .tst2: open side is right (+3).
+    const int r = w.undPlr[kUndBot + 3];
+    if (r != kAttrIgnore && r != kAttrFullWater) return false;
+    DetGetFeetX(w);
+    MvPL(w, w.plr, w.feetXP1 + 8);
+    return Teet1(w);
+  }
+  if (a == kAttrRhlfSafe || a == kAttrLhlfWater) {
+    // .tst3: open side is left (+1).
+    const int l = w.undPlr[kUndBot + 1];
+    if (l != kAttrIgnore && l != kAttrFullWater) return false;
+    DetGetFeetX(w);
+    MvPR(w, w.plr, (w.feetXP1 ^ 0xf) + 8);
+    return Teet2(w);
+  }
+  return false;
+}
+
+// tst_s2s_* (DETECT.S): read back the block bits
+// plr_2_nme_body planted in object i's stat1 (the sprite-to-
+// sprite contact directions).
+bool TstS2sLeft(EnemyWorld& w, int i) {
+  return HiBit(w.ob.stat1[i], obstat1::BlockLeft);
+}
+bool TstS2sRight(EnemyWorld& w, int i) {
+  return HiBit(w.ob.stat1[i], obstat1::BlockRight);
+}
+bool TstS2sUp(EnemyWorld& w, int i) {
+  return HiBit(w.ob.stat1[i], obstat1::BlockUp);
+}
+bool TstS2sDn(EnemyWorld& w, int i) {
+  return HiBit(w.ob.stat1[i], obstat1::BlockDown);
+}
+
+// test_4_plr (NMES.S): is the player standing on object i?
+// X ranges (get_x) must overlap — the object's range widens
+// by 8px each side while the player is running — and the
+// player's y bottom band (y2-8 .. y2) must meet the object's
+// y range.
+bool Test4Plr(EnemyWorld& w, int i) {
+  int px1, px2, ox1, ox2;
+  GetX(w, w.plr, px1, px2);
+  GetX(w, i, ox1, ox2);
+  if (w.runFlg) {
+    ox1 -= 8;
+    ox2 += 8;
+  }
+  if (px1 > ox2) return false;
+  if (px2 < ox1) return false;
+  int py1, py2, oy1, oy2;
+  GetY(w, w.plr, py1, py2);
+  const int bandLo = py2 - 8;
+  const int bandHi = py2;
+  GetY(w, i, oy1, oy2);
+  if (bandHi < oy1) return false;
+  if (bandLo > oy2) return false;
+  return true;
+}
+
+// tst_platform (GAME.S): find a lift object (stat1 Lift
+// bit) whose box (get_xy) meets the player's body box —
+// with the player's y range taken as the 8px band under
+// ypos-4 (absolute-valued, like the source). The first
+// match becomes the player's carrier.
+bool TstPlatform(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  {
+    int bx1, bx2;
+    GetX(w, p, bx1, bx2);
+    w.pBodX1 = static_cast<int16_t>(bx1);
+    w.pBodX2 = static_cast<int16_t>(bx2);
+  }
+  int d4 = ob.ypos[p] - 4 - 0x80;
+  if (d4 < 0) d4 = -d4;
+  w.pBodY1 = static_cast<int16_t>(d4);
+  w.pBodY2 = static_cast<int16_t>(d4 + 8);
+  for (int s = kMaxObjects - 1; s >= 0; --s) {
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    if (!HiBit(ob.stat1[s], obstat1::Lift)) continue;
+    int x1, x2, y1, y2;
+    GetXY(w, s, x1, x2, y1, y2);
+    if (x1 > w.pBodX2) continue;
+    if (x2 < w.pBodX1) continue;
+    if (y1 > w.pBodY2) continue;
+    if (y2 < w.pBodY1) continue;
+    SetHiBit(ob.stat1[s], obstat1::Carry, true);
+    w.onLift = true;  // st on_lift
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------
+// Damage.
+// ---------------------------------------------------------------------
+
+namespace {
+// nme_hit_vals (DETECT.S): the damage an enemy's strike
+// costs the player, indexed by -hitval - 4 (hitval is the
+// enemy record's negative detection id). The top two bits
+// are the block class: 0 = unblockable, $40 = half damage
+// when blocked facing, $80 = quarter, $c0 = fully blocked.
+constexpr uint8_t kNmeHitVals[34] = {
+    12 + 0x40, 8 + 0x40, 10 + 0x40, 4 + 0xc0, 6 + 0xc0,
+    4 + 0xc0,  8 + 0x40, 10 + 0xc0, 4 + 0x40, 6 + 0xc0,
+    6 + 0xc0,  16,       6,         8,        57,
+    10 + 0x40, 6 + 0xc0, 6 + 0x40,  6 + 0xc0, 6,
+    6,         12,       12,        8 + 0xc0, 12 + 0xc0,
+    14,        4,        8,         10,       8,
+    8,         8,        14,        8 + 0x40};
+
+// dnrg (DETECT.S): apply damage d7 to enemy i and run the
+// shared tail. During the chopper fight (chop_freak) every
+// hit does 2; in boss fights damage halves. A kill plays
+// dieyell, sets obdead and turns the object off via
+// turn_ob_off — note ob_tmp5 (the last-hit damage) is only
+// stored on the SURVIVING path. The tail always refreshes
+// the nme_energy HUD fields.
+bool Dnrg(EnemyWorld& w, int i, int dmgByte) {
+  Objects& ob = w.ob;
+  uint8_t d7 = static_cast<uint8_t>(dmgByte);
+  if (w.chopFreak != 0)
+    d7 = 2;
+  else if (w.bossOn)
+    d7 = static_cast<uint8_t>(d7 >> 1);
+  // super_punch equ 0: no super-punch scaling in the ship.
+  if (d7 >= ob.nrg[i]) {
+    PlaySfx(kSfxDieYell);
+    SetHiBit(ob.stat[i], obstat::Dead, true);
+    ob.nrg[i] = 0;
+    TurnObOff(w, i);
+  } else {
+    ob.tmp5[i] = static_cast<uint16_t>(
+        (ob.tmp5[i] & 0x00ff) | (static_cast<uint16_t>(d7) << 8));
+    ob.nrg[i] = static_cast<uint8_t>(ob.nrg[i] - d7);
+  }
+  // .sn
+  w.nmeEnergy = ob.nrg[i];
+  if (w.lastNrgOb != i) {
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = ob.type[i];
+    w.setNmeNrg = 0xff;
+  }
+  return true;
+}
+}  // namespace
+
+// sub_nme_nrg (DETECT.S): price the player's current attack
+// (attack_flg) against enemy i. The super-kick test (11)
+// runs BEFORE the blocked test. Damage by attack: super
+// kick 16, jump kick (-1) 8, knife slash (-2) 8, bulldozer
+// (-3) 8, jabs (<4) 3, super punch (4) 8, backhand (5) 8,
+// kick lo (8) 4, kick hi (9) 8, roundhouse (10) 8. Anything
+// else — and a blocked enemy — returns "no" (no damage).
+bool SubNmeNrg(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  const int8_t atk = static_cast<int8_t>(w.attackFlg);
+  if (atk == 11) return Dnrg(w, i, 16);  // super kick
+  if (LoBit(ob.stat1[i], obstat1_a::Blocked)) return false;
+  int dmg;
+  if (atk == -1)
+    dmg = 8;  // jump kick
+  else if (atk == -2)
+    dmg = 8;  // knife slash
+  else if (atk == -3)
+    dmg = 8;  // bulldozer
+  else if (atk < 4)
+    dmg = 3;  // jabs
+  else if (atk == 4)
+    dmg = 8;  // super punch
+  else if (atk == 5)
+    dmg = 8;  // backhand
+  else if (atk == 8)
+    dmg = 4;  // kick lo
+  else if (atk == 9)
+    dmg = 8;  // kick hi
+  else if (atk == 10)
+    dmg = 8;  // roundhouse
+  else
+    return false;
+  return Dnrg(w, i, dmg);
+}
+
+// sub_nme_nrg1 (DETECT.S): fixed-damage entry (projectiles
+// pass 8) — straight into dnrg, no blocked test.
+bool SubNmeNrg1(EnemyWorld& w, int i, int dmg) {
+  return Dnrg(w, i, dmg);
+}
+
+// sub_p_nrg (DETECT.S): an enemy (object i, the attacker)
+// has hit the player — price it from the attacker's record
+// hitval through nme_hit_vals and apply the blocking rules.
+// lose_energy equ 0, so the energy pre-check is inert.
+// Level 2 (the river) ignores blocking entirely. Otherwise:
+// not blocking -> full hit; blocking but not facing the
+// attacker -> full hit (nf_flg set); facing and blocking ->
+// the hit's block class decides (0 full, $40 half, $80
+// quarter, $c0 nothing). Returns sub_plr_nrg's result, or
+// "no" for a fully blocked hit / a detect_eor debug world.
+bool SubPNrg(EnemyWorld& w, int i) {
+  if (w.detectEor != 0) return false;
+  Objects& ob = w.ob;
+  const int id = LoByte(ob.stat2[i]) & 0xf;
+  const NmeRecord& rec = w.nme[id];
+  const int16_t hitval =
+      static_cast<int16_t>(rec.Word(nme_rec::kHitVal));
+  const int idx = -hitval - 4;
+  // The source indexes the table unchecked; the port guards
+  // the read (values in play are -4..-37) without changing
+  // any in-range behaviour.
+  const uint8_t val =
+      (idx >= 0 && idx < 34) ? kNmeHitVals[idx] : 0;
+  uint8_t d7 = val;
+  if (idx == 30 && w.batsOn) d7 = kMaxNrg + 1;  // bats hit
+  const int blockFlag = d7 & 0xc0;
+  d7 = static_cast<uint8_t>(d7 & 0x3f);
+  w.nfFlg = 0;
+  if (w.levnum == 2) return SubPlrNrg(w, d7);
+  if (!(w.gabeAction & kCbGabeBlock)) return SubPlrNrg(w, d7);
+  if (!PFacing(w, i)) {
+    w.nfFlg = 0xff;
+    return SubPlrNrg(w, d7);
+  }
+  switch (blockFlag) {
+    case 0:
+      w.nfFlg = 0xff;
+      return SubPlrNrg(w, d7);
+    case 0x40:
+      return SubPlrNrg(w, d7 >> 1);
+    case 0x80:
+      return SubPlrNrg(w, d7 >> 2);
+    default:  // $c0: blocked solid — the hit is zeroed
+      return false;
+  }
+}
+
+// set_deadly (DETECT.S): a deadly contact with object i —
+// damage the player (d7 from the caller), then knock him
+// into the ouch jump away from the object's facing. No
+// routine in the package calls this; it is ported as found.
+bool SetDeadly(EnemyWorld& w, int i, int dmg) {
+  SubPlrNrg(w, dmg);
+  if (!HiBit(w.ob.stat[i], obstat::XFlip)) return SetOuchLft(w);
+  return SetOuchRte(w);
+}
+
+// set_ouch_lft / set_ouch_rte (DETECT.S): the ouch knockback
+// direction flags, then the shared so2 tail — the mj2 jump
+// with a fresh jump_dex.
+bool SetOuchLft(EnemyWorld& w) {
+  w.ouchLeft = 0xff;
+  w.ouchRight = 0;
+  Mj2(w);
+  w.jumpDex = 0;
+  return true;
+}
+bool SetOuchRte(EnemyWorld& w) {
+  w.ouchLeft = 0;
+  w.ouchRight = 0xff;
+  Mj2(w);
+  w.jumpDex = 0;
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// Sprite vs sprite.
+// ---------------------------------------------------------------------
+
+namespace {
+// The on-screen window test shared by the three loops: an
+// object further than $82..$178 from map_x_p is skipped.
+bool InWindow(const EnemyWorld& w, int i) {
+  const int rel = w.ob.xpos[i] - w.mapXP;
+  return rel > 0x82 && rel < 0x178;
+}
+}  // namespace
+
+// stopplrright (DETECT.S): the player is stopped on his
+// right by enemy nme — the enemy gets BlockLeft, the player
+// BlockRight (the bits name the side that is blocked).
+void StopPlrRight(EnemyWorld& w, int nme) {
+  SetHiBit(w.ob.stat1[nme], obstat1::BlockLeft, true);
+  SetHiBit(w.ob.stat1[w.plr], obstat1::BlockRight, true);
+}
+// stopplrleft (DETECT.S).
+void StopPlrLeft(EnemyWorld& w, int nme) {
+  SetHiBit(w.ob.stat1[nme], obstat1::BlockRight, true);
+  SetHiBit(w.ob.stat1[w.plr], obstat1::BlockLeft, true);
+}
+// stopplrup (DETECT.S): the player is stopped from above.
+void StopPlrUp(EnemyWorld& w, int nme) {
+  SetHiBit(w.ob.stat1[nme], obstat1::BlockDown, true);
+  SetHiBit(w.ob.stat1[w.plr], obstat1::BlockUp, true);
+}
+// stopplrdown (DETECT.S): the player is stopped from below.
+void StopPlrDown(EnemyWorld& w, int nme) {
+  SetHiBit(w.ob.stat1[nme], obstat1::BlockUp, true);
+  SetHiBit(w.ob.stat1[w.plr], obstat1::BlockDown, true);
+}
+
+// plr_2_nme_body (DETECT.S): body contact between the player
+// and every other object. Clears all block bits first (plus
+// a stray write — see below), stores the player's body box
+// and feet-z band, then per object: pickups register
+// on_pickup; solid objects stop the player on the side they
+// overlap (up/down by z, left/right by x), gated by a
+// narrowed z test.
+// Quirk preserved: the clear loop's final and.b runs with
+// d1 = -2, i.e. offset -2 into obstat — it ANDs the LOW byte
+// of object 15's stat with $0f, clearing its obnull bit.
+void Plr2NmeBody(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  for (int s = 0; s < kMaxObjects; ++s)
+    ob.stat1[s] = static_cast<uint16_t>(ob.stat1[s] & 0x0fff);
+  ob.stat[kMaxObjects - 1] = static_cast<uint16_t>(
+      (ob.stat[kMaxObjects - 1] & 0xff00) |
+      (LoByte(ob.stat[kMaxObjects - 1]) & 0x0f));
+  w.onPickup = 0;
+  {
+    int bx1, bx2, by1, by2;
+    GetPlrBodyXY(w, bx1, bx2, by1, by2);
+    w.pBodX1 = static_cast<int16_t>(bx1);
+    w.pBodX2 = static_cast<int16_t>(bx2);
+    w.pBodY1 = static_cast<int16_t>(by1);
+    w.pBodY2 = static_cast<int16_t>(by2);
+  }
+  int pz1, pz2;
+  GetFeetZ(w, p, pz1, pz2);
+  w.pFeetZ1 = static_cast<int16_t>(pz1);
+  w.pFeetZ2 = static_cast<int16_t>(pz2);
+  for (int s = 0; s < kMaxObjects; ++s) {
+    if (s == p) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    const uint8_t type = ob.type[s];
+    const bool isPickup =
+        type == static_cast<uint8_t>(ActorType::GunPickup) ||
+        type == static_cast<uint8_t>(ActorType::KnifePickup);
+    if (!isPickup && LoBit(ob.stat1[s], obstat1_a::NoTect)) continue;
+    int nx1, nx2, ny1, ny2;
+    GetNmeBodyXY(w, s, nx1, nx2, ny1, ny2);
+    if (!InWindow(w, s)) continue;
+    if (nx2 < w.pBodX1) continue;
+    if (nx1 > w.pBodX2) continue;
+    int z1, z2;
+    GetFeetZ(w, s, z1, z2);
+    if (z2 < w.pFeetZ1) continue;
+    if (z1 > w.pFeetZ2) continue;
+    if (isPickup) {
+      if (type == static_cast<uint8_t>(ActorType::GunPickup) &&
+          w.gotGun)
+        continue;
+      if (type == static_cast<uint8_t>(ActorType::KnifePickup) &&
+          w.gotKnife)
+        continue;
+      w.onPickup = 0xff;
+      w.pickupObx = ob.xpos[s];
+      w.pickupOby = ob.ypos[s];
+      w.pickupType = type;
+      continue;
+    }
+    // .ztest: above/below stops, by the un-narrowed band.
+    if (z1 < w.pFeetZ1)
+      StopPlrUp(w, s);
+    else if (z2 > w.pFeetZ2)
+      StopPlrDown(w, s);
+    // .zt2: narrow the enemy band by 3 and re-test.
+    z1 += 3;
+    z2 -= 3;
+    if (z1 < w.pFeetZ1) continue;
+    if (z2 > w.pFeetZ2) continue;
+    if (nx2 > w.pBodX2) {
+      StopPlrRight(w, s);
+    } else if (nx1 < w.pBodX1) {
+      StopPlrLeft(w, s);
+    } else {
+      // Fully inside in x: the source falls through into
+      // stopplrright. Kept.
+      StopPlrRight(w, s);
+    }
+  }
+}
+
+// plr_2_nme_hit (DETECT.S): the player's strike box against
+// every enemy. A landed hit marks the enemy (hitdn $40 in
+// its record, obhit, tmp4 low = 4), prices it through
+// sub_nme_nrg, and — only when that said yes — sets obouch
+// and the XHit facing; the punch/kick bookkeeping and the
+// head/body split (tmp4 high byte) follow attack_flg:
+// head for <= 9 or > 11 (signed), body for 8, 10, 11.
+void Plr2NmeHit(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  int hx1, hx2, hy1, hy2;
+  if (!GetPlrHitXY(w, hx1, hx2, hy1, hy2)) return;
+  w.pHitX1 = static_cast<int16_t>(hx1);
+  w.pHitX2 = static_cast<int16_t>(hx2);
+  w.pHitY1 = static_cast<int16_t>(hy1);
+  w.pHitY2 = static_cast<int16_t>(hy2);
+  {
+    int bx1, bx2;
+    GetPlrBodyX(w, bx1, bx2);
+    w.pBodX1 = static_cast<int16_t>(bx1);
+    w.pBodX2 = static_cast<int16_t>(bx2);
+  }
+  int pz1, pz2;
+  GetFeetZ(w, p, pz1, pz2);
+  w.pFeetZ1 = static_cast<int16_t>(pz1);
+  w.pFeetZ2 = static_cast<int16_t>(pz2);
+  for (int s = 0; s < kMaxObjects; ++s) {
+    if (s == p) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    if (LoBit(ob.stat1[s], obstat1_a::NoTect)) continue;
+    if (LoBit(ob.stat1[s], obstat1_a::Ignore)) continue;
+    if (LoBit(ob.stat1[s], obstat1_a::InvulSpe)) continue;
+    if (HiBit(ob.stat1[s], obstat1::Hit)) continue;
+    if (HiBit(ob.stat1[s], obstat1::Invul)) continue;
+    if (static_cast<uint8_t>(w.punchkickDex) > 4) continue;
+    int z1, z2;
+    GetFeetZ(w, s, z1, z2);
+    if (z2 < w.pFeetZ1) continue;
+    if (z1 > w.pFeetZ2) continue;
+    int nx1, nx2, ny1, ny2;
+    GetNmeBodyXY(w, s, nx1, nx2, ny1, ny2);
+    if (w.chopFreak != 0) {
+      const int dx = w.mapXP + w.pixXB;
+      const int dy = w.mapYP - w.pixYB;
+      nx1 += dx;
+      nx2 += dx;
+      ny1 += dy;
+      ny2 += dy;
+    }
+    if (nx2 < w.pHitX1) continue;
+    if (nx1 > w.pHitX2) continue;
+    if (ny2 < w.pHitY1) continue;
+    if (ny1 > w.pHitY2) continue;
+    // .hit: the strike lands.
+    ob.tmp4[s] = static_cast<uint16_t>(
+        (ob.tmp4[s] & 0xff00) | 4);  // ob_tmp4a = 4
+    NmeRecord& rec = NmeDataFor(w, s);
+    rec.SetWord(nme_rec::kHitDn, kNmeHitClr);
+    SetHiBit(ob.stat1[s], obstat1::Hit, true);
+    if (SubNmeNrg(w, s))
+      SetHiBit(ob.stat[s], obstat::Ouch, true);
+    SetLoBit(ob.stat[s], obstat_a::XHit, !WhichSide(w, s));
+    if (w.gabeAction & kCbGabePunch) {
+      w.plrPunching = 8;
+      w.plrKicking = 0;
+    } else if (w.gabeAction & kCbGabeKick) {
+      w.plrKicking = 0xff;
+      w.plrPunching = 0;
+      if (static_cast<int8_t>(w.attackFlg) == -1) {
+        // Jump kick: clear the player's own strike box.
+        w.disabTect = true;
+        NmeDetEndD0(w, p);
+      }
+    }
+    const int8_t atk = static_cast<int8_t>(w.attackFlg);
+    const bool body = atk == 8 || atk == 10 || atk == 11;
+    ob.tmp4[s] = static_cast<uint16_t>(
+        (ob.tmp4[s] & 0x00ff) | (body ? 0xff00 : 0x0000));
+  }
+}
+
+// nme_2_plr_hit (DETECT.S): enemy strike boxes against the
+// player. The player is untouchable while already hit/ouch,
+// throwing, on a campfire, climbing on/off, ladder-falling,
+// teetering at -2, or invincible (except on level 2, and on
+// level 10 while the bats are on). The FIRST hit lands and
+// the routine returns: the player takes obhit, his strike
+// box and punch state are cleared, the projectile that hit
+// is retired by type (bullet2 has a ladder special case),
+// sub_p_nrg prices it, and the wham/ouch state is set —
+// with the head/body split written, as in the source, to
+// object slot 0's tmp4 rather than the player's.
+void Nme2PlrHit(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  {
+    int bx1, bx2, by1, by2;
+    GetPlrBodyXY(w, bx1, bx2, by1, by2);
+    w.pBodX1 = static_cast<int16_t>(bx1);
+    w.pBodX2 = static_cast<int16_t>(bx2);
+    w.pBodY1 = static_cast<int16_t>(by1);
+    w.pBodY2 = static_cast<int16_t>(by2);
+  }
+  int pz1, pz2;
+  GetFeetZ(w, p, pz1, pz2);
+  w.pFeetZ1 = static_cast<int16_t>(pz1);
+  w.pFeetZ2 = static_cast<int16_t>(pz2);
+  if (HiBit(ob.stat1[p], obstat1::Hit)) return;
+  if (HiBit(ob.stat[p], obstat::Ouch)) return;
+  if (w.throwFlg) return;
+  if (w.campfireOn) return;
+  if (w.climbOffLadd) return;
+  if (w.climbOnLadd) return;
+  if (w.ladderFall) return;
+  if (static_cast<int8_t>(w.teeterFlg) == -2) return;
+  if (w.levnum != 2 && !(w.levnum == 10 && w.batsOn)) {
+    if (w.invincible) return;
+  }
+  for (int s = 0; s < kMaxObjects; ++s) {
+    if (s == p) continue;
+    if (!HiBit(ob.stat[s], obstat::On)) continue;
+    if (LoBit(ob.stat1[s], obstat1_a::NoTect)) continue;
+    const uint8_t type = ob.type[s];
+    if (type == static_cast<uint8_t>(ActorType::Knife)) continue;
+    if (type == static_cast<uint8_t>(ActorType::Bullet1)) continue;
+    if (!LoBit(ob.stat2[s], obstat2_a::ZTect)) {
+      int z1, z2;
+      GetFeetZ(w, s, z1, z2);
+      if (z2 < w.pFeetZ1) continue;
+      if (z1 > w.pFeetZ2) continue;
+    }
+    int hx1, hx2, hy1, hy2;
+    if (!GetNmeHitXY(w, s, hx1, hx2, hy1, hy2)) continue;
+    if (hx2 < w.pBodX1) continue;
+    if (hx1 > w.pBodX2) continue;
+    if (hy2 < w.pBodY1) continue;
+    if (hy1 > w.pBodY2) continue;
+    // .hitnme
+    SetHiBit(ob.stat1[p], obstat1::Hit, true);
+    ClrPunch(w);
+    NmeDetEndD0(w, p);  // plrdet_end
+    w.attackFlg = 0;
+    ob.tmp4[p] = 0;
+    ob.tmp5[p] = 0;
+    ob.tmp6[p] = 0;
+    // Retire the hitter by type.
+    bool skipDamage = false;
+    if (type == static_cast<uint8_t>(ActorType::Knife2) ||
+        type == static_cast<uint8_t>(ActorType::Bullet3)) {
+      SetHiBit(ob.stat[s], obstat::On, false);
+    } else if (type == static_cast<uint8_t>(ActorType::Bullet2)) {
+      if (w.levnum == 13) {
+        SetHiBit(ob.stat[s], obstat::On, false);
+      } else if (w.onLaddFlg) {
+        SetHiBit(ob.stat[s], obstat::On, false);
+      } else {
+        // Not on a ladder: the hit state above stands but
+        // the damage sequence is skipped entirely.
+        skipDamage = true;
+      }
+    }
+    if (skipDamage) continue;
+    // .subp
+    bool wham;
+    if (SubPNrg(w, s))
+      wham = true;
+    else if (w.fallFlg)
+      wham = true;
+    else if (!w.jumpFlg)
+      wham = false;
+    else
+      wham = true;
+    if (wham) {
+      ob.tmp5[p] = static_cast<uint16_t>(
+          (ob.tmp5[p] & 0xff00) | 1);  // ob_tmp5a = 1
+      ob.tmp6[p] = 0;
+    }
+    SetLoBit(ob.stat[p], obstat_a::XHit, !WhichSide(w, s));
+    SetHiBit(ob.stat[p], obstat::Ouch, true);
+    // .nmehit: retire the enemy's strike box (tectx is
+    // written twice in the source; tecty is left alone).
+    ob.tectx[s] = -1;
+    ob.tectw[s] = static_cast<int8_t>(-1);
+    ob.tecth[s] = static_cast<int8_t>(-1);
+    ob.tectx[s] = -1;
+    NmeDetEndD0(w, p);
+    ob.tmp4[p] = static_cast<uint16_t>(
+        (ob.tmp4[p] & 0xff00) | 2);  // ob_tmp4a = 2
+    ob.tmp5[p] = static_cast<uint16_t>(
+        (ob.tmp5[p] & 0x00ff) | (8 << 8));  // ob_tmp5 = 8
+    // Head or body: compare the hit's top (plus half the
+    // player's y offset) against the body top. The source
+    // reloads obtmp456 WITHOUT the +d0, so this write lands
+    // on slot 0 — in practice the player IS slot 0.
+    const int d6 = static_cast<uint8_t>(ob.yoff[p]) >> 1;
+    const int d4 = hy1 + d6 - 0x20;
+    if (d4 > w.pBodY1)
+      ob.tmp4[0] = static_cast<uint16_t>(ob.tmp4[0] & 0x00ff);
+    else
+      ob.tmp4[0] = static_cast<uint16_t>(
+          (ob.tmp4[0] & 0x00ff) | 0xff00);
+    return;
+  }
+}
+
+// prj_2_nme_hit (DETECT.S): the player's own projectiles
+// (bullet1, knife) against every enemy. Each live projectile
+// becomes the "player" of a nested test (tstit): its body
+// box and feet-z band go into the p_* scratch, and the first
+// enemy it meets takes a fixed 8 damage via sub_nme_nrg1
+// (whose result the source ignores — the ouch is set
+// regardless), after which the projectile is consumed.
+void Prj2NmeHit(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int p = w.plr;
+  for (int j = 0; j < kMaxObjects; ++j) {
+    if (!HiBit(ob.stat[j], obstat::On)) continue;
+    const uint8_t jtype = ob.type[j];
+    if (jtype != static_cast<uint8_t>(ActorType::Bullet1) &&
+        jtype != static_cast<uint8_t>(ActorType::Knife))
+      continue;
+    // tstit
+    w.nmeObnum = static_cast<int16_t>(j);
+    {
+      int bx1, bx2, by1, by2;
+      GetNmeBodyXY(w, j, bx1, bx2, by1, by2);
+      w.pBodX1 = static_cast<int16_t>(bx1);
+      w.pBodX2 = static_cast<int16_t>(bx2);
+      w.pBodY1 = static_cast<int16_t>(by1);
+      w.pBodY2 = static_cast<int16_t>(by2);
+    }
+    if (!InWindow(w, j)) continue;
+    int jz1, jz2;
+    GetFeetZ(w, j, jz1, jz2);
+    w.pFeetZ1 = static_cast<int16_t>(jz1);
+    w.pFeetZ2 = static_cast<int16_t>(jz2);
+    for (int s = 0; s < kMaxObjects; ++s) {
+      if (s == j) continue;
+      if (s == p) continue;
+      if (!HiBit(ob.stat[s], obstat::On)) continue;
+      if (LoBit(ob.stat1[s], obstat1_a::NoTect)) continue;
+      if (HiBit(ob.stat1[s], obstat1::Hit)) continue;
+      if (HiBit(ob.stat1[s], obstat1::Invul)) continue;
+      if (LoBit(ob.stat1[s], obstat1_a::IsProj)) continue;
+      const uint8_t type = ob.type[s];
+      if (type == static_cast<uint8_t>(ActorType::Bullet1)) continue;
+      if (type == static_cast<uint8_t>(ActorType::Knife)) continue;
+      if (type == static_cast<uint8_t>(ActorType::GunPickup)) continue;
+      if (type == static_cast<uint8_t>(ActorType::KnifePickup))
+        continue;
+      if (w.chopFreak == 0) {
+        int z1, z2;
+        GetFeetZ(w, s, z1, z2);
+        if (z2 < w.pFeetZ1) continue;
+        if (z1 > w.pFeetZ2) continue;
+      }
+      int nx1, nx2, ny1, ny2;
+      GetNmeBodyXY(w, s, nx1, nx2, ny1, ny2);
+      if (w.chopFreak != 0) {
+        const int dx = w.mapXP + w.pixXB;
+        const int dy = w.mapYP - w.pixYB;
+        nx1 += dx;
+        nx2 += dx;
+        ny1 += dy;
+        ny2 += dy;
+      }
+      if (nx2 < w.pBodX1) continue;
+      if (nx1 > w.pBodX2) continue;
+      if (ny2 < w.pBodY1) continue;
+      if (ny1 > w.pBodY2) continue;
+      // .tshit
+      ob.tmp4[s] = static_cast<uint16_t>(
+          (ob.tmp4[s] & 0xff00) | 4);  // ob_tmp4a = 4
+      NmeRecord& rec = NmeDataFor(w, s);
+      rec.SetWord(nme_rec::kHitDn, kNmeHitClr);
+      SetHiBit(ob.stat1[s], obstat1::Hit, true);
+      SubNmeNrg1(w, s, 8);  // result ignored, as shipped
+      SetLoBit(ob.stat[s], obstat_a::XHit, !WhichSide(w, s));
+      SetHiBit(ob.stat[s], obstat::Ouch, true);
+      ob.stat[j] = 0;
+      ob.stat1[j] = 0;
+      return;
+    }
+  }
+}
+
+// =====================================================================
+// GAME.S climbing, edges, and special states (agent batch).
+//
+// The ladder / hand-over-hand / teeter / campfire / water-death /
+// bulldozer chains and the whole plr_hurt state machine. Faithful
+// register-level port in the style of the rest of this file: named
+// constants with source refs, original bugs preserved and noted.
+//
+// Source: GAME.S (Cliffhanger_Sega_Genesis_Project_Package). The
+// `standard` routine is used by the original as a subroutine whose
+// rts also pops the *caller's* frame when reached with `bmi standard`
+// from a bsr-called sub-block (climb_diag's .cdd/.cud, climb_dna);
+// here those sub-blocks call Standard(w) and return, and the outer
+// wrapper performs climb_spd's second pass, which is exactly the
+// observable behaviour. In bra-entered routines (climb_updn) the
+// branch is a plain exit.
+// =====================================================================
+
+namespace {
+
+// Frame numbers (CLIFHANG.S equates not already defined above).
+inline constexpr int kBlockStndFrm = 37;   // block_stnd_frm
+inline constexpr int kBlockCrchFrm = 39;   // block_crch_frm
+inline constexpr int kFaceHitFrm = 41;     // face_hit_frm
+inline constexpr int kBodyHitFrm = 42;     // body_hit_frm
+inline constexpr int kWhamFrm = 43;        // wham_frm
+inline constexpr int kClimbShuf1Frm = 53;  // climb_shuf1_frm
+inline constexpr int kClimbShuf2Frm = 54;  // climb_shuf2_frm
+inline constexpr int kClimbGetoffFrm = 55; // climb_getoff
+inline constexpr int kClimbGetonFrm = 58;  // climb_geton
+inline constexpr int kDangleFrm = 86;      // dangle_frm
+
+// gabe_action bits not already defined above (CLIFHANG.S).
+inline constexpr int kGabeBlockBit = 128;  // gabe_block
+inline constexpr int kGabeHurtBit = 256;   // gabe_hurt
+inline constexpr int kGabeEdgeBit = 2048;  // gabe_edge
+inline constexpr int kGabeHangBit = 8192;  // gabe_hang
+
+// Collision attributes (CLIFHANG.S) and misc equates.
+inline constexpr int kFullSafe = 1;      // full_safe
+inline constexpr int kFullClimb = 0x13;  // full_climb
+inline constexpr int kHandOHand = 0x1e;  // hand_o_hand
+inline constexpr int kPlrInvTime = 64;   // plr_inv_time
+inline constexpr int kKoXSpd = 1;        // ko_xspd
+inline constexpr int kMaxFallSpd = 6;    // max_fall_spd
+
+// Animation sequences (GAME.S dc.b tables; -1 = end where present).
+inline constexpr int8_t kBal1Anm[] = {70, 71, 70, 71, 70, 71, -1};  // bal1_anm
+inline constexpr int8_t kBal2Anm[] = {73, 74, 73, 74, 73, 74, -1};  // bal2_anm
+inline constexpr int8_t kCupAnim[] = {52, 49, 50, 51};              // cup_anim
+inline constexpr int8_t kCdnAnim[] = {51, 50, 49, 52};              // cdn_anim
+inline constexpr int8_t kCupAnimD[] = {51, 89, 90, 91};             // cup_anim_d
+inline constexpr int8_t kCdnAnimD[] = {91, 90, 89, 51};             // cdn_anim_d
+inline constexpr int8_t kCswgAnim[] = {92, 86, 93, 53};             // cswg_anim
+// cfal_anim: the source table is 7 bytes followed by `even`, so the
+// original can read the alignment pad byte at index 7 (climb_fall
+// checks dex != 7 before falling through, so index 7 is only read if
+// cfall_anim is called again with dex already 7). Modelled as 0.
+inline constexpr int8_t kCfalAnim[] = {86, 87, 86, 87, 86, 87, 88, 0};
+inline constexpr int8_t kCampfireAnm[] = {97, 97, 98, 99};  // campfire_anm
+// hoh_ymod: hand-over-hand drop distance by feet phase (GAME.S).
+inline constexpr int8_t kHohYmod[] = {11, 10, 9, 8, 7, 10, 9, 8,
+                                      7,  10, 9, 8, 10, 10, 10, 7};
+
+// mod_feet2 + mod_feet3 + get_feet_x (GAME.S): set the player's feet
+// plane to an explicit value and recompute the sub-tile phases.
+void ModFeet2(EnemyWorld& w, int v) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  ob.feet[i] = static_cast<int16_t>(v);
+  w.feetYP1 = static_cast<int16_t>(v & 0xf);
+  w.feetYP2 = static_cast<int16_t>((v + 8) & 0xf);
+  w.feetXP1 = static_cast<int16_t>(ob.xpos[i] & 0xf);
+  w.feetXP2 = static_cast<int16_t>((ob.xpos[i] + 8) & 0xf);
+}
+
+// gup1 + gua2 (DETECT.S): fill the und grid for an arbitrary anchor
+// point, exactly as GetUndPlr does for (xpos, feet). climb_fall's
+// floor probe re-anchors the grid below the player.
+void FillUndGridAt(EnemyWorld& w, int x, int y) {
+  if (w.mapBuff == nullptr || w.detectTab == nullptr ||
+      w.mapWideBytes <= 0) {
+    for (int k = 0; k < 30; ++k) w.undPlr[k] = 1;  // full_safe
+    return;
+  }
+  int cx = x - 0x10 - 0x80;  // -pxdmod, then gua2's -$80
+  if (cx < 0) cx = 0;
+  const int colByte = (cx >> 4) << 1;
+  int cy = y - 0xc - 0x40 - 0x80;  // -pydmod -$40, then -$80
+  if (cy < 0) cy = 0;
+  const int row0 = cy >> 4;
+  for (int r = 0; r < 6; ++r) {
+    for (int c = 0; c < 5; ++c) {
+      const int off = (row0 + r) * w.mapWideBytes + colByte + c * 2;
+      const uint16_t cell = static_cast<uint16_t>(
+          (w.mapBuff[off] << 8) | w.mapBuff[off + 1]);
+      w.undPlr[r * 5 + c] = w.detectTab[cell >> 3];
+    }
+  }
+}
+
+// dead_fin (GAME.S): the game-over / lose-a-life bookkeeping. The
+// original branches here and never returns; callers in this port run
+// it and then return their own tas result. max_lives is 0, so the
+// lives decrement is assembled in.
+void DeadFin(EnemyWorld& w) {
+  w.lives = static_cast<uint8_t>(w.lives - 1);
+  w.nmiPhase = (w.lives == 0) ? 4 : 3;  // 4 = game over, 3 = lose life
+  DarkFader(w);
+}
+
+// climb_upa (GAME.S): at the top of the ladder, arm the get-off.
+void ClimbUpA(EnemyWorld& w) {
+  if (w.undPlr[2] != kFullSafe) return;  // und_top+2
+  w.climbOffLadd = 0xff;
+  w.climbDel = 7;
+  w.climbDex = 0;
+}
+
+// climb_dna (GAME.S): at the bottom of the ladder, step off onto
+// solid ground below, dropping 4px at a time (5 passes).
+void ClimbDnA(EnemyWorld& w) {
+  const int i = w.plr;
+  if (w.undPlr[27] == kFullClimb) return;  // und_bot2+2
+  if (w.undPlr[26] == kFullClimb) return;  // und_bot2+1
+  if (w.feetXP1 != 0 && w.undPlr[28] == kFullClimb) return;  // +3
+  if (w.undPlr[27] != kFullSafe) return;
+  int d5 = 4;
+  for (;;) {
+    if (w.undPlr[22] == kFullSafe) {  // und_bot+2
+      w.onLaddFlg = false;
+      w.ladderUpdn = 0;
+      Standard(w);  // bmi standard: aborts climb_dna (see header note)
+      return;
+    }
+    MvPD(w, i, 4);  // mv_p_d
+    ModFeet(w, i);
+    GetUndPlr(w, i);
+    if (d5-- == 0) return;  // dbra: 5 passes total
+  }
+}
+
+// climb_up's .cu step (GAME.S): one vertical climb step.
+void ClimbUpStep(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  ClimbAnim(w, kCupAnim);
+  if (w.climbDel == 0) {
+    if (w.climbDex == 1) {
+      MvPU2(w, i, 8);  // mv_p_u2
+      SetHiBit(ob.stat[i], obstat::XFlip,
+               !HiBit(ob.stat[i], obstat::XFlip));  // eor flip
+    } else if (w.climbDex == 2) {
+      MvPU2(w, i, 8);
+    }
+  }
+  ClimbUpA(w);
+}
+
+// climb_up (GAME.S): the button-A second pass repeats the step.
+void ClimbUp(EnemyWorld& w) {
+  ClimbUpStep(w);
+  if (w.climbSpd) ClimbUpStep(w);
+}
+
+// climb_dn's .cd step (GAME.S).
+void ClimbDnStep(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  ClimbAnim(w, kCdnAnim);
+  if (w.climbDel == 0) {
+    if (w.climbDex == 0) {
+      MvPD2(w, i, 8);  // mv_p_d2
+    } else if (w.climbDex == 1) {
+      MvPD2(w, i, 8);
+      SetHiBit(ob.stat[i], obstat::XFlip,
+               !HiBit(ob.stat[i], obstat::XFlip));
+    }
+  }
+  ClimbDnA(w);
+}
+
+// climb_dn (GAME.S).
+void ClimbDn(EnemyWorld& w) {
+  ClimbDnStep(w);
+  if (w.climbSpd) ClimbDnStep(w);
+}
+
+// climb_updn (GAME.S): straight up/down climb dispatch. Reached by
+// bra from climb, so `bmi standard` here is a plain exit.
+void ClimbUpDn(EnemyWorld& w) {
+  if (w.walkingUp) {
+    if (TstClimbUp(w)) {
+      Standard(w);
+      return;
+    }
+    ClimbUp(w);
+    return;
+  }
+  if (TstClimbDown(w)) {
+    Standard(w);
+    return;
+  }
+  ClimbDn(w);
+}
+
+// climb_diag's .cdd step (GAME.S): diagonal climb, down.
+void ClimbDiagDown(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (TstClimbDown(w)) {
+    Standard(w);  // aborts .cdd; climb_diag's second-pass test follows
+    return;
+  }
+  ClimbDnD(w);
+  if (w.climbDel != 0) return;
+  if (w.climbDex >= 3) {
+    Cflp1(w);
+    if (w.walkingLft) {
+      MvPL2a(w, i, 8);  // mv_p_l2a
+    } else {
+      MvPR2a(w, i, 8);  // mv_p_r2a
+    }
+    return;
+  }
+  // .1aba: face the walking side. (The cmp #3 after this always
+  // returns for dex < 3.)
+  SetHiBit(ob.stat[i], obstat::XFlip, w.walkingLft != 0);
+}
+
+// climb_diag's .cud step (GAME.S): diagonal climb, up. Note the flip
+// sense is INVERTED vs .cdd (original inconsistency, preserved).
+void ClimbDiagUp(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (TstClimbUp(w)) {
+    Standard(w);
+    return;
+  }
+  ClimbUpD(w);
+  if (w.climbDel != 0) return;
+  if (w.climbDex == 1) {
+    Cflp1(w);
+    return;
+  }
+  SetHiBit(ob.stat[i], obstat::XFlip, w.walkingLft == 0);
+  if (w.climbDex != 3) return;
+  if (w.walkingLft) {
+    MvPL2a(w, i, 8);
+  } else {
+    MvPR2a(w, i, 8);
+  }
+}
+
+// climb_diag (GAME.S).
+void ClimbDiag(EnemyWorld& w) {
+  if (w.walkingUp) {
+    ClimbDiagUp(w);
+    if (w.climbSpd) ClimbDiagUp(w);
+    return;
+  }
+  ClimbDiagDown(w);
+  if (w.climbSpd) ClimbDiagDown(w);
+}
+
+// climb_fall (GAME.S): falling after being knocked off a ladder (or
+// losing hand-over-hand). ladder_fall -1 = dangle (can re-grab with
+// up), -2 = committed fall.
+void ClimbFall(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.ladderFall != -2) {
+    if (!w.climbSpd && !HiBit(ob.stat[i], obstat::Dead)) {
+      CfallAnim(w, kCfalAnim);
+      if (w.climbDex >= 3 && Joy(w, kJoyUp)) {
+        // .ok: re-grab the ladder.
+        SetLoBit(ob.stat[i], obstat_a::XHit, false);
+        SetHiBit(ob.stat1[i], obstat1::Hit, false);
+        SetHiBit(ob.stat[i], obstat::Ouch, false);
+        w.ladderFall = 0;
+        w.climbDex = 0;
+        w.climbDel = 0;
+        w.stutter2 = 16;
+        w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeHangBit);
+        Standard(w);
+        return;
+      }
+      if (w.climbDex != 7) return;
+    }
+    // .o1: the dangle gives way.
+    w.ladderFall = -2;
+    w.climbDex = 0;
+    w.climbDel = 0;
+    w.fallDex = 0;
+    w.plrYSpd = 0;
+    w.fallDistance = 0;
+    w.fallFrom = ob.ypos[i];
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeHangBit);
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction | kGabeFall);
+    PlrAnim(w, kDangleFrm + 2);
+  }
+  // .cf1
+  if (static_cast<int8_t>(w.climbDel) < 0) goto okb;
+  if (w.climbDel == 0) {
+    if (w.fallDistance > 0x40) {
+      // .fin: probe for a floor in 0x10 steps below.
+      int d7 = 0;
+      for (;;) {
+        FillUndGridAt(w, ob.xpos[i],
+                      static_cast<int16_t>(ob.ypos[i] + d7));
+        if (TstCfallDown(w)) {
+          w.climbDel = 0xff;  // st.b: next frame goes .okb
+          goto okb;
+        }
+        d7 += 0x10;
+        if (d7 == 0x40) break;
+      }
+      // .nf: no floor nearby — keep falling, unscrolled.
+      w.disabScroll = true;
+      w.climbDel = 1;
+      goto oka;
+    }
+  } else {
+    goto oka;
+  }
+okb:
+  GetUndPlr(w, i);
+  if (TstCfallDown(w)) {
+    w.ladderFall = 0;
+    w.disabScroll = false;
+    StopFall(w);
+    if (!HiBit(ob.stat[i], obstat::Dead)) {
+      SetLoBit(ob.stat[i], obstat_a::XHit, false);
+      SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    } else {
+      SetHiBit(ob.stat[i], obstat::Ouch, true);
+    }
+    return;
+  }
+oka:
+  if (w.fallDex == 0) {
+    w.fallDex = 4;
+    if (w.plrYSpd != kMaxFallSpd) w.plrYSpd += 1;
+  }
+  w.fallDex = static_cast<uint8_t>(w.fallDex - 1);
+  MvPD2(w, i, w.plrYSpd);  // mv_plr_dn2
+  w.fallDistance = static_cast<int16_t>(w.fallDistance + w.plrYSpd);
+}
+
+}  // namespace
+
+// canim2's callers (GAME.S): climb_anim steps at climb_del >= cspd
+// (8); swing_anim only at exactly 8 — original asymmetry, preserved.
+void ClimbAnim(EnemyWorld& w, const int8_t* seq) {
+  w.climbDel = static_cast<uint8_t>(w.climbDel + 1);
+  if (w.climbDel < 8) return;
+  // canim2
+  w.climbDel = 0;
+  PlrAnim(w, seq[w.climbDex]);
+  w.climbDex = static_cast<uint8_t>(w.climbDex + 1);
+  if (!w.ladderSwing) w.climbDex = static_cast<uint8_t>(w.climbDex & 3);
+}
+
+void SwingAnim(EnemyWorld& w, const int8_t* seq) {
+  w.climbDel = static_cast<uint8_t>(w.climbDel + 1);
+  if (w.climbDel != 8) return;
+  // canim2
+  w.climbDel = 0;
+  PlrAnim(w, seq[w.climbDex]);
+  w.climbDex = static_cast<uint8_t>(w.climbDex + 1);
+  if (!w.ladderSwing) w.climbDex = static_cast<uint8_t>(w.climbDex & 3);
+}
+
+// cfall_anim (GAME.S): the fall-off-ladder flail, every 8th frame,
+// dex unmasked.
+void CfallAnim(EnemyWorld& w, const int8_t* seq) {
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 7);
+  if (w.climbDel != 0) return;
+  PlrAnim(w, seq[w.climbDex]);
+  w.climbDex = static_cast<uint8_t>(w.climbDex + 1);
+}
+
+// climb_shuf (GAME.S): the on-ladder shuffle between shuf frames.
+void ClimbShuf(EnemyWorld& w) {
+  w.climbSdel = static_cast<uint8_t>(w.climbSdel + 1);
+  if (w.climbSdel < 8) return;
+  w.climbSdel = 0;
+  w.climbDex = static_cast<uint8_t>((w.climbDex + 1) & 1);
+  PlrAnim(w, w.climbDex == 0 ? kClimbShuf1Frm : kClimbShuf2Frm);
+}
+
+// hoh_shuf (GAME.S): hand-over-hand shuffle along the bar.
+void HohShuf(EnemyWorld& w) {
+  w.climbSdel = static_cast<uint8_t>(w.climbSdel + 1);
+  if (w.climbSdel != kHohDela) return;  // 12
+  w.climbSdel = 0;
+  w.climbDex = static_cast<uint8_t>((w.climbDex + 1) & 3);
+  PlrAnim(w, kHohFrm + w.climbDex);
+}
+
+// jt_hoh (GAME.S): just-touching hand-over-hand — the player's feet
+// brush a hand_o_hand cell (und_mid1+2) and he grabs the bar.
+// Returns true (tas yes) when the grab happens.
+bool JtHoh(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.hohFlg) return false;
+  if (!w.tectHoh) return false;
+  const int16_t feetTmp = ob.feet[i];  // feet_tmp
+  ModFeet(w, i);
+  GetUndPlr(w, i);
+  ob.feet[i] = feetTmp;  // phases stay from ModFeet, as in the original
+  if (w.undPlr[7] != kHandOHand) return false;  // und_mid1+2
+  w.hohFlg = 0xff;
+  ClrMode1(w);
+  PlrAnim(w, kHohFrm);
+  MvPD2(w, i, kHohYmod[w.feetYP1T & 0xf]);  // mv_plr_dn2
+  ModFeet2(w, static_cast<int16_t>(ob.ypos[i] + 0x14));
+  return true;
+}
+
+// cflp1 (GAME.S): face the walking side.
+void Cflp1(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  SetHiBit(ob.stat[i], obstat::XFlip, w.walkingLft != 0);
+}
+
+// sc1/sc2 (GAME.S): select the sideways walk direction set.
+void Sc1(EnemyWorld& w) {
+  w.walkingRte = 0xff;
+  w.walkingLft = 0;
+  w.walkingUp = 0;
+  w.walkingDn = 0;
+}
+
+void Sc2(EnemyWorld& w) {
+  w.walkingLft = 0xff;
+  w.walkingRte = 0;
+  w.walkingUp = 0;
+  w.walkingDn = 0;
+}
+
+// flip_panim (GAME.S, internal label — no CSV row): re-animate the
+// current frame facing the held direction, purely to apply the flip.
+void FlipPanim(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (Joy(w, kJoyLeft)) {
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+    PlrAnim(w, ob.frm[i]);
+  } else if (Joy(w, kJoyRight)) {
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+    PlrAnim(w, ob.frm[i]);
+  }
+}
+
+// keel (GAME.S): the keel-over countdown from a lift edge; while
+// falling it runs the extra-jump decay.
+void Keel(EnemyWorld& w) {
+  if (w.keelFlg) w.keelFlg = static_cast<uint8_t>(w.keelFlg - 1);
+  if (w.fallFlg) XJumpD(w);
+}
+
+// off_edge (GAME.S): slide off a lift edge at speed 1.
+void OffEdge(EnemyWorld& w) {
+  const int i = w.plr;
+  if (w.edgeLFlg) {
+    w.edgeLFlg = static_cast<uint8_t>(w.edgeLFlg - 1);
+    MvPL(w, i, 1);  // mv_p_l
+    return;
+  }
+  w.edgeRFlg = static_cast<uint8_t>(w.edgeRFlg - 1);
+  MvPR(w, i, 1);  // mv_p_r
+}
+
+// set_teeter (GAME.S): enter the edge-teeter. Always tas yes.
+bool SetTeeter(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  w.runFlg = 0;
+  w.jkicked = 0;
+  w.hohFlg = 0;
+  w.hohFlgl = 0;
+  w.hohFlgr = 0;
+  w.xjmpFlg = 0;
+  w.punchkickDex = 0;
+  w.onLift = false;
+  ClrMode1(w);
+  w.teeterFlg = 0xff;
+  w.gabeAction = static_cast<uint16_t>(w.gabeAction | kGabeEdgeBit);
+  w.climbDel = 7;
+  w.climbDex = 0;
+  SetLoBit(ob.stat[i], obstat_a::Shadow, false);
+  EdgeTeeter(w);
+  return true;
+}
+
+// edge_teeter (GAME.S): balance on the edge; lean into the held
+// direction to step back on, or run out of balance frames and fall.
+void EdgeTeeter(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.teeterFlg == static_cast<uint8_t>(-2)) {
+    FallEdge(w);
+    return;
+  }
+  bool ended;
+  if (w.teeterSide != 0) {
+    // .left
+    if (Joy(w, kJoyRight)) goto fin;
+    ended = Anim7(w, HiBit(ob.stat[i], obstat::XFlip) ? kBal1Anm
+                                                      : kBal2Anm);
+  } else {
+    // .right
+    if (Joy(w, kJoyLeft)) goto fin;
+    ended = Anim7(w, HiBit(ob.stat[i], obstat::XFlip) ? kBal2Anm
+                                                      : kBal1Anm);
+  }
+  if (!ended) return;
+  // .fall
+  w.avaFlg = 0;
+  w.avaFlg2 = 0;
+  w.teeterFlg = static_cast<uint8_t>(-2);
+  w.plrXSpd = 1;
+  w.plrYSpd = 0;
+  w.fallDex = 0;
+  w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeEdgeBit);
+  PlrAnim(w, kFallFrm);
+  FallEdge(w);
+  return;
+fin:
+  if (w.teeterSide != 0) {
+    MvPR(w, i, 8);  // mv_p_r
+  } else {
+    MvPL(w, i, 8);  // mv_p_l
+  }
+  w.teeterFlg = 0;
+  w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeEdgeBit);
+  Standard(w);
+}
+
+// climb_up_d (GAME.S): diagonal-up climb step.
+void ClimbUpD(EnemyWorld& w) {
+  const int i = w.plr;
+  ClimbAnim(w, kCupAnimD);
+  if (w.climbDel == 0) {
+    // dex 0/1: the mv_p_u2 calls are commented out in the original.
+    if (w.climbDex == 2 || w.climbDex == 3) MvPU2(w, i, 8);
+  }
+  ClimbUpA(w);
+}
+
+// climb_dn_d (GAME.S): diagonal-down climb step.
+void ClimbDnD(EnemyWorld& w) {
+  const int i = w.plr;
+  ClimbAnim(w, kCdnAnimD);
+  if (w.climbDel == 0) {
+    if (w.climbDex == 0 || w.climbDex == 3) MvPD2(w, i, 8);
+  }
+  ClimbDnA(w);
+}
+
+// climb_swing (GAME.S): swing across a gap on the ladder. The swing
+// sequence runs dex 1..4 (canim2 leaves dex unmasked while
+// ladder_swing is set); dex 4 ends the swing with a 24px hop.
+void ClimbSwing(EnemyWorld& w) {
+  const int i = w.plr;
+  SwingAnim(w, kCswgAnim);
+  if (w.climbDel != 0) return;
+  const int dex = w.climbDex;
+  if (w.walkingRte) {
+    if (dex == 1) {
+      MvPL2(w, i, 2);
+    } else if (dex == 2) {
+      MvPR2(w, i, 4 + 14);
+    } else if (dex == 3) {
+      MvPL2(w, i, 8);
+    } else if (dex == 4) {
+      w.ladderSwing = 0;
+      MvPR2(w, i, 24);
+    }
+  } else {
+    if (dex == 1) {
+      MvPR2(w, i, 2);
+    } else if (dex == 2) {
+      MvPL2(w, i, 4 + 14);
+    } else if (dex == 3) {
+      MvPR2(w, i, 8);
+    } else if (dex == 4) {
+      w.ladderSwing = 0;
+      MvPL2(w, i, 24);
+    }
+  }
+}
+
+// climb (GAME.S): the ladder state machine, entered from control()
+// while on_ladd_flg is set. Persistent modes (fall / swing / diag /
+// updn) run off their counters; otherwise fresh stick input picks
+// the next mode.
+void Climb(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.ladderFall) {
+    ClimbFall(w);
+    return;
+  }
+  w.climbSpd = 0;
+  if (TstButtonA(w)) w.climbSpd = 0xff;  // spd_climb=1: button A
+  if (w.ladderSwing) {
+    ClimbSwing(w);
+    return;
+  }
+  if (w.ladderDiag) {
+    w.ladderDiag = static_cast<uint8_t>(w.ladderDiag - 1);
+    ClimbDiag(w);
+    return;
+  }
+  if (w.ladderUpdn) {
+    w.ladderUpdn = static_cast<uint8_t>(w.ladderUpdn - 1);
+    ClimbUpDn(w);
+    return;
+  }
+  // .olq1: fresh input.
+  if (Joy(w, kJoyUp)) {
+    // Chopper-level gate: no climbing up into the arena ceiling.
+    if (w.chopFlg && w.chopPhase >= 0 && ob.ypos[i] <= 0x1c0) {
+      Standard(w);
+      return;
+    }
+    if (!PLftRte(w)) goto yu;
+    if (Joy(w, kJoyLeft)) {
+      if (!PlrLftOk(w)) goto yu;
+      if (TstClimbLeft(w)) goto yu;
+      if (TstClimbUp(w)) goto ll;
+    } else {
+      if (!PlrRteOk(w)) goto yu;
+      if (TstClimbRight(w)) goto yu;
+      if (TstClimbUp(w)) goto rr;
+    }
+    // .ntl: diagonal up.
+    w.ladderDiag = 32;  // (cspd*2)*2
+    w.walkingUp = 0xff;
+    w.walkingDn = 0;
+    goto ssulr;
+  yu:
+    w.ladderUpdn = 32;
+    w.walkingUp = 0xff;
+    w.walkingDn = 0;
+    w.walkingLft = 0;
+    w.walkingRte = 0;
+    goto c3;
+  }
+  if (Joy(w, kJoyDown)) {
+    if (!PLftRte(w)) goto yd;
+    if (Joy(w, kJoyLeft)) {
+      if (!PlrLftOk(w)) goto yd;
+      if (TstClimbLeft(w)) goto yd;
+      if (TstClimbDown(w)) goto ll;
+    } else {
+      if (!PlrRteOk(w)) goto yd;
+      if (TstClimbRight(w)) goto yd;
+      if (TstClimbDown(w)) goto rr;
+    }
+    // .ntr: diagonal down.
+    w.ladderDiag = 32;
+    w.walkingDn = 0xff;
+    w.walkingUp = 0;
+    goto ssulr;
+  yd:
+    w.ladderUpdn = 32;
+    w.walkingDn = 0xff;
+    w.walkingUp = 0;
+    w.walkingLft = 0;
+    w.walkingRte = 0;
+    goto c3;
+  }
+  // .2: sideways — swing if button A is held and the way is clear,
+  // otherwise walk along the ladder.
+  if (!Joy(w, kJoyRight)) goto ol1;
+rr:
+  if (w.climbSpd && PlrRteOk(w) && !TstSwingRight(w)) {
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+    w.ladderSwing = 0xff;
+    Sc1(w);
+    goto c3;
+  }
+  if (!w.walkingRte) Sc1(w);
+  w.walked = 0xff;
+  WalkRte(w);
+  return;
+ol1:
+  if (!Joy(w, kJoyLeft)) {
+    Standard(w);
+    return;
+  }
+ll:
+  if (w.climbSpd && PlrLftOk(w) && !TstSwingLeft(w)) {
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+    w.ladderSwing = 0xff;
+    Sc2(w);
+    goto c3;
+  }
+  if (!w.walkingLft) Sc2(w);
+  w.walked = 0xff;
+  WalkLft(w);
+  return;
+ssulr:
+  if (Joy(w, kJoyLeft)) {
+    w.walkingLft = 0xff;
+    w.walkingRte = 0;
+  } else {
+    w.walkingRte = 0xff;
+    w.walkingLft = 0;
+  }
+c3:
+  w.climbDel = 5;
+  w.climbDex = 0;
+}
+
+// climb_on (GAME.S): mount the ladder, sinking 0x10 per anim step.
+// Quirk: the sequence ends with climb_dex = 1, not 0.
+void ClimbOn(EnemyWorld& w) {
+  const int i = w.plr;
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 7);
+  if (w.climbDel != 0) return;
+  PlrAnim(w, kClimbGetonFrm - w.climbDex);
+  MvPD(w, i, 0x10);  // mv_p_d
+  w.climbDex = static_cast<uint8_t>(w.climbDex + 1);
+  if (w.climbDex != 4) return;
+  PlrAnim(w, kClimbFrm);
+  w.onLaddFlg = true;
+  w.climbDel = 0;
+  w.climbDex = 1;
+  w.climbOnLadd = 0;
+  w.stutter = 6;
+}
+
+// climb_off (GAME.S): dismount at the top of the ladder.
+void ClimbOff(EnemyWorld& w) {
+  const int i = w.plr;
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 7);
+  if (w.climbDel != 0) return;
+  PlrAnim(w, kClimbGetoffFrm + w.climbDex);
+  MvPU(w, i, 0x10);  // mv_p_u
+  w.climbDex = static_cast<uint8_t>(w.climbDex + 1);
+  if (w.climbDex != 4) return;
+  w.climbOffLadd = 0;
+  w.onLaddFlg = false;
+  w.stutter = 4;
+}
+
+// bulldozer (GAME.S): the bulldozer charge. bull_spd starts at 3
+// (set by main_c) and decays every 4th frame; hitting a feet block
+// or running out of speed ends it.
+void Bulldozer(EnemyWorld& w) {
+  const int i = w.plr;
+  GetDetBase(w, i, 0x22, 0, -0x38, 0x22, 0x18);
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 3);
+  if (w.climbDel == 0) {
+    w.bullSpd = static_cast<int16_t>(w.bullSpd - 1);
+    if (w.bullSpd < 0) goto fin;
+  }
+  if (w.walkingRte) {
+    if (TstFeetRight(w)) goto fin;
+    MvPR(w, i, w.bullSpd);  // mv_p_r
+  } else {
+    if (TstFeetLeft(w)) goto fin;
+    MvPL(w, i, w.bullSpd);  // mv_p_l
+  }
+  return;
+fin:
+  w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeBull);
+  w.bullFlg = 0;
+  w.runFlg = 0;
+  ClrMode1(w);
+  NmeDetEndD0(w, i);  // plrdet_end
+  w.attackFlg = 0;
+  Standard(w);
+}
+
+// do_campfire (GAME.S): walk to the campfire point, then warm up
+// (warm frames) for 0x60 anim delays before the level changes.
+// campfire_on -2 = already there, warming.
+void DoCampfire(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (w.campfireOn != static_cast<uint8_t>(-2)) {
+    const int d1 = ob.xpos[i];
+    const int d2 = ob.ypos[i];
+    w.plrYSpd = 1;
+    w.walkLrSpd = 1;
+    if (!w.campfireDoneY) {
+      if (w.campfireUpdn == 0) {  // .cfup
+        if (d2 <= w.campfireY) {
+          w.campfireDoneY = 0xff;
+        } else {
+          MvPU2(w, i, w.plrYSpd);
+        }
+      } else {  // .cfdn
+        if (d2 >= w.campfireY) {
+          w.campfireDoneY = 0xff;
+        } else {
+          MvPD2(w, i, w.plrYSpd);
+        }
+      }
+    }
+    if (!w.campfireDoneX) {
+      if (w.campfireLr != 0) {
+        if (d1 < w.campfireX) {
+          w.campfireDoneX = 0xff;
+        } else {
+          WalkLft(w);  // bra walk_lft (tail call)
+          return;
+        }
+      } else {
+        if (d1 > w.campfireX) {
+          w.campfireDoneX = 0xff;
+        } else {
+          WalkRte(w);  // bra walk_rte (tail call)
+          return;
+        }
+      }
+    }
+    if (!w.campfireDoneY) {
+      AnimWalk(w);  // bra anim_walk (tail call)
+      return;
+    }
+    // .cf3: arrived — face the fire and start the warm-up.
+    w.campfireOn = static_cast<uint8_t>(-2);
+    w.climbDel = 0;
+    w.climbDex = 0;
+    w.climbSdel = 0x60;
+    SetHiBit(ob.stat[i], obstat::XFlip, w.campfireLr != 0);
+  }
+  // .cfw: warm-up countdown, then change level.
+  w.climbSdel = static_cast<uint8_t>(w.climbSdel - 1);
+  if (w.climbSdel == 0) {
+    ChangeLev(w);
+    w.animPlrFlag = 0;
+    ModFeet(w, i);  // bra get_feet
+    return;
+  }
+  // .cff
+  w.climbDel = static_cast<uint8_t>((w.climbDel + 1) & 7);
+  if (w.climbDel != 0) return;
+  PlrAnim(w, kCampfireAnm[w.climbDex]);
+  w.climbDex = static_cast<uint8_t>((w.climbDex + 1) & 3);
+}
+
+// set_waterdeath (GAME.S): begin the drowning sequence.
+void SetWaterdeath(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  w.waterDeath = 0xff;
+  w.waterWait = -2;
+  SetHiBit(ob.stat[i], obstat::Ouch, false);
+  SetHiBit(ob.stat1[i], obstat1::Hit, false);
+  w.invincible = 0;
+}
+
+// waterdeath (GAME.S): first frame hides the player and splashes;
+// after 0x20 frames the life is lost (dead_fin).
+void Waterdeath(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  w.waterWait = static_cast<int8_t>(w.waterWait + 1);
+  if (w.waterWait < 0) {
+    SetLoBit(ob.stat[i], obstat_a::Null, true);
+    SetSplash(w, i, 3);  // moveq #3,d2; jmp set_splash
+    return;
+  }
+  if (w.waterWait == 0x20) DeadFin(w);
+}
+
+// phmov2a (GAME.S): horizontal knockback move at speed spd, toward
+// the side the hit came from, blocked by feet probes unless riding
+// a log/rock (log_rock_flg).
+void Phmov2a(EnemyWorld& w, int spd) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  if (LoBit(ob.stat[i], obstat_a::XHit)) {
+    if (w.logRockFlg) {
+      MvPL(w, i, spd);
+      return;
+    }
+    if (TstFeetLeft(w)) return;
+    MvPL(w, i, spd);
+    return;
+  }
+  if (w.logRockFlg) {
+    MvPR(w, i, spd);
+    return;
+  }
+  if (TstFeetRight(w)) return;
+  MvPR(w, i, spd);
+}
+
+// plr_hurt (GAME.S): the player hurt state machine, run from
+// control() while obhit is set. Returns tas yes (true) while the
+// hurt continues normally, tas no (false) during the dangle drop
+// and the wham (thrown) arc/bounce. The player's obtmp456 block is
+// the state: tmp4a = knockback count, tmp4 hi = hit side, tmp5a =
+// phase (0 hurt, 1 arc, 2 bounce, 3 downed), tmp5 hi = hold timer,
+// tmp6/tmp6a = phase counters.
+bool PlrHurt(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  const int i = w.plr;
+  uint16_t& t4 = ob.tmp4[i];
+  uint16_t& t5 = ob.tmp5[i];
+  uint16_t& t6 = ob.tmp6[i];
+
+  // .ph1: hurt while hanging hand-over-hand — dangle and drop.
+  // (The tail bra mv_plr_dn leaves the flags clear, so this path
+  // returns tas no and control() takes the scrolly2 tail.)
+  if (w.hohFlg) {
+    if (ob.frm[i] != kDangleFrm) {
+      w.plrYSpd = 0;
+      PlrAnim(w, kDangleFrm);
+    }
+    SetLoBit(ob.stat[i], obstat_a::Shadow, false);
+    if (w.fallDex == 0) {
+      w.fallDex = 4;
+      if (w.plrYSpd != kMaxFallSpd) w.plrYSpd += 1;
+    }
+    w.fallDex = static_cast<uint8_t>(w.fallDex - 1);
+    MvPD(w, i, w.plrYSpd);  // mv_plr_dn
+    return false;
+  }
+
+  // .123
+  w.plrXSpd = 2;
+  w.plrYSpd = 2;
+  w.gabeAction = static_cast<uint16_t>(w.gabeAction | kGabeHurtBit);
+
+  if (w.onLaddFlg) {
+    // .11s: knocked off the ladder — set up the ladder fall.
+    w.ladderFall = -1;  // st.b ladder_fall
+    w.climbDex = 0;
+    w.climbDel = 7;
+    SetHiBit(ob.stat[i], obstat::Ouch, false);
+    w.gabeAction = static_cast<uint16_t>(w.gabeAction | kGabeHangBit);
+    w.nfFlg = 0;
+    SetLoBit(ob.stat[i], obstat_a::XHit, false);
+    SetHiBit(ob.stat[i], obstat::Ouch, false);  // (cleared twice)
+    SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    w.logRockFlg = 0;
+    w.attackFlg = 0;
+    w.invincible = kPlrInvTime;
+    return true;
+  }
+
+  // .ao5 (full=true) / .nd hurt-end cleanup, shared by the phases.
+  auto hurtTail = [&](bool full) -> bool {
+    if (full) {
+      w.nfFlg = 0;
+      w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeHurtBit);
+      if (HiBit(ob.stat[i], obstat::Dead)) {
+        DeadFin(w);  // the original never returns from dead_fin
+        return true;
+      }
+    }
+    SetLoBit(ob.stat[i], obstat_a::XHit, false);
+    SetHiBit(ob.stat[i], obstat::Ouch, false);
+    SetHiBit(ob.stat1[i], obstat1::Hit, false);
+    ClrPunch(w);
+    ClrMode1(w);
+    ClrKnifegun(w);
+    w.logRockFlg = 0;
+    w.attackFlg = 0;
+    w.pickupFlg = 0;
+    return true;
+  };
+
+  const int state = LoByte(t5);  // ob_tmp5a
+  if (state == 1) goto wham1;
+  if (state == 2) goto wham2;
+  if (state == 3) goto wham3;
+  if (state != 0) {
+    ClrMode1(w);
+    return true;
+  }
+
+  // .ao6: normal hurt — knockback plus hurt pose, or block drain.
+  if (LoByte(t4) != 0) {  // ob_tmp4a
+    if (w.nfFlg == 0 && (w.gabeAction & kGabeBlockBit) != 0) {
+      // Blocking: at count 2 the block pose advances a frame, and
+      // the count drains here AND again at .ao3 (twice per frame —
+      // original behaviour, preserved).
+      if (LoByte(t4) == 2) {
+        const int frm = ob.frm[i];
+        if (frm != kBlockStndFrm + 1 && frm != kBlockCrchFrm + 1)
+          PlrAnim(w, frm + 1);
+      }
+      SetLoByte(t4, static_cast<uint8_t>(LoByte(t4) - 1));
+      if (LoByte(t4) == 0) goto ao1;
+    } else {
+      // .ao9
+      PlrAnim(w, HiByte(t4) != 0 ? kFaceHitFrm : kBodyHitFrm);
+    }
+    // .ao8: knockback move at the current count.
+    if (LoBit(ob.stat[i], obstat_a::XHit)) {
+      if (!TstFeetLeft(w)) MvPL(w, i, LoByte(t4));
+    } else {
+      if (!TstFeetRight(w)) MvPR(w, i, LoByte(t4));
+    }
+    // .ao3
+    SetLoByte(t4, static_cast<uint8_t>(LoByte(t4) - 1));
+  }
+ao1:
+  if (HiByte(t5) != 0) {  // ob_tmp5: hurt hold timer
+    SetHiByte(t5, static_cast<uint8_t>(HiByte(t5) - 1));
+    return true;
+  }
+  return hurtTail(true);
+
+wham1:
+  // .wham1: the thrown arc, riding the kung-fu KO table.
+  {
+    const int idx = HiByte(t6);  // ob_tmp6
+    SetHiByte(t6, static_cast<uint8_t>(idx + 1));
+    // The original reads the table in RAM; past the -128 terminator
+    // cannot happen from set_plr_wham (index starts at 0), so an
+    // overrun is treated as the terminator here.
+    const int8_t v = idx < static_cast<int>(sizeof(kKfuKotab))
+                         ? kKfuKotab[idx]
+                         : static_cast<int8_t>(-128);
+    if (v == -128) {
+      // .fin: arc done — fall into the bounce phase, same call.
+      SetLoByte(t5, static_cast<uint8_t>(LoByte(t5) + 1));
+      t6 = 0;
+      goto wham2;
+    }
+    // bpl adds v, negative negates and subtracts: both are ypos += v.
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + v);
+    Phmov2a(w, kKoXSpd);
+    if (w.slopeFlg) {
+      const int d7 = w.slopeEor + 1;
+      if (LoBit(ob.stat[i], obstat_a::XHit)) {
+        SlopeUp(w, d7);
+      } else {
+        SlopeDn(w, d7);
+      }
+    }
+    if (!w.thrownFlg)
+      PlrAnim(w, HiByte(t4) != 0 ? kWhamFrm : kWhamFrm + 2);
+    return false;  // tas no
+  }
+
+wham2:
+  // .wham2: the bounce down to the feet plane.
+  {
+    const int feet = ob.feet[i];
+    if (feet <= ob.ypos[i]) {
+      // .fina: at/below the feet plane.
+      if (TstWater(w)) {
+        SetWaterdeath(w);
+        return hurtTail(false);  // bra .nd
+      }
+      if (!TstLand(w)) goto bak;  // not landed: keep bouncing
+      PlaySfx(kSfxHitGround);
+      ob.ypos[i] = static_cast<int16_t>(feet);
+      PlrAnim(w, kWhamFrm + 4);
+      SetLoByte(t5, static_cast<uint8_t>(LoByte(t5) + 1));
+      t6 = 3;  // move.w #$3,ob_tmp6
+      w.thrownFlg = 0;
+      goto wham3;
+    }
+  bak:
+    SetHiByte(t6, static_cast<uint8_t>((HiByte(t6) + 1) & 3));
+    if (HiByte(t6) == 0)
+      SetLoByte(t6, static_cast<uint8_t>(LoByte(t6) + 1));
+    // The original loads ob_tmp6a zero-extended (moveq #0 + move.b)
+    // and tests the word, so the .up path can never fire: the step
+    // is always down by the raw byte. Preserved.
+    ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] + LoByte(t6));
+    Phmov2a(w, kKoXSpd);
+    if (w.slopeFlg) {
+      const int d7 = w.slopeEor + 1;
+      if (LoBit(ob.stat[i], obstat_a::XHit)) {
+        SlopeUp(w, d7);
+      } else {
+        SlopeDn(w, d7);
+      }
+    }
+    if (!w.thrownFlg)
+      PlrAnim(w, HiByte(t4) != 0 ? kWhamFrm + 1 : kWhamFrm + 3);
+    return false;  // tas no
+  }
+
+wham3:
+  // .wham3: downed — flicker wham+4/+5 while the counter runs out,
+  // drifting on alternate frames, then the full hurt cleanup.
+  SetHiByte(t6, static_cast<uint8_t>((HiByte(t6) + 1) & 7));
+  if (HiByte(t6) == 0) {
+    SetLoByte(t6, static_cast<uint8_t>(LoByte(t6) - 1));
+    if (LoByte(t6) != 0) {
+      // .ao7
+      PlrAnim(w, ob.frm[i] ^ ((kWhamFrm + 4) ^ (kWhamFrm + 5)));
+      return true;
+    }
+    w.invincible = kPlrInvTime;
+    return hurtTail(true);  // bra .ao5
+  }
+  // .w3x
+  if ((HiByte(t6) & 1) == 0) {
+    Phmov2a(w, 1);
+    if (w.slopeFlg) {
+      if (LoBit(ob.stat[i], obstat_a::XHit)) {
+        SlopeUp(w, 1);
+      } else {
+        SlopeDn(w, 1);
+      }
+    }
+  }
+  return true;  // .s1: tas yes
 }
 
 }  // namespace openstallone

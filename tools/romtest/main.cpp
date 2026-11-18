@@ -122,6 +122,25 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Spawn/collision tables: every level's detect_tab +
+  // trigger lists, located through the set_tables vectors.
+  {
+    bool tabOk = true;
+    for (int lvl = 0; lvl < kTableLevelCount; ++lvl) {
+      const SpawnTables st = LoadSpawnTables(rom, lvl, 2048);
+      const bool ok = !st.defs.empty() && st.defs.size() < 1024 &&
+                      st.dats.size() == st.defs.size() &&
+                      st.detectTab.size() == 2048;
+      std::printf("rom: level %2d spawn tables: %zu defs, %zu dats - %s\n",
+                  lvl, st.defs.size(), st.dats.size(), ok ? "ok" : "FAILED");
+      if (!ok) tabOk = false;
+    }
+    if (!tabOk) {
+      std::printf("romtest FAIL: spawn table parse failed\n");
+      return 1;
+    }
+  }
+
   // ROM-only render: Level 1's background built entirely from
   // the ROM - decompressed patterns/blocks/map plus palette
   // bank 1 (the only bank the background's name words select).

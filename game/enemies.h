@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "game/ai_data.h"
 #include "game/objects.h"
@@ -110,7 +111,7 @@ struct EnemyWorld {
   int16_t newLevel = 0;    // new_level
   int16_t nmiPhase = 0;    // nmi_phase
   bool bossOn = false;     // boss_on
-  bool newNmePan = false;  // new_nme_pan
+  int8_t nmePanState = 0;  // new_nme_pan (signed: <0 wipes)
 
   // Chopper-level state the projectile code branches on, and
   // the camera's map position (map_y_p). The yes/no bytes are
@@ -215,6 +216,168 @@ struct EnemyWorld {
   int16_t fallDistance = 0;
   bool disabTect = false; // disab_tect
   uint8_t teeterFlg = 0, teeterSide = 0;
+  // -- Movement slice (GAME.S) --
+  uint8_t slopeFlg = 0, slopeEor = 0;  // slope_flg / slope_eor
+  uint8_t plrStop = 0, plrLeft = 0, plrRight = 0;  // plr_stop/lft/rte
+  uint8_t walkL = 0, walkR = 0;        // walk_l / walk_r
+  // Scrolling edge VRAM addresses (mod_lr_addrs / mod_tb_addrs):
+  uint16_t lEdgeAddr1 = 0, lEdgeAddr2 = 0;
+  uint16_t rEdgeAddr1 = 0, rEdgeAddr2 = 0;
+  uint16_t tEdgeAddr1 = 0, tEdgeAddr2 = 0;
+  uint16_t bEdgeAddr1 = 0, bEdgeAddr2 = 0;
+  // ---- Frame / scroll / HUD state (GAME.S + MAIN.S loose RAM) ----
+  int16_t pixY = 0;            // pix_y: plane A pixel scroll, y axis
+
+  // Camera limits, written per level by MAIN.S set_level
+  // (MAIN.S:1152-1158); scrolly2 clamps map_x_p/map_y_p against them.
+  int16_t lftLim = 0, rteLim = 0, topLim = 0, botLim = 0;
+
+  // Scroll request flags set by the mv_* camera routines and consumed
+  // by service_scroll. The original clears them with one longword
+  // write each (moved_rte/moved_lft/moved_up/moved_dn and
+  // up_flg/dn_flg/lft_flg/rte_flg are adjacent bytes, CLIFHANG.S:
+  // 1088-1095); the port clears them field by field.
+  uint8_t lftFlg = 0, rteFlg = 0, upFlg = 0, dnFlg = 0;
+  uint8_t movedLft = 0, movedRte = 0, movedUp = 0, movedDn = 0;
+  uint8_t movingLeft = 0, movingRight = 0, movingUp = 0, movingDown = 0;
+  int16_t xSpeed = 0, ySpeed = 0;      // per-frame scroll speeds
+
+  int16_t mapXB = 0, mapYB = 0;        // map_x_b / map_y_b (block coords)
+
+  // Streaming: blit flags raised by unzip_* and cleared by the dma_*
+  // uploaders; the edge VRAM byte addresses mod_lr_addrs/mod_tb_addrs
+  // compute; and the name-word buffers the edges expand into.
+  // l/r edges are column-major (buf[col*32 + row], 64 words);
+  // t/b edges are row-major halves (buf[row*44 + col], 88 words).
+  uint8_t blitLft = 0, blitRte = 0, blitTop = 0, blitBot = 0;
+  uint16_t lEdge[64]{};
+  uint16_t rEdge[64]{};
+  uint16_t tEdge[88]{};
+  uint16_t bEdge[88]{};
+  // Plane A block set (block_buff): block word -> 4 name words.
+  // Plane B's set is level data the loader already handles.
+  const uint8_t* blockBuffA = nullptr;
+
+  // sort_obs output: object indices sorted by feet (displayed count).
+  int16_t sortD[kMaxObjects] = {-1, -1, -1, -1, -1, -1, -1, -1,
+                                -1, -1, -1, -1, -1, -1, -1, -1};
+  int16_t sortY[kMaxObjects]{};
+  int displayed = 0;
+
+  // Built sprite list (sprt_attr): the hardware sprite entry layout
+  // frame/sframe emit into and clrsprend/tidy_ob_x post-process.
+  // attr is a Blast16 name word (tile | palette<<13 | flip | prior).
+  struct BuiltSprite {
+    int16_t y = 0;
+    uint8_t size = 0;      // (h cells - 1) << 2 | (v cells - 1)
+    uint8_t link = 0;
+    uint16_t attr = 0;
+    int16_t x = 0;
+  };
+  BuiltSprite sprtAttr[80];
+  int sprind = 0;          // next free sprite slot
+  uint8_t linker = 1;      // link value of the next sprite (starts 1)
+
+  // Shadow b-store (CLIFHANG.S:457-467, maxbl = 16): mirror objects
+  // whose sprites sframe draws. Filled by the bob pool spawner
+  // (get_free_bob batch); this slice only reads it.
+  struct ShadowObjects {
+    static constexpr int kMax = 16;
+    int16_t xpos[kMax]{}, ypos[kMax]{}, frm[kMax]{};
+    uint8_t stat[kMax]{};    // bit 0 = on, bit 2 = yflip
+    uint8_t statA[kMax]{};   // bit 7 = null
+    uint16_t stat1[kMax]{}, stat2[kMax]{};
+    int8_t xoff[kMax]{}, yoff[kMax]{};
+  };
+  ShadowObjects bob;
+
+  // Panel / HUD state.
+  uint8_t panDex = 0;        // dmp_panel's rotating sub-draw index
+  uint8_t dmaDelay = 0;      // dma_delay: suppresses panel + sort nulls
+  uint8_t blackoutFlg = 0;   // blackout_flg: suppresses panel draws
+  // new_nme_pan as the original byte: 0 = idle, > 0 = draw the face
+  // panel, < 0 = wipe it. The existing bool newNmePan cannot express
+  // the wipe state; the integrator should fold newNmePan into this
+  // field (Nr40's newNmePan = true becomes nmePanState = 1).
+  uint8_t nmeNrg = 0;        // nme_nrg: displayed enemy energy
+  // (gun_ammo / ammo_cnt already exist in EnemyWorld as gunAmmo /
+  // ammoCnt — the pickup code writes them; d_lives reads them.)
+  // Panel face graphics (nface / nnface / wface name-word arrays,
+  // 12x4 / 3x4 / 12x4). Graphics data, supplied by the data layer;
+  // null = skip the block (the original always has them).
+  const uint16_t* faceBlockA = nullptr;
+  const uint16_t* faceBlockB = nullptr;
+  const uint16_t* faceBlockWipe = nullptr;
+
+  // Dynamic sprite tables built by DnldDyna (CLIFHANG.S:1292-1294).
+  static constexpr int kMaxDynFrames = 32;
+  int16_t pSprtArea = 0;     // p_sprt_area (player tile base, words)
+  int16_t dSprtArea = 0;     // d_sprt_area (dynamic tile base, words)
+  uint16_t frmOffs[kMaxDynFrames]{};   // frm_offs: tile offset/frame
+  uint8_t frmDims[kMaxDynFrames * 2]{};  // frm_dims: (w, d) per frame
+  uint16_t frmPals[kMaxDynFrames]{};   // frm_pals: attr offset/frame
+  int dynFrameCount = 0;
+
+  // Restart snapshot: csavesafe (14 words) + savexypos (2 words).
+  // save_restart's 15-word copy overflows csavesafe by one word into
+  // savexypos[0]; the struct models the pair contiguously so the
+  // effect is explicit (see SaveRest/RestRestart in frame.cpp).
+  struct RestartSave {
+    int16_t pixX = 0, pixY = 0, pixXB = 0, pixYB = 0;
+    int16_t plrX = 0, plrY = 0, plrXP = 0, plrYP = 0;
+    int16_t mapXP = 0, mapYP = 0;
+    int16_t feetXP1 = 0, feetXP2 = 0, feetYP1 = 0, feetYP1T = 0;
+    int16_t feetYP2 = 0;
+    int16_t saveX = 0, saveY = 0;    // savexypos
+  };
+  RestartSave csave;
+  // Climb/special state (GAME.S loose RAM).
+  uint8_t ladderSwing = 0;   // ladder_swing
+  uint8_t climbSpd = 0;      // climb_spd
+  int8_t waterWait = 0;      // water_wait
+  uint8_t campfireDoneX = 0; // campfire_done_x
+  uint8_t campfireDoneY = 0; // campfire_done_y
+  uint8_t animPlrFlag = 0;   // anim_plr_flag
+  int16_t fallFrom = 0;      // fall_from
+  // Sprite/sprite detection scratch (DETECT.S loose RAM): the
+  // player body/hit boxes and feet-z band the collision loops
+  // compare every other object against.
+  int16_t pBodX1 = 0, pBodX2 = 0, pBodY1 = 0, pBodY2 = 0;  // p_bod_*
+  int16_t pHitX1 = 0, pHitX2 = 0, pHitY1 = 0, pHitY2 = 0;  // p_hit_*
+  int16_t pFeetZ1 = 0, pFeetZ2 = 0;                        // p_feet_z*
+  // Pickup contact state lives in the header already
+  // (on_pickup/pickup_obx/pickup_oby/pickup_type/got_gun/
+  // got_knife, added by the GAME.S combat batch).
+  // Enemy-energy HUD tracking (sub_nme_nrg's .sn tail).
+  uint8_t nmeEnergy = 0;       // nme_energy
+  int16_t lastNrgOb = 0;       // last_nrg_ob (RAM starts zeroed)
+  uint8_t lastNrgType = 0;     // last_nrg_type
+  uint8_t setNmeNrg = 0;       // set_nmenrg
+  // Misc DETECT.S flags.
+  uint8_t nfFlg = 0;           // nf_flg: full hit through a block
+  uint8_t logRockFlg = 0;      // log_rock_flg
+  uint8_t detectEor = 0;       // detect_eor (debug free-move flag)
+  int8_t ladderFall = 0;       // ladder_fall (-1 dangle, -2 falling)
+  int16_t nmeObnum = 0;        // nme_obnum: prj_2_nme_hit scratch
+  // Player weapon/combat state (GAME.S loose RAM).
+  uint8_t dJoy1 = 0;        // d_joy1: newly-pressed pad bits
+  uint8_t buttonA = 6, buttonB = 4, buttonC = 5;
+  uint8_t gotGun = 0, gotKnife = 0;   // got_gun / got_knife
+  uint8_t gunAmmo = 0;      // gun_ammo: has-ammo flag
+  uint8_t ammoCnt = 0;      // ammo_cnt
+  uint8_t gunDrawn = 0;     // gun_drawn (shared by gun + knife)
+  uint8_t gunReload = 0;    // gun_reload (shared)
+  uint8_t initGun = 0;      // init_gun (shared draw state)
+  uint8_t fireTurn = 0;     // fire_turn
+  uint8_t onPickup = 0;           // on_pickup
+  int16_t pickupObx = 0;          // pickup_obx
+  int16_t pickupOby = 0;          // pickup_oby
+  uint8_t pickupType = 0;         // pickup_type
+  uint8_t jabCnt = 0;             // jab_cnt
+  uint8_t kickCnt = 0;            // kick_cnt
+  uint8_t plrKicking = 0;         // plr_kicking
+  uint8_t punchkickCnt = 0;       // punchkick_cnt
+  uint8_t punchkickCmp = 0;       // punchkick_cmp
   int8_t chopFreak = 0;    // chop_freak (sign matters to nr40)
   int16_t mapYP = 0;       // map_y_p
   // Level collision map (map_buff + detect_tab): raw map
@@ -735,6 +898,342 @@ bool TstOnLadd1(EnemyWorld& w);
 bool TstOnLadd2(EnemyWorld& w);
 void SetPDefault(EnemyWorld& w);
 void MvPL2(EnemyWorld& w, int i, int spd);
+// Movement slice (GAME.S, agent-ported).
+bool PlrLftOk(EnemyWorld& w);
+bool PlrRteOk(EnemyWorld& w);
+void MvPL(EnemyWorld& w, int i, int spd);
+void MvPR(EnemyWorld& w, int i, int spd);
+void MvPL2a(EnemyWorld& w, int i, int spd);
+void MvPR2a(EnemyWorld& w, int i, int spd);
+void MvPU1(EnemyWorld& w, int i, int spd);
+void MvPD1(EnemyWorld& w, int i, int spd);
+void MvPlrLft(EnemyWorld& w);
+void MvPlrRte(EnemyWorld& w);
+void SlopeUp(EnemyWorld& w, int spd);
+void SlopeDn(EnemyWorld& w, int spd);
+void TstSlope(EnemyWorld& w);
+bool DoubleSpd(EnemyWorld& w);
+void FallEdge(EnemyWorld& w);
+void ModLrAddrs(EnemyWorld& w);
+void ModTbAddrs(EnemyWorld& w);
+// DETECT.S feet/edge/climb tests — hooks until the DETECT
+// batch lands (tas idiom: true = "yes").
+bool TstFeetRight(EnemyWorld& w);
+bool TstFeetLeft(EnemyWorld& w);
+bool TstFeetUp(EnemyWorld& w);
+bool TstFeetDn(EnemyWorld& w);
+bool TstEdge(EnemyWorld& w);
+bool TstHoles(EnemyWorld& w);
+bool TstClimbRight(EnemyWorld& w);
+bool TstClimbLeft(EnemyWorld& w);
+bool TstHohRight(EnemyWorld& w);
+bool TstHohLeft(EnemyWorld& w);
+// GAME.S hooks owned by other batches.
+void SaveRestart(EnemyWorld& w);
+void AnimWalk(EnemyWorld& w);
+void ClimbShuf(EnemyWorld& w);
+void HohShuf(EnemyWorld& w);
+// Player combat and weapons (GAME.S, agent-ported).
+void ClrPunch(EnemyWorld& w);
+void ClrKick(EnemyWorld& w);
+void SetClrPunch(EnemyWorld& w);
+void SetClrKick(EnemyWorld& w);
+void DoJab1(EnemyWorld& w);
+void DoJab2(EnemyWorld& w);
+void DoJab3(EnemyWorld& w);
+void DoJab4(EnemyWorld& w);
+void DoBakh(EnemyWorld& w);
+void DoKick1(EnemyWorld& w);
+void DoKick2(EnemyWorld& w);
+void DoRoundh(EnemyWorld& w);
+void DoSuprkick(EnemyWorld& w);
+void SetBlock2(EnemyWorld& w);
+bool Tst4Block(EnemyWorld& w);
+bool Tst4Super(EnemyWorld& w);
+void AnSeqfrm(EnemyWorld& w, const int8_t* seq);
+void AnIncfrm(EnemyWorld& w, int cntLimit, int targetDex);
+bool Anim(EnemyWorld& w, const int8_t* seq);
+bool Anim1(EnemyWorld& w, const int8_t* seq);
+bool Anim3(EnemyWorld& w, const int8_t* seq);
+bool Anim7(EnemyWorld& w, const int8_t* seq);
+void PlrDetEnd(EnemyWorld& w);
+void ChangeDir(EnemyWorld& w);
+void DoGun2(EnemyWorld& w);
+void DoKnife2(EnemyWorld& w);
+void DoKnife3(EnemyWorld& w);
+void SetBullet(EnemyWorld& w);
+void SetKnf(EnemyWorld& w);
+void WeapSfx(EnemyWorld& w);
+bool SubPlrNrg(EnemyWorld& w, int dmg);
+// HUD panel redraws + sfx stop (engine-service hooks).
+void PrntGabex(EnemyWorld& w);
+void PrntAmmoc(EnemyWorld& w);
+void StopSfx(int sfxId);
 void MvPR2(EnemyWorld& w, int i, int spd);
+
+// ---- DETECT.S batch ----
+// Collision attribute bytes (DETECT.S equates).
+inline constexpr int kAttrIgnore = 0, kAttrFullSafe = 1,
+                     kAttrThlfSafe = 2, kAttrBhlfSafe = 3,
+                     kAttrRhlfSafe = 4, kAttrLhlfSafe = 5,
+                     kAttrFullStopU = 6, kAttrFullStopD = 7,
+                     kAttrFullStopR = 8, kAttrFullStopL = 9,
+                     kAttrThlfStop = 0xa, kAttrBhlfStop = 0xb,
+                     kAttrRhlfStop = 0xc, kAttrLhlfStop = 0xd,
+                     kAttrFullStop = 0xe, kAttrLhlfWater = 0xf,
+                     kAttrRhlfWater = 0x10, kAttrFullWater = 0x11,
+                     kAttrLogRock = 0x12, kAttrFullClimb = 0x13,
+                     kAttrFullWtrStopU = 0x16, kAttrFullStopUL = 0x17,
+                     kAttrFullStopUR = 0x18, kAttrFullStopDR = 0x19,
+                     kAttrFullStopDL = 0x1a, kAttrIgnoreStopU = 0x1b,
+                     kAttrFullStopUD = 0x1c, kAttrFullStopLR = 0x1d,
+                     kAttrHandOHand = 0x1e, kAttrSpecial1 = 0x1f,
+                     kAttrFullHole = 0x27, kAttrThlfStopUL = 0x28,
+                     kAttrBhlfStopUL = 0x29, kAttrRhlfStopUL = 0x2a,
+                     kAttrLhlfStopUL = 0x2b, kAttrThlfStopUR = 0x2c,
+                     kAttrBhlfStopUR = 0x2d, kAttrRhlfStopUR = 0x2e,
+                     kAttrLhlfStopUR = 0x2f, kAttrThlfStopDL = 0x30,
+                     kAttrBhlfStopDL = 0x31, kAttrRhlfStopDL = 0x32,
+                     kAttrLhlfStopDL = 0x33, kAttrThlfStopDR = 0x34,
+                     kAttrBhlfStopDR = 0x35, kAttrRhlfStopDR = 0x36,
+                     kAttrLhlfStopDR = 0x37, kAttrFullStopDLR = 0x38,
+                     kAttrFullStopULR = 0x39, kAttrThlfWater = 0x3c,
+                     kAttrBhlfWater = 0x3d, kAttrFullStopRUD = 0x40,
+                     kAttrFullStopLUD = 0x41;
+// und_plr named-cell indices (CLIFHANG.S und_plr block: six
+// rows of five — top, mid1, mid2, mid3, bot, bot2).
+inline constexpr int kUndTop = 0, kUndMid1 = 5, kUndMid2 = 10,
+                     kUndMid3 = 15, kUndBot = 20, kUndBot2 = 25;
+
+// und-grid fillers and map addressing (DETECT.S).
+void GetUndPlrOld(EnemyWorld& w, int i);
+void GetUndPlr2(EnemyWorld& w, int i);
+int Gua2(EnemyWorld& w, int x, int y);
+int GetUndAddrs(EnemyWorld& w, int i);
+int Gundob(EnemyWorld& w, int x, int y);
+// Body/hit box getters (DETECT.S get_* family). The pairs are
+// the original's register pairs; see NOTES.md for the two
+// register-shuffle quirks in get_plr_bodyy / get_nme_bodyx.
+void SetXYRegs(EnemyWorld& w);
+void GetX(EnemyWorld& w, int i, int& x1, int& x2);
+void GetY(EnemyWorld& w, int i, int& y1, int& y2);
+void GetXY(EnemyWorld& w, int i, int& x1, int& x2, int& y1, int& y2);
+void GetXOb(EnemyWorld& w, int i, int& x1, int& x2);
+void GetYOb(EnemyWorld& w, int i, int& y1, int& y2);
+void GetPlrBodyXY(EnemyWorld& w, int& x1, int& x2, int& y1, int& y2);
+void GetPlrBodyX(EnemyWorld& w, int& x1, int& x2);
+void GetPlrBodyY(EnemyWorld& w, int& y1, int& y2);
+void GetNmeBodyXY(EnemyWorld& w, int i, int& x1, int& x2, int& y1,
+                  int& y2);
+void GetNmeBodyX(EnemyWorld& w, int i, int& x1, int& x2);
+void GetNmeBodyY(EnemyWorld& w, int i, int& y1, int& y2);
+void GetFeetZ(EnemyWorld& w, int i, int& z1, int& z2);
+bool GetPlrHitXY(EnemyWorld& w, int& x1, int& x2, int& y1, int& y2);
+bool GetNmeHitXY(EnemyWorld& w, int i, int& x1, int& x2, int& y1,
+                 int& y2);
+// Sprite/sprite collision (DETECT.S).
+void Plr2NmeBody(EnemyWorld& w);
+void Plr2NmeHit(EnemyWorld& w);
+void Prj2NmeHit(EnemyWorld& w);
+void Nme2PlrHit(EnemyWorld& w);
+void StopPlrRight(EnemyWorld& w, int nme);
+void StopPlrLeft(EnemyWorld& w, int nme);
+void StopPlrUp(EnemyWorld& w, int nme);
+void StopPlrDown(EnemyWorld& w, int nme);
+bool TstPlatform(EnemyWorld& w);
+// Damage (DETECT.S).
+bool SubNmeNrg(EnemyWorld& w, int i);
+bool SubNmeNrg1(EnemyWorld& w, int i, int dmg);
+bool SubPNrg(EnemyWorld& w, int i);
+// SubPlrNrg is already in enemies.cpp (GAME.S combat
+// batch, DETECT.S:1924, semantics identical to this
+// batch's reading).
+bool SetDeadly(EnemyWorld& w, int i, int dmg);
+bool SetOuchLft(EnemyWorld& w);
+bool SetOuchRte(EnemyWorld& w);
+// Player-vs-background tests (DETECT.S). TstObsticle reads
+// und_bot+2, as every caller passes it in d1.
+bool TstIgnore(EnemyWorld& w, int attr);
+bool TstFeetRight(EnemyWorld& w);
+bool TstFeetLeft(EnemyWorld& w);
+bool TstFeetUp(EnemyWorld& w);
+bool TstFeetDn(EnemyWorld& w);
+bool TstFullStopR(EnemyWorld& w, int attr);
+bool TstFullStopL(EnemyWorld& w, int attr);
+bool TstHalfStopR(EnemyWorld& w, int attr);
+bool TstHalfStopL(EnemyWorld& w, int attr);
+bool TstFullStopU(EnemyWorld& w);
+bool TstFullStopU1(EnemyWorld& w, int attr);
+bool TstFullStopD(EnemyWorld& w);
+bool TstFullStopD1(EnemyWorld& w, int attr);
+bool TstHalfStopU(EnemyWorld& w);
+bool TstHalfStopD(EnemyWorld& w);
+bool TstClimbLeft(EnemyWorld& w);
+bool TstClimbRight(EnemyWorld& w);
+bool TstCl(EnemyWorld& w);
+bool TstCr(EnemyWorld& w);
+bool TstSwingLeft(EnemyWorld& w);
+bool TstSwingRight(EnemyWorld& w);
+bool TstClimbUp(EnemyWorld& w);
+bool TstClimbDown(EnemyWorld& w);
+bool TstCfallDown(EnemyWorld& w);
+bool TstHohLeft(EnemyWorld& w);
+bool TstHohRight(EnemyWorld& w);
+bool TstEdge(EnemyWorld& w);
+bool TstHoles(EnemyWorld& w);
+// Tst4Block / Tst4Super are already in enemies.cpp
+// (GAME.S combat batch; identical readings).
+bool TstS2sLeft(EnemyWorld& w, int i);
+bool TstS2sRight(EnemyWorld& w, int i);
+bool TstS2sUp(EnemyWorld& w, int i);
+bool TstS2sDn(EnemyWorld& w, int i);
+// ---- Hooks this batch needs from the GAME.S batch ----
+// mv_p_l / mv_p_r (GAME.S): window-checked player x moves
+// (d7 = distance); they set walk_l / walk_r in the original.
+void MvPL(EnemyWorld& w, int spd);
+void MvPR(EnemyWorld& w, int spd);
+// set_teeter (GAME.S): enter the edge-teeter state; the
+// original always ends tas yes.
+bool SetTeeter(EnemyWorld& w);
+// clr_punch is already declared/defined in the tree.
+// nme_hitclr (CLIFHANG.S:48): the hitdn value a landed hit
+// plants in the enemy's record.
+inline constexpr int kNmeHitClr = 0x40;
+// mj2 (GAME.S): make_jump's shared tail, entered from
+// set_ouch_lft/rte via so2.
+void Mj2(EnemyWorld& w);
+
+// Climb/special batch (GAME.S, agent-ported).
+void ClimbAnim(EnemyWorld& w, const int8_t* seq);
+void SwingAnim(EnemyWorld& w, const int8_t* seq);
+void CfallAnim(EnemyWorld& w, const int8_t* seq);
+void ClimbSwing(EnemyWorld& w);
+void ClimbUpD(EnemyWorld& w);
+void ClimbDnD(EnemyWorld& w);
+void FlipPanim(EnemyWorld& w);
+void Cflp1(EnemyWorld& w);
+void Sc1(EnemyWorld& w);
+void Sc2(EnemyWorld& w);
+void Phmov2a(EnemyWorld& w, int spd);
+
+// Scroll camera. Control returns a tail selector (0 = scrolly,
+// 2 = scrolly2); ScrollTail consumes it.
+void ScrollTail(EnemyWorld& w, int tail);
+void Scrolly2(EnemyWorld& w);
+void MvRte(EnemyWorld& w);
+void MvLft(EnemyWorld& w);
+void MvDn(EnemyWorld& w);
+void MvUp(EnemyWorld& w);
+void ServiceScroll(EnemyWorld& w);
+void MoveLeft(EnemyWorld& w);
+void MoveRight(EnemyWorld& w);
+void MoveUp(EnemyWorld& w);
+void MoveDown(EnemyWorld& w);
+void MoveLeft2(EnemyWorld& w);
+void MoveRight2(EnemyWorld& w);
+void MoveUp2(EnemyWorld& w);
+void MoveDown2(EnemyWorld& w);
+
+// Map streaming.
+int WorkMapPos(EnemyWorld& w);  // also returns the map byte offset
+void UnzipLrEdge(EnemyWorld& w, int mapOff, uint16_t* edge);
+void UnzipTbEdge(EnemyWorld& w, int mapOff, uint16_t* edge);
+void TstUnzipLft(EnemyWorld& w);
+void UnzipLeft(EnemyWorld& w);
+void TstUnzipRte(EnemyWorld& w);
+void UnzipRight(EnemyWorld& w);
+void TstUnzipTop(EnemyWorld& w);
+void UnzipTop(EnemyWorld& w);
+void TstUnzipBot(EnemyWorld& w);
+void UnzipBottom(EnemyWorld& w);
+void Dml(EnemyWorld& w);
+void DmaLft(EnemyWorld& w);
+void DmaRte(EnemyWorld& w);
+void DmaTop(EnemyWorld& w);
+void DmaBot(EnemyWorld& w);
+void UnzipScrlA(EnemyWorld& w);
+
+// Object sort + sprite build.
+void SortObs(EnemyWorld& w);
+void Animater(EnemyWorld& w);
+void Sanimater(EnemyWorld& w);
+void Frame(EnemyWorld& w, int i);
+void Sframe(EnemyWorld& w, int b);
+void Clrsprend(EnemyWorld& w);
+void TidyObX(EnemyWorld& w);
+
+// Panel / HUD.
+void DmpPanel(EnemyWorld& w);
+void DoPlrMeter(EnemyWorld& w);
+void DoNmeMeter(EnemyWorld& w);
+void SetNmePan(EnemyWorld& w);
+void DnldFace(EnemyWorld& w);
+void PrintName(EnemyWorld& w, int addr);
+void Ptxt(EnemyWorld& w, int addr, const char* text);
+void PrintBlock(EnemyWorld& w, const uint16_t* data, int wide, int high,
+                int bias, int addr);
+void PrntGabex(EnemyWorld& w);
+
+// Restart points.
+void SaveRestart(EnemyWorld& w);
+void SaveRest(EnemyWorld& w);
+void RestRestart(EnemyWorld& w);
+
+// Small GAME.S helpers in this chain.
+// NOTE: set_block was on this slice's list but is ALREADY ported in
+// enemies.cpp (control batch, with block itself), so frame.cpp does
+// not redefine it. PrntGabex, however, is only declared in enemies.h
+// (a hook the pickup code calls) — frame.cpp fills it, above.
+
+// Dynamic sprite download. One descriptor per lev_spr_vec set of the
+// level: tiles already decompressed (SWD is the loader's job), dat
+// the 4-byte frame records (word, w byte, d byte; negative word ends
+// the set), pals the per-frame palette offsets (-1 ends the list).
+struct DynSpriteSet {
+  std::span<const uint8_t> tiles;
+  std::span<const uint8_t> dat;
+  std::span<const int16_t> pals;
+};
+void DnldDyna(EnemyWorld& w, std::span<const DynSpriteSet> sets);
+
+// ---------------------------------------------------------------------
+// Hooks this slice needs (define in the integrator / test stubs)
+// ---------------------------------------------------------------------
+
+// Upload one expanded edge strip to the plane A nametable.
+// lr = true: buf holds 64 words in column-major order; the two
+// 32-word columns go to VRAM byte addresses addr1/addr2, stepping one
+// plane row (128 bytes) per word. lr = false: buf holds 88 words in
+// row-major halves; the two 44-word rows go to addr1/addr2,
+// contiguous. Cell index on the 64-wide plane = (addr - 0xC000) / 2.
+void BlitEdge(EnemyWorld& w, const uint16_t* buf, bool lr,
+              uint16_t addr1, uint16_t addr2);
+
+// Write one name word into the panel (window plane) nametable.
+// cellOffset is in cells from pan_dbase ($D000); the panel is
+// addressed 32 cells wide by the original's auto-increment steps.
+void PanelWrite(EnemyWorld& w, int cellOffset, uint16_t name);
+
+// dnld_face's tile upload: copy the 12x32-tile face graphic whose
+// word offset into face_data is srcWordOffset to the panel tile area.
+void UploadFaceTiles(EnemyWorld& w, int srcWordOffset);
+
+// dnld_dyna's tile upload: copy bytes of decompressed sprite tiles
+// to dynamic sprite tile index firstTile (d_sprt_area based).
+void UploadDynTiles(EnemyWorld& w, int firstTile, const uint8_t* data,
+                    size_t bytes);
+
+// Sprite frame geometry from the CLIFHANG.S frmdat tables (static
+// data, extraction pending like anim_data.h was). tableId is one of
+// the kFrm* ids below; return false for an out-of-range frame.
+bool PlrFrmInfo(int frm, int& wCells, int& dCells);
+bool NmeFrmInfo(int tableId, int frm, int& wCells, int& dCells);
+
+// frmdat table ids (CLIFHANG.S): kfu, rfl, dyn, exp, knf, rok, uzi,
+// cmp, str, box, jud, qua, tra, log, bat, rot.
+inline constexpr int kFrmKfu = 0, kFrmRfl = 1, kFrmDyn = 2, kFrmExp = 3,
+                     kFrmKnf = 4, kFrmRok = 5, kFrmUzi = 6, kFrmCmp = 7,
+                     kFrmStr = 8, kFrmBox = 9, kFrmJud = 10, kFrmQua = 11,
+                     kFrmTra = 12, kFrmLog = 13, kFrmBat = 14, kFrmRot = 15;
 
 }  // namespace openstallone
