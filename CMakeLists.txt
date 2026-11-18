@@ -21,8 +21,10 @@ target_include_directories(daybreak_blast16 PUBLIC ${DAYBREAK_DIR})
 target_compile_features(daybreak_blast16 PUBLIC cxx_std_20)
 
 add_subdirectory(game)
+add_subdirectory(audio)
 add_subdirectory(tools/romtest)
 add_subdirectory(tools/enemytest)
+add_subdirectory(tools/audiotest)
 
 # The playable application (needs SDL3; skip with
 # -DOPENSTALLONE_APP=OFF for the tools-only build).

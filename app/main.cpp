@@ -15,11 +15,13 @@
 // openstallone_symbols.csv). The ROM is verified by CRC
 // before those addresses are trusted.
 //
-// Audio: the GEMS driver + banks are parsed out of the ROM at
-// startup (and validated), but the Z80/YM2612 core that would
-// play them is a separate milestone — for now the music/sfx
-// hooks are silent. See docs/audio.md (research notes in the
-// project workspace).
+// Audio: the GEMS sound driver is Z80 code that ships only
+// inside the ROM, so the shell runs it on an emulated Z80 +
+// YM2612 + PSG (audio/) — the driver binary and its patch /
+// envelope / sequence / sample banks are loaded out of the
+// user's ROM at startup, exactly like every other asset. The
+// game's music/sfx hooks forward to that player, and each
+// pumped frame renders 1/60 s of audio into the SDL stream.
 //
 // Usage:
 //   OpenStallone [rom.md] [--wide] [--headless N [--dump f.bmp]]
@@ -38,6 +40,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/gems_player.h"
 #include "game/clifhang_data.h"
 #include "game/enemies.h"
 #include "game/frmdat.h"
@@ -144,6 +147,9 @@ constexpr uint32_t kFluffPalAddr[5] = {0x19C5C, 0x19CDC, 0x186A6, 0x19A04,
 // ------------------------------------------------------------------
 os::RomImage gRom;
 Blast16Renderer gFx;
+openstallone::audio::GemsPlayer gPlayer;
+SDL_AudioStream* gAudioStream = nullptr;
+int gAudioAcc = 0;  // fractional samples-per-frame accumulator
 SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gTexture = nullptr;
@@ -320,6 +326,25 @@ void PumpFrame() {
                  gWorldPtr->fadedFlg, gWorldPtr->pfader);
   PollInput();
   Present();
+  // Audio: render this frame's slice of sound (53267 Hz /
+  // 60 fps, fractionally accumulated). Headless runs render
+  // and discard, so the sound driver's state advances exactly
+  // as it does windowed.
+  {
+    gAudioAcc += openstallone::audio::YM2612::kNativeRate;
+    const int frames = gAudioAcc / 60;
+    gAudioAcc %= 60;
+    static std::array<int16_t, 2 * 1024> buf;
+    if (frames <= 1024) {
+      gPlayer.Render(buf.data(), frames);
+      if (gAudioStream &&
+          SDL_GetAudioStreamQueued(gAudioStream) <
+              openstallone::audio::YM2612::kNativeRate * 4) {
+        SDL_PutAudioStreamData(gAudioStream, buf.data(),
+                               frames * 2 * sizeof(int16_t));
+      }
+    }
+  }
   ++gPumpFrames;
   if (gHeadless) return;
   // Pace to ~60 Hz (the game's own waits call this too; a
@@ -388,14 +413,15 @@ LevelCache& LoadLevel(int level) {
 // ==================================================================
 namespace openstallone {
 
-// ---- audio (silent for now; see header note) ----
-void PlaySfx(int) {}
-void PlayMusic(int) {}
-void StopSfx(int) {}
-void StopMusic(int) {}
-void GemsStopAll(EnemyWorld&) {}
-void GemsPauseAll(EnemyWorld&) {}
-void GemsResumeAll(EnemyWorld&) {}
+// ---- audio: the GEMS player (Z80 + YM2612 + PSG emulation
+// running the driver taken from the ROM; see audio/) ----
+void PlaySfx(int id) { gPlayer.StartSong(id); }
+void PlayMusic(int id) { gPlayer.StartSong(id); }
+void StopSfx(int id) { gPlayer.StopSong(id); }
+void StopMusic(int id) { gPlayer.StopSong(id); }
+void GemsStopAll(EnemyWorld&) { gPlayer.StopAll(); }
+void GemsPauseAll(EnemyWorld&) { gPlayer.PauseAll(); }
+void GemsResumeAll(EnemyWorld&) { gPlayer.ResumeAll(); }
 
 // ---- fades ----
 // fade_routs (MAIN.S:2139): step the armed fade once per
@@ -806,17 +832,17 @@ bool WriteBmp(const char* path, const uint8_t* rgba, int width, int height) {
   return true;
 }
 
-// Parse + validate the GEMS audio header at 0xF0000 (the
-// BRIANS_INIT layout from the audio research). Playback is a
-// later milestone; this proves the banks are where the game
-// expects them before any hook trusts the layout.
-void ProbeAudioBanks() {
-  const uint8_t* base = RomPtr(0xF0000);
-  bool nonzero = false;
-  for (int i = 0; i < 20; ++i) nonzero = nonzero || base[i] != 0;
-  std::printf("audio: GEMS header at 0xF0000 %s; driver + banks "
-              "located (playback core pending)\n",
-              nonzero ? "present" : "MISSING");
+// Load the GEMS driver + banks out of the ROM into the audio
+// player (the BRIANS_INIT layout: header at 0xF0000, driver
+// code right after it). If the header doesn't parse, the game
+// still runs — the audio hooks just stay silent.
+void InitAudio() {
+  if (gPlayer.Init(gRom.Data())) {
+    std::printf("audio: GEMS driver loaded from ROM; playback live\n");
+  } else {
+    std::printf("audio: GEMS header at 0xF0000 did not parse; "
+                "sound disabled\n");
+  }
 }
 
 }  // namespace
@@ -854,14 +880,14 @@ int main(int argc, char** argv) {
   }
   std::printf("OpenStallone: %s (CRC %08x)\n", gRom.HeaderTitle().c_str(),
               gRom.Crc32());
-  ProbeAudioBanks();
+  InitAudio();
 
   daybreak::render::blast16::Blast16Config cfg;
   if (wide) cfg.displayWidth = daybreak::render::blast16::kWideWidth;
   gFx.Reset(cfg);
 
   if (!gHeadless) {
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
       std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
       return 1;
     }
@@ -879,6 +905,21 @@ int main(int argc, char** argv) {
         gTexture == nullptr) {
       std::fprintf(stderr, "SDL setup: %s\n", SDL_GetError());
       return 1;
+    }
+    // Audio out: the player renders at the YM2612's native
+    // rate; SDL resamples to the device. Failure just means
+    // a silent window — the game still runs.
+    SDL_AudioSpec spec{};
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = 2;
+    spec.freq = openstallone::audio::YM2612::kNativeRate;
+    gAudioStream = SDL_OpenAudioDeviceStream(
+        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (gAudioStream) {
+      SDL_ResumeAudioStreamDevice(gAudioStream);
+    } else {
+      std::fprintf(stderr, "audio out unavailable: %s\n",
+                   SDL_GetError());
     }
   }
 

@@ -51,10 +51,15 @@ and plays:
   in `docs/BUGS.md` (O-* original bugs, P-* port bugs,
   D-* deliberate divergences).
 
-**Not yet:** sound. The GEMS driver and its banks are
-located in the ROM at load, but the Z80/YM2612 playback
-core is the next milestone — current builds are silent.
-The boss face-panel tiles are also not wired yet
+**Sound:** live. The GEMS driver is Z80 code that exists
+only inside the ROM, so the game runs it on an emulated
+Z80 with clean-room YM2612 (FM) and SN76489 (PSG) cores
+(`audio/`) — the driver and its patch/envelope/sequence/
+sample banks load from your ROM at startup, like every
+other asset. Music and effects play through the same
+command queue the original 68k library used.
+
+**Not yet:** the boss face-panel tiles are not wired
 (cosmetic).
 
 ## Targets
