@@ -165,7 +165,7 @@ void AddScore(EnemyWorld& w, int32_t value) {
 }
 
 void AddNmeScore(EnemyWorld& w, int i) {
-  AddScore(w, LevScorMul(kNmeScore[w.ob.type[i]]));
+  AddScore(w, LevScorMul(w, kNmeScore[w.ob.type[i]]));
 }
 
 void BossClr(EnemyWorld& w) {
@@ -174,7 +174,7 @@ void BossClr(EnemyWorld& w) {
 }
 
 void ChangeLev(EnemyWorld& w) {
-  KillSfx();
+  KillSfx(w);
   w.newLevel = static_cast<int16_t>(w.levnum + 1);
   w.nmiPhase = 2;
   DarkFader(w);
@@ -1145,35 +1145,55 @@ void GetAiTableEntries(EnemyWorld& w, int i, const AiEntry* const* table) {
 // returns true when an action should be picked instead.
 bool WalkTo(EnemyWorld& w, int i) {
   NmeRecord& rec = NmeDataFor(w, i);
-  if (rec.Byte(nme_rec::kHomeZ) != 0) {
-    rec.SetByte(nme_rec::kHomeX, 0xff);
-    rec.SetByte(nme_rec::kOside, 0);
+  // .act tail: clear walk_s, run the joy table, tas yes.
+  auto act = [&]() {
+    rec.SetByte(nme_rec::kWalkS, 0);
+    AiJoytable(w, i);
+    return true;
+  };
+  // .1aa: home in z first (NMES.S:9057). HomeZ is tas yes
+  // only when aligned with oside clear (Q2 in BUGS.md).
+  if (HomeZ(w, i)) {
+    if (rec.Byte(nme_rec::kHomeX) != 0) return act();
+    // .skp
+    rec.SetByte(nme_rec::kHomeZ, 0xff);
     w.nmeWbail = false;
-    rec.SetByte(nme_rec::kWalk, 0xff);
-    if (!AiControl1(w, i, w.aiTableVec)) {
-      if (w.ob.xpos[i] == static_cast<int16_t>(rec.Word(nme_rec::kLastX))) {
-        if (w.ob.ypos[i] == static_cast<int16_t>(rec.Word(nme_rec::kLastY))) {
-          rec.SetByte(nme_rec::kWalkS, 0);
-          AiJoytable(w, i);
-          return true;
-        }
-        rec.SetWord(nme_rec::kLastY, static_cast<uint16_t>(w.ob.ypos[i]));
-      } else {
-        rec.SetWord(nme_rec::kLastX, static_cast<uint16_t>(w.ob.xpos[i]));
-      }
-      if (rec.Byte(nme_rec::kWalkS) == 0) {
-        rec.SetByte(nme_rec::kWalkS, 0xff);
-        SetNmeAnim2(w, i, w.aiWalkAnm, w.aiWalkDel);
-      }
-      if (w.aiAnmRout != nullptr) w.aiAnmRout(w, i);
-      return false;
-    }
-  } else {
-    NmeCcc(w, i);  // .ai_ccc when not homing
   }
-  rec.SetByte(nme_rec::kWalkS, 0);
-  AiJoytable(w, i);
-  return true;
+  // .2: a probe bail re-enters at .skp once.
+  if (w.nmeWbail) {
+    rec.SetByte(nme_rec::kHomeZ, 0xff);
+    w.nmeWbail = false;
+  }
+  if (rec.Byte(nme_rec::kHomeX) == 0) {
+    if (HomeX(w, i)) {
+      // .1: faced, then home in x registers.
+      MakeFace(w, i);
+      if (rec.Byte(nme_rec::kHomeZ) != 0) return act();
+      rec.SetByte(nme_rec::kHomeX, 0xff);
+      rec.SetByte(nme_rec::kOside, 0);
+      w.nmeWbail = false;
+    }
+  }
+  // .walk: walk toward via ai_control1; the stuck check
+  // and walk anim are the .wlk/.an_wlk back half.
+  rec.SetByte(nme_rec::kWalk, 0xff);
+  if (!AiControl1(w, i, w.aiTableVec)) {
+    if (w.ob.xpos[i] == static_cast<int16_t>(rec.Word(nme_rec::kLastX))) {
+      if (w.ob.ypos[i] == static_cast<int16_t>(rec.Word(nme_rec::kLastY))) {
+        return act();
+      }
+      rec.SetWord(nme_rec::kLastY, static_cast<uint16_t>(w.ob.ypos[i]));
+    } else {
+      rec.SetWord(nme_rec::kLastX, static_cast<uint16_t>(w.ob.xpos[i]));
+    }
+    if (rec.Byte(nme_rec::kWalkS) == 0) {
+      rec.SetByte(nme_rec::kWalkS, 0xff);
+      SetNmeAnim2(w, i, w.aiWalkAnm, w.aiWalkDel);
+    }
+    if (w.aiAnmRout != nullptr) w.aiAnmRout(w, i);
+    return false;
+  }
+  return act();
 }
 
 // ---- Uzi gunman (nr19) ----
@@ -1810,6 +1830,10 @@ void SetKfuBckflip(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKfuBflipc);
   NmeDetEndD0(w, i);
   PlaySfx(kSfxKfuBackf);
+  PlaySfx(kSfxKfuBackf);  // the source plays it twice:
+                          // `sfx backflip_s` + `sfx
+                          // kfu_backf_sfx`, both = 37
+                          // (BUGS.md P-07)
 }
 void SetKfuGroin(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_cpch_anm, kAnimDel_kfu_cpch_del);
@@ -12194,6 +12218,648 @@ wham3:
     }
   }
   return true;  // .s1: tas yes
+}
+
+// ---- Bullet routines (WEAPS.S) ----
+//
+// WEAPS.S is the one source file CLIFHANG.S never includes
+// (CLIFHANG.S:1453-1464 pulls in startup/main/game/caidata/
+// nmes/detect/trigger/fluff/gems/trigequs/ntrigdat only), and
+// no WEAPS label appears in CLIFHANG.SYM — the file was never
+// assembled into the retail game. It is the abandoned
+// secondary-weapon / enemy-bullet system: a 46-entry dispatch
+// table (bl_routs) for the player's thrown weapons (axe,
+// dagger, shuriken, grenade, mine, homing, charge, bomb), the
+// tect object, and a zoo of enemy projectiles (arcing,
+// rotating, homing, serpent, spreadshot, trajectories...).
+// Every handler in the file is a bare `rts`, and nothing
+// anywhere indexes bl_routs, so the faithful port is the
+// table plus 38 empty routines. The routines take the
+// ActorFn signature (the current object in w/i) by the
+// nme_rout convention — no caller survives to prove
+// otherwise, and the bodies touch nothing either way.
+//
+// The rest of WEAPS.S is the same story (weapons, the
+// set_2x2/4x4 explosion family, the e_mush/e_splat explosion
+// family, get_target, spin_bul, ... — all `rts`, none with
+// CSV rows); only hitwall_sfx has a body (`sfx 21`, WEAPS.S:
+// 49) and it too is unreachable and untracked.
+
+// plr_axe_an (WEAPS.S:35): the axe's spin sequence — the
+// file's only data besides bl_routs.
+const uint8_t kPlrAxeAn[8] = {0, 1, 2, 1, 0, 1, 2, 1};
+
+// wp_nxt (WEAPS.S:25): the table's filler entry — "next
+// weapon", nine of the 46 slots.
+void WpNxt(EnemyWorld&, int) {}
+
+// Player secondary weapons (the plr_2nd_item system that
+// never shipped; the shipped player has gun + knife only).
+void PlrAxe(EnemyWorld&, int) {}   // plr_axe (WEAPS.S:40)
+void PlrDagg(EnemyWorld&, int) {}  // plr_dagg (WEAPS.S:46)
+void PlrShur(EnemyWorld&, int) {}  // plr_shur (WEAPS.S:56)
+void PlrGren(EnemyWorld&, int) {}  // plr_gren (WEAPS.S:63)
+void PlrMine(EnemyWorld&, int) {}  // plr_mine (WEAPS.S:68)
+void PlrHome(EnemyWorld&, int) {}  // plr_home (WEAPS.S:85)
+void PlrChrg(EnemyWorld&, int) {}  // plr_chrg (WEAPS.S:73)
+void PlrBomb(EnemyWorld&, int) {}  // plr_bomb (WEAPS.S:78)
+void PlrTect(EnemyWorld&, int) {}  // plr_tect (WEAPS.S:96)
+
+// exfluf (WEAPS.S:111): bl_routs entry 2. No CSV row of its
+// own, but the table needs the entry.
+void Exfluf(EnemyWorld&, int) {}
+
+// Enemy projectiles and level hazards.
+void Flrfrag(EnemyWorld&, int) {}   // flrfrag (WEAPS.S:178)
+void Flrfrag1(EnemyWorld&, int) {}  // flrfrag1 (WEAPS.S:176)
+void RcmAseg(EnemyWorld&, int) {}   // rcm_aseg (WEAPS.S:184)
+void CrystP(EnemyWorld&, int) {}    // cryst_p (WEAPS.S:134)
+void GlobNm(EnemyWorld&, int) {}    // glob_nm (WEAPS.S:140)
+void GlobNm2(EnemyWorld&, int) {}   // glob_nm2 (WEAPS.S:143)
+void Fireball1(EnemyWorld&, int) {}  // fireball1 (WEAPS.S:117)
+void RockB1(EnemyWorld&, int) {}     // rock_b1 (WEAPS.S:122)
+void RockSeg(EnemyWorld&, int) {}    // rock_seg (WEAPS.S:128)
+void RotStraight(EnemyWorld&, int) {}  // rot_straight (WEAPS.S:149)
+void RotArc(EnemyWorld&, int) {}       // rot_arc (WEAPS.S:159)
+void RotArc1(EnemyWorld&, int) {}      // rot_arc1 (WEAPS.S:157)
+void RotArc2(EnemyWorld&, int) {}      // rot_arc2 (WEAPS.S:158)
+void RotArc4(EnemyWorld&, int) {}      // rot_arc4 (WEAPS.S:160)
+void RotArc5(EnemyWorld&, int) {}      // rot_arc5 (WEAPS.S:161)
+void RotArc6(EnemyWorld&, int) {}      // rot_arc6 (WEAPS.S:162)
+void SerpArc(EnemyWorld&, int) {}      // serp_arc (WEAPS.S:163)
+void Arcfire(EnemyWorld&, int) {}      // arcfire (WEAPS.S:164)
+void Traject1(EnemyWorld&, int) {}     // traject1 (WEAPS.S:190)
+void Traject2(EnemyWorld&, int) {}     // traject2 (WEAPS.S:192)
+void Traject3(EnemyWorld&, int) {}     // traject3 (WEAPS.S:195)
+void Traject4(EnemyWorld&, int) {}     // traject4 (WEAPS.S:198)
+void TrajectS(EnemyWorld&, int) {}     // traject_s (WEAPS.S:200)
+void Homer1(EnemyWorld&, int) {}       // homer1 (WEAPS.S:218)
+void Fthrower(EnemyWorld&, int) {}     // fthrower (WEAPS.S:224)
+void Straight1(EnemyWorld&, int) {}    // straight1 (WEAPS.S:231)
+void Spreadshot(EnemyWorld&, int) {}   // spreadshot (WEAPS.S:237)
+
+// bl_routs (WEAPS.S:4-19), transcribed in order — the
+// bullet-routine dispatch table nothing ever indexes.
+const ActorFn kBlRouts[46] = {
+    WpNxt,        // 0
+    WpNxt,        // 1
+    Exfluf,       // 2
+    PlrAxe,       // 3
+    PlrDagg,      // 4
+    PlrShur,      // 5
+    PlrGren,      // 6
+    PlrMine,      // 7
+    PlrHome,      // 8
+    PlrChrg,      // 9
+    PlrBomb,      // 10
+    WpNxt,        // 11
+    PlrTect,      // 12
+    Flrfrag,      // 13
+    RcmAseg,      // 14
+    WpNxt,        // 15
+    CrystP,       // 16
+    GlobNm,       // 17
+    GlobNm2,      // 18
+    WpNxt,        // 19
+    WpNxt,        // 20
+    WpNxt,        // 21
+    WpNxt,        // 22
+    Flrfrag1,     // 23
+    Fireball1,    // 24
+    RockB1,       // 25
+    RockSeg,      // 26
+    WpNxt,        // 27
+    RotStraight,  // 28
+    RotArc,       // 29
+    Traject1,     // 30
+    Traject2,     // 31
+    Traject3,     // 32
+    RotArc1,      // 33
+    Homer1,       // 34
+    RotArc2,      // 35
+    Traject4,     // 36
+    Arcfire,      // 37
+    Fthrower,     // 38
+    Straight1,    // 39
+    RotArc4,      // 40
+    RotArc5,      // 41
+    Spreadshot,   // 42
+    SerpArc,      // 43
+    TrajectS,     // 44
+    RotArc6,      // 45
+};
+
+// =====================================================================
+// Data-audit slice (GAME.S remainders): mj2, anim_walk,
+// off_bom_dead. Append inside namespace openstallone at the end
+// of enemies.cpp (DeadFin, defined earlier in the TU, is called
+// by OffBomDead; Mj2 and AnimWalk are already declared in
+// enemies.h — the enemytest stubs for both must be removed).
+// =====================================================================
+
+// mj2 (GAME.S:2249): the shared tail of make_jump, entered by
+// falling through from make_jump's head and called directly as
+// a subroutine from DETECT.S's so2 (the set_ouch_lft /
+// set_ouch_rte tail). It clears the jump-mode state, snapshots
+// feet_y_p1, sets the gabe jump bit, drops any lift carrier,
+// plays the jump sfx, precomputes the hand-over-hand tect flag
+// — and then FALLS INTO jump, so one parabola step runs inside
+// the call (so2 clears jump_dex again on return, discarding
+// the step's increment but keeping its movement).
+//
+// MakeJump above inlines this same clear block but does NOT
+// step: its head is make_jump-only state (frm, jump_flg,
+// jump_xtra, jumped, keel_flg) and Control drives the steps on
+// later frames. Mj2 must step, because so2's callers are not
+// in the jump state machine at all — the ouch knockback IS
+// this one step.
+void Mj2(EnemyWorld& w) {
+  w.plrJmoved = 0;
+  w.jumpLim = 0;
+  w.jumpDebo = 0;
+  w.onLaddFlg = false;
+  w.edgeFFlg = 0;
+  w.edgeLFlg = 0;
+  w.edgeRFlg = 0;
+  w.attackFlg = 0;
+  w.xjmpFlg = 0;
+  w.punchkickDex = 0;
+  w.onLift = false;
+  w.jkicked = 0;
+  w.gabeAction = 0;
+  w.hohFlgr = 0;
+  w.hohFlgl = 0;
+  w.teeterFlg = 0;
+  w.teeterSide = 0;
+  w.feetYP1T = w.feetYP1;
+  w.gabeAction |= kGabeJump;
+  FindCarrier(w);
+  PlaySfx(w.runFlg ? 20 : 18);  // superjump_s / gjump_s
+  w.tectHoh = w.undPlr[22] == 0x1f;  // und_bot+2 == special_1
+  Jump(w);  // mj2 falls into jump: one step, same call
+}
+
+// anim_walk (GAME.S:4103): the walk/run cycle advancer, tail-
+// called from every walk path (walk_rte / walk_lft / walk_up /
+// walk_dn and the campfire walk). Running: a frame every 6
+// ticks, frames run_frm+0..5. Walking: a frame every 7 ticks,
+// frames walk_frm+0..5. The dex increments BEFORE the frame is
+// chosen, so the first frame shown is +1, and the cycle wraps
+// 5 -> 0.
+static constexpr int kAnimWalkRunFrm = 29;   // run_frm (GAME.S:47)
+static constexpr int kAnimWalkWalkFrm = 0;   // walk_frm (GAME.S:24)
+
+void AnimWalk(EnemyWorld& w) {
+  if (w.runFlg) {
+    if (++w.runDel != 6) return;
+    w.runDel = 0;
+    if (++w.runDex == 6) w.runDex = 0;
+    PlrAnim(w, kAnimWalkRunFrm + w.runDex);
+    return;
+  }
+  if (++w.walkDel != 7) return;
+  w.walkDel = 0;
+  if (++w.walkDex == 6) w.walkDex = 0;
+  PlrAnim(w, kAnimWalkWalkFrm + w.walkDex);
+}
+
+// off_bom_dead (GAME.S:811): "player fall off bottom of map
+// death" — called once per main loop (MAIN.S:243). If the
+// player has fallen more than $1a0 below the map window's top
+// edge, branch to dead_fin (which never returns in the
+// original; the port's DeadFin runs the lose-life sequence
+// inline). The compare is on the wrapped 16-bit difference,
+// signed.
+void OffBomDead(EnemyWorld& w) {
+  const int i = w.plr;
+  const int16_t d1 = static_cast<int16_t>(w.ob.ypos[i] - w.mapYP);
+  if (d1 > 0x80 + 0xe0 + 0x40) DeadFin(w);
+}
+
+// =====================================================================
+// NMES.S tail batch — append inside namespace openstallone at the
+// end of game/enemies.cpp (before the namespace close).
+//
+// The genuinely-missing NMES.S routines: the score multiplier
+// and the flip-an tail (both formerly engine-service hooks),
+// the geometry probes get_xs/get_ys/get_plr_bit, facing_plr,
+// flip_x_dir, the homing pair home_z/home_x, ob_homer2, the
+// det_plr debug tracker, the set_ob* spawn helpers, and the
+// shadow system (shadows / shad_control / get_free_bob).
+// Everything else in the batch's row list was already in the
+// tree; see NOTES.md for the per-row audit.
+// =====================================================================
+
+// lev_scor_mul (NMES.S:379): add the per-level bonus to a
+// kill's base score value. Despite the name nothing is
+// multiplied: levnum <= 2 adds nothing, then the bonus steps
+// 1000/2000/3000/4000/5000/6000 by level band. (Replaces the
+// LevScorMul hook; the hook's declared signature had no
+// world, but the original reads the levnum global, so the
+// port takes the world — see header.txt.)
+int32_t LevScorMul(const EnemyWorld& w, int32_t value) {
+  const int lev = w.levnum;
+  if (lev <= 2) return value;
+  if (lev == 3) return value + 1000;
+  if (lev <= 6) return value + 2000;
+  if (lev <= 10) return value + 3000;
+  if (lev == 11) return value + 4000;
+  if (lev <= 13) return value + 5000;
+  return value + 6000;
+}
+
+// ob_flip_an_1 (NMES.S:10236): the shared tail of ob_flip_an
+// and ob_flip_an_2 — map a 0..3 phase (d1 & 3) onto object
+// i's flip bits: 0 = neither, 1 = x, 2 = x+y, 3 = y.
+// (Replaces the ObFlipAn1 hook under its exact signature;
+// nr13's spin cycle is the live caller.)
+void ObFlipAn1(EnemyWorld& w, int i, int frame) {
+  Objects& ob = w.ob;
+  switch (frame & 3) {
+    case 0:  // ob_nx_ny
+      SetHiBit(ob.stat[i], obstat::XFlip, false);
+      SetHiBit(ob.stat[i], obstat::YFlip, false);
+      break;
+    case 1:  // ob_yx_ny
+      SetHiBit(ob.stat[i], obstat::XFlip, true);
+      SetHiBit(ob.stat[i], obstat::YFlip, false);
+      break;
+    case 2:  // ob_yx_yy
+      SetHiBit(ob.stat[i], obstat::XFlip, true);
+      SetHiBit(ob.stat[i], obstat::YFlip, true);
+      break;
+    default:  // ob_nx_yy (3)
+      SetHiBit(ob.stat[i], obstat::XFlip, false);
+      SetHiBit(ob.stat[i], obstat::YFlip, true);
+      break;
+  }
+}
+
+// flip_x_dir (NMES.S:10201): toggle the XMoveDir bit
+// (stat1_a bit 5). Its only caller is flip_ob_x, itself
+// uncalled in the shipped source.
+void FlipXDir(EnemyWorld& w, int i) {
+  uint16_t& s1 = w.ob.stat1[i];
+  SetLoBit(s1, obstat1_a::XMoveDir, !LoBit(s1, obstat1_a::XMoveDir));
+}
+
+// get_xs (NMES.S:10451): object i's horizontal extent in
+// ob coordinates (xpos - $80 based), widened by the margin
+// in d1 on both sides: d4 = left edge, d5 = right edge.
+// (The original also shuffles d3 <- d2 and d2 <- d1; only
+// the extent pair is observable in the port.)
+void GetXs(const EnemyWorld& w, int i, int margin, int& left, int& right) {
+  const Objects& ob = w.ob;
+  left = ob.xpos[i] - 0x80 - margin;
+  right = ob.xpos[i] - 0x80 + ob.wid[i] + margin;
+}
+
+// get_ys (NMES.S:10465): the vertical sibling of get_xs —
+// d4 = top edge, d5 = bottom edge, margin in d1 (here it
+// shuffles d2 <- d3, d3 <- d4). No callers in the package
+// and no row in the function map; ported with get_xs.
+void GetYs(const EnemyWorld& w, int i, int margin, int& top, int& bottom) {
+  const Objects& ob = w.ob;
+  top = ob.ypos[i] - 0x80 - margin;
+  bottom = ob.ypos[i] - 0x80 + ob.hig[i] + margin;
+}
+
+// facing_plr (NMES.S:10409): "is the enemy facing the
+// player?" As shipped it never looks at the player: it
+// calls get_xs with d1 = 0, which leaves d2 = 0, then adds
+// $18 to d2 and compares against the enemy's own right
+// edge (d5). The player-side value get_xs preserved in d3
+// is never used. Result: for any enemy whose right edge
+// reaches $18 the answer is just its own XFlip bit; nearer
+// the left world edge it inverts. Ported literally (see
+// BUGS.md). Not p_facing (PlrFacing), the live
+// player-facing test. facing_plr's only caller,
+// set_ob_face, is itself uncalled.
+bool FacingPlr(const EnemyWorld& w, int i) {
+  int left, right;
+  GetXs(w, i, 0, left, right);
+  (void)left;
+  const bool flip = HiBit(w.ob.stat[i], obstat::XFlip);
+  if (0x18 > static_cast<int16_t>(right)) return !flip;  // .rte
+  return flip;                                          // .lft
+}
+
+// get_plr_bit (NMES.S:9857): the player's "bit" box —
+// d3/d4 = player x ± $40, d5/d6 = player feet ± 8. Its
+// only caller, multi_ai_1, reads the box only in
+// commented-out code, so the values are dead in the
+// shipped game; ported for completeness.
+void GetPlrBit(const EnemyWorld& w, int& x1, int& x2, int& z1, int& z2) {
+  const Objects& ob = w.ob;
+  const int p = w.plr;
+  x1 = ob.xpos[p] - 0x40;
+  x2 = ob.xpos[p] + 0x40;
+  z1 = ob.feet[p] - 8;
+  z2 = ob.feet[p] + 8;
+}
+
+// home_z (NMES.S:8585): step object i's feet toward the
+// player's feet band (plr feet ± 4, widened to ± 12 when
+// the record's oside flag is set), probing with ouup/oudn.
+// Returns true (tas yes) only when inside the band AND
+// oside is clear — with oside set it reports "not home"
+// even when aligned. A blocked probe sets nme_wbail and
+// returns false. walk_to's z phase; kfu_home also falls
+// into it.
+bool HomeZ(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  NmeRecord& rec = NmeDataFor(w, i);
+  const bool oside = rec.Byte(nme_rec::kOside) != 0;
+  int bandTop = ob.feet[w.plr];  // d3
+  int bandBot = bandTop;         // d2
+  if (oside) {
+    bandTop -= 12;
+    bandBot += 12;
+  }
+  bandTop -= 4;
+  bandBot += 4;
+  const int myFeet = ob.feet[i];  // d5
+  const int wspd = static_cast<int16_t>(rec.Word(nme_rec::kKfuWspd));
+  if (bandBot < myFeet) {  // .up: enemy below the band
+    if (OuUp(w, i, -1, 2)) {
+      w.nmeWbail = true;  // .aba
+      return false;
+    }
+    KfuYmove(w, i, -wspd);
+    return false;
+  }
+  if (bandTop > myFeet) {  // .dn: enemy above the band
+    if (OuDn(w, i, 0, 2)) {
+      w.nmeWbail = true;  // .aba
+      return false;
+    }
+    KfuYmove(w, i, wspd);
+    return false;
+  }
+  return !oside;  // .y (oside clear) / .4 (oside set)
+}
+
+// home_x (NMES.S:8664): step object i toward the player's
+// x, aiming at plr x ± nme_xto (d6, loaded by walk_to from
+// the record). The record's 2lr flag picks the edge:
+// clear aims at +xto, set at -xto. The move itself is
+// kfu_xmove at kfu_wspd with the flip set toward the
+// player; the verdict is in_xlimits2a's, or "yes" outright
+// when already exactly on the target edge (no move then).
+bool HomeX(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  NmeRecord& rec = NmeDataFor(w, i);
+  const int xto = static_cast<int16_t>(rec.Word(nme_rec::kXto));  // d6
+  const int plrX = ob.xpos[w.plr];
+  const int myX = ob.xpos[i];  // d4
+  const int edgeMinus = plrX - xto;  // d2
+  const int edgePlus = plrX + xto;   // d3
+  const int wspd = static_cast<int16_t>(rec.Word(nme_rec::kKfuWspd));
+  auto moveRte = [&] {  // .rte -> .ylr: face right, move
+    SetHiBit(ob.stat[i], obstat::XFlip, false);
+    KfuXmove(w, i, wspd);
+  };
+  auto moveLft = [&] {  // .lft -> .ylr: face left, move
+    SetHiBit(ob.stat[i], obstat::XFlip, true);
+    KfuXmove(w, i, wspd);
+  };
+  if (static_cast<int8_t>(rec.Byte(nme_rec::k2lr)) >= 0) {
+    if (myX == edgePlus) return true;  // a_yes
+    if (edgePlus < myX)
+      moveLft();  // .2
+    else
+      moveRte();
+    return InXLimits2a(w, i);
+  }
+  // .1: 2lr set — aim at the -xto edge.
+  if (myX == edgeMinus) return true;  // a_yes
+  if (edgeMinus > myX)
+    moveRte();  // .3
+  else
+    moveLft();
+  return InXLimits2a(w, i);
+}
+
+// ob_homer (NMES.S:9969): home on the player's sprite
+// position (+8 x, +$10 y), then fall into ob_homer2. No
+// callers in the package and no row in the function map;
+// it is ob_homer2's entry point.
+void ObHomer(EnemyWorld& w, int i) {
+  ObHomer2(w, i, w.ob.xpos[w.plr] + 8, w.ob.ypos[w.plr] + 0x10);
+}
+
+// ob_homer2 (NMES.S:9974): drift object i toward (tx, ty).
+// tmp4's high byte is a 4-frame divider: the approach
+// speeds (tmp6 high byte = x speed, low byte = y speed,
+// clamped to ±4 — max_o*s/min_o*s equates) only adjust
+// when the divider wraps to 0, but the move by the current
+// speeds happens every call.
+void ObHomer2(EnemyWorld& w, int i, int tx, int ty) {
+  Objects& ob = w.ob;
+  const int myX = ob.xpos[i];  // d4
+  const int myY = ob.ypos[i];  // d5
+  SetHiByte(ob.tmp4[i], static_cast<uint8_t>((HiByte(ob.tmp4[i]) + 1) & 3));
+  if (HiByte(ob.tmp4[i]) == 0) {
+    const int8_t xs = static_cast<int8_t>(HiByte(ob.tmp6[i]));
+    if (tx < myX) {  // .lft
+      if (xs != -4) SetHiByte(ob.tmp6[i], static_cast<uint8_t>(xs - 1));
+    } else {  // .rte
+      if (xs != 4) SetHiByte(ob.tmp6[i], static_cast<uint8_t>(xs + 1));
+    }
+    const int8_t ys = static_cast<int8_t>(LoByte(ob.tmp6[i]));
+    if (ty < myY) {  // .dn (target above): speed down
+      if (ys != -4) SetLoByte(ob.tmp6[i], static_cast<uint8_t>(ys - 1));
+    } else {  // .up: speed up
+      if (ys != 4) SetLoByte(ob.tmp6[i], static_cast<uint8_t>(ys + 1));
+    }
+  }
+  // .a/.c: apply the signed speeds (the original's
+  // bpl/neg dance is exactly pos += (int8)speed).
+  ob.xpos[i] = static_cast<int16_t>(ob.xpos[i] +
+                                    static_cast<int8_t>(HiByte(ob.tmp6[i])));
+  ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] +
+                                    static_cast<int8_t>(LoByte(ob.tmp6[i])));
+}
+
+// det_plr (NMES.S:1471): the nr5 debug object's player
+// tracker — teleport the object between the two corners
+// of the player's body box (get_plr_bodyxy, +$80 back to
+// world coords) on alternate frames; tmp1's high byte is
+// the toggle. Dead code in the shipped game: its only
+// call site is nr5's tect_yn=0 else-branch, so nr5 itself
+// is just nm_nxt (Nr5Detect is empty in the port).
+void DetPlr(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  int x1, x2, y1, y2;
+  GetPlrBodyXY(w, x1, x2, y1, y2);  // d2, d3, d4, d5
+  SetHiByte(ob.tmp1[i], static_cast<uint8_t>(HiByte(ob.tmp1[i]) ^ 1));
+  if (HiByte(ob.tmp1[i]) == 0) {  // .1
+    ob.xpos[i] = static_cast<int16_t>(x1 + 0x80);
+    ob.ypos[i] = static_cast<int16_t>(y1 + 0x80);
+  } else {
+    ob.xpos[i] = static_cast<int16_t>(x2 + 0x80);
+    ob.ypos[i] = static_cast<int16_t>(y2 + 0x80);
+  }
+}
+
+// ---- Spawn helpers (NMES.S:10992-11031) ----
+// Register-parameterised object initialisers. Nothing in
+// the shipped source calls any of them (they are the
+// toolbox the hand-written spawners were built from);
+// ported as-is. d7 in the original is the object byte
+// offset; here the helpers take the object index. The
+// nrg write is a WORD write to obnrg (ds.w maxob): the
+// energy byte every live reader uses is the word's high
+// byte, so nrg[i] takes the value's high byte (the low
+// byte lands in the never-read half of the word).
+
+// set_obup2 (NMES.S:10997): type byte, position, frame
+// cleared. (Only the type BYTE is written; declare_type
+// is a separate step, as in the original.)
+void SetObup2(EnemyWorld& w, int i, int x, int y, int type) {
+  Objects& ob = w.ob;
+  ob.type[i] = static_cast<uint8_t>(type);
+  ob.xpos[i] = static_cast<int16_t>(x);
+  ob.ypos[i] = static_cast<int16_t>(y);
+  ob.frm[i] = 0;
+}
+
+// set_obup1 (NMES.S:10995): nrg word, then set_obup2.
+void SetObup1(EnemyWorld& w, int i, int x, int y, int type, int nrgWord) {
+  w.ob.nrg[i] = static_cast<uint8_t>(static_cast<uint16_t>(nrgWord) >> 8);
+  SetObup2(w, i, x, y, type);
+}
+
+// set_obup (NMES.S:10992): allocate the highest free
+// object (get_free_ob), then set_obup1 on it. Returns
+// false (tas no) when the pool is full. No row in the
+// function map (only set_obup1/set_obup2 are rowed).
+bool SetObup(EnemyWorld& w, int x, int y, int type, int nrgWord) {
+  const int s = GetFreeOb(w);
+  if (s < 0) return false;
+  SetObup1(w, s, x, y, type, nrgWord);
+  return true;
+}
+
+// set_obtect (NMES.S:11008): the body-box words.
+void SetObtect(EnemyWorld& w, int i, int wid, int hig, int wido, int higo) {
+  Objects& ob = w.ob;
+  ob.wid[i] = static_cast<int16_t>(wid);
+  ob.hig[i] = static_cast<int16_t>(hig);
+  ob.wido[i] = static_cast<int16_t>(wido);
+  ob.higo[i] = static_cast<int16_t>(higo);
+}
+
+// set_obdetect (NMES.S:11006): nrg word, then set_obtect.
+void SetObdetect(EnemyWorld& w, int i, int wid, int hig, int wido, int higo,
+                 int nrgWord) {
+  w.ob.nrg[i] = static_cast<uint8_t>(static_cast<uint16_t>(nrgWord) >> 8);
+  SetObtect(w, i, wid, hig, wido, higo);
+}
+
+// set_obstats (NMES.S:11017): the three status words.
+void SetObstats(EnemyWorld& w, int i, int stat, int stat1, int stat2) {
+  Objects& ob = w.ob;
+  ob.stat[i] = static_cast<uint16_t>(stat);
+  ob.stat1[i] = static_cast<uint16_t>(stat1);
+  ob.stat2[i] = static_cast<uint16_t>(stat2);
+}
+
+// set_obtmp123 (NMES.S:11024): the first scratch words.
+void SetObtmp123(EnemyWorld& w, int i, int tmp1, int tmp2, int tmp3) {
+  Objects& ob = w.ob;
+  ob.tmp1[i] = static_cast<uint16_t>(tmp1);
+  ob.tmp2[i] = static_cast<uint16_t>(tmp2);
+  ob.tmp3[i] = static_cast<uint16_t>(tmp3);
+}
+
+// ---- Shadows (NMES.S:11039-11154, TRIGGER.S:424) ----
+
+// get_free_bob (TRIGGER.S:424): the highest shadow slot
+// whose bon bit is clear, or -1 when the pool is full.
+// The original scans with the same (maxob-1)*2 start
+// offset as get_free_ob (maxbl happens to equal maxob,
+// so the ranges coincide). No callers in the package:
+// shad_control writes the bob at its object's own index.
+int GetFreeBob(EnemyWorld& w) {
+  for (int b = EnemyWorld::ShadowObjects::kMax - 1; b >= 0; --b)
+    if ((w.bob.stat[b] & 1) == 0) return b;
+  return -1;
+}
+
+// shadows (NMES.S:11039): refresh every object's shadow
+// slot. Called per frame from the MAIN.S loop
+// (MAIN.S:162 and 199). The bob's stat word is cleared
+// unconditionally first — a slot only stays live if its
+// object is on, not null, and carries the shadow bit.
+void Shadows(EnemyWorld& w) {
+  Objects& ob = w.ob;
+  for (int i = kMaxObjects - 1; i >= 0; --i) {
+    w.bob.stat[i] = 0;
+    w.bob.statA[i] = 0;
+    if (!HiBit(ob.stat[i], obstat::On)) continue;
+    if (LoBit(ob.stat[i], obstat_a::Null)) continue;
+    if (!LoBit(ob.stat[i], obstat_a::Shadow)) continue;
+    ShadControl(w, i);
+  }
+}
+
+// shad_control (NMES.S:11055): build object i's shadow in
+// bob slot i. The shadow type is the object's varia field
+// (stat2_a bits 4-6, obshadtyp_ao): frame = type + 1,
+// except type 0, which gets frame 8 and the y-flip bit.
+// b_stat starts at $51 (bon | flown | set). The position
+// is the object's feet/x centred by the signed tmp8
+// offsets (spawn data, planted by set_shadow: high byte
+// = y, low byte = x), with the x LSB flickering every
+// frame (the btmp1 high byte toggles). The shadow is
+// then hidden (bnull) unless the map cell under it
+// (+$24, -4, via gundob) is one of the ground/water
+// attributes shadows show on.
+void ShadControl(EnemyWorld& w, int i) {
+  Objects& ob = w.ob;
+  EnemyWorld::ShadowObjects& bob = w.bob;
+  const int type = (LoByte(ob.stat2[i]) & 0x70) >> 4;  // obshadtyp_ao
+  bob.frm[i] = static_cast<int16_t>(type + 1);
+  bob.stat[i] = 0x51;
+  bob.statA[i] = 0;
+  if (type == 0) {
+    bob.stat[i] = static_cast<uint8_t>(bob.stat[i] | 4);  // byflp
+    bob.frm[i] = 8;
+  }
+  bob.ypos[i] = static_cast<int16_t>(
+      ob.feet[i] + static_cast<int8_t>(HiByte(ob.tmp8[i])));
+  bob.xpos[i] = static_cast<int16_t>(
+      ob.xpos[i] + static_cast<int8_t>(LoByte(ob.tmp8[i])));
+  // Flicker: toggle b_tmp1's high byte; the result steers
+  // b_xpos's low bit.
+  bob.tmp1[i] = static_cast<uint16_t>(bob.tmp1[i] ^ 0x0100);
+  if ((bob.tmp1[i] >> 8) != 0)
+    bob.xpos[i] = static_cast<int16_t>(bob.xpos[i] | 1);
+  else
+    bob.xpos[i] = static_cast<int16_t>(bob.xpos[i] & ~1);
+  const int attr = Gundob(w, bob.xpos[i] + 0x24, bob.ypos[i] - 4);
+  switch (attr) {
+    case kAttrSpecial1:   // special_1
+    case kAttrLogRock:    // log_rock
+    case kAttrFullSafe:   // full_safe
+    case kAttrThlfStop:   // thlf_stop
+    case kAttrBhlfStop:   // bhlf_stop
+    case kAttrThlfStopUL: // thlf_stopul
+    case kAttrBhlfStopUL: // bhlf_stopul
+    case kAttrThlfStopUR: // thlf_stopur
+    case kAttrBhlfStopUR: // bhlf_stopur
+    case kAttrFullWater:  // full_water
+    case kAttrThlfWater:  // thlf_water
+    case kAttrBhlfWater:  // bhlf_water
+    case kAttrLhlfWater:  // lhlf_water
+    case kAttrRhlfWater:  // rhlf_water
+      bob.statA[i] = static_cast<uint8_t>(bob.statA[i] & ~0x80);
+      break;
+    default:
+      bob.statA[i] = static_cast<uint8_t>(bob.statA[i] | 0x80);
+      break;
+  }
 }
 
 }  // namespace openstallone

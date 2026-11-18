@@ -31,6 +31,17 @@ LevelVectors ReadLevelVectors(const RomImage& rom, int level) {
                       entry(kMapAVector), entry(kMapBVector)};
 }
 
+LevelDims ReadLevelDims(const RomImage& rom, int level) {
+  const auto& d = rom.Data();
+  auto word = [&](size_t vector) {
+    const size_t off = vector + static_cast<size_t>(level) * 2;
+    return static_cast<int>((d[off] << 8) | d[off + 1]);
+  };
+  const int wide = word(kWideVector);  // tiles; == row bytes
+  const int deep = word(kDeepVector);  // tiles
+  return LevelDims{wide / 2, deep / 2, wide};
+}
+
 void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
                 daybreak::render::blast16::Plane plane, const LevelArt& art,
                 int mapBlocksWide, int tileBase, int windowBlockX,

@@ -122,6 +122,40 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Level dimensions: wide_v / deep_v (MAIN.S set_dims) must
+  // predict each level's decompressed plane A map size
+  // exactly (blocks wide x blocks deep x 2 bytes), and every
+  // plane B map must be the fixed 32x16-block plane.
+  {
+    std::vector<uint8_t> scratch(65536);
+    bool dimOk = true;
+    for (int lvl = 0; lvl < kLevelDimsCount; ++lvl) {
+      const LevelDims dims = ReadLevelDims(rom, lvl);
+      const LevelVectors v = ReadLevelVectors(rom, lvl);
+      const int mapA = DecompressSwd(rom.Data().data() + v.mapA,
+                                     rom.Data().size() - v.mapA,
+                                     scratch.data(), scratch.size());
+      const int mapB = DecompressSwd(rom.Data().data() + v.mapB,
+                                     rom.Data().size() - v.mapB,
+                                     scratch.data(), scratch.size());
+      const int wantA = dims.mapBlocksWide * dims.mapBlocksDeep * 2;
+      const int wantB = kLevel1BackgroundMapBlocksWide *
+                        kBackgroundMapBlocksHigh * 2;
+      const bool ok = mapA == wantA && mapB == wantB &&
+                      dims.mapRowBytes == dims.mapBlocksWide * 2;
+      std::printf(
+          "rom: level %2d dims: plane A %3d x %3d blocks (row %d "
+          "bytes), mapA %d bytes - %s\n",
+          lvl, dims.mapBlocksWide, dims.mapBlocksDeep,
+          dims.mapRowBytes, mapA, ok ? "ok" : "FAILED");
+      if (!ok) dimOk = false;
+    }
+    if (!dimOk) {
+      std::printf("romtest FAIL: level dims mismatch\n");
+      return 1;
+    }
+  }
+
   // Spawn/collision tables: every level's detect_tab +
   // trigger lists, located through the set_tables vectors.
   {

@@ -1,41 +1,41 @@
 name,file,called,dispatch,bucket,status
-anims,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-bstats,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-btmp123,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-bxyfrm,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-chop_pal,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-chop_pal_f,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-clear_vars,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-clear_vars2,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-nface,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-nnface,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obstats,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obtectxy,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obtmp123,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obtmp456,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obtmp789,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obwh,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obwho,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-obxyfrm,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal21,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal31,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal32,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal33,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal41,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal42,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal43,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal44,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal51,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal61,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal62,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-pal71,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-panel,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-rb,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-savesafe,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-thestack,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-und_plr,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-wface,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
-z80code,CLIFHANG.S,,table,data/boot tables (mostly not code),todo
+anims,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+bstats,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+btmp123,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+bxyfrm,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+chop_pal,CLIFHANG.S,,table,data/boot tables (mostly not code),reimpl
+chop_pal_f,CLIFHANG.S,,table,data/boot tables (mostly not code),reimpl
+clear_vars,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+clear_vars2,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+nface,CLIFHANG.S,,table,data/boot tables (mostly not code),reimpl
+nnface,CLIFHANG.S,,table,data/boot tables (mostly not code),reimpl
+obstats,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obtectxy,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obtmp123,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obtmp456,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obtmp789,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obwh,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obwho,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+obxyfrm,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal21,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal31,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal32,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal33,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal41,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal42,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal43,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal44,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal51,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal61,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal62,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+pal71,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+panel,CLIFHANG.S,,table,data/boot tables (mostly not code),reimpl
+rb,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+savesafe,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+thestack,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+und_plr,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
+wface,CLIFHANG.S,,table,data/boot tables (mostly not code),reimpl
+z80code,CLIFHANG.S,,table,data/boot tables (mostly not code),absorbed
 dma_blk,DETECT.S,bsr/jsr,,game logic: convert,absorbed
 get_blk,DETECT.S,bsr/jsr,,game logic: convert,absorbed
 get_feetz,DETECT.S,bsr/jsr,,game logic: convert,reimpl
@@ -113,30 +113,30 @@ tst_swing_left,DETECT.S,bsr/jsr,,game logic: convert,reimpl
 tst_swing_right,DETECT.S,bsr/jsr,,game logic: convert,reimpl
 tst_teeter,DETECT.S,bsr/jsr,,game logic: convert,reimpl
 tst_water,DETECT.S,bsr/jsr,,game logic: convert,reimpl
-cont_prn,FLUFF.S,bsr/jsr,,game logic: convert,todo
-continue,FLUFF.S,bsr/jsr,,game logic: convert,todo
-creditstextvect,FLUFF.S,,table,game logic: convert,todo
-dolegals,FLUFF.S,bsr/jsr,,game logic: convert,todo
-dosegalogo,FLUFF.S,bsr/jsr,,game logic: convert,todo
-dosonylogo,FLUFF.S,bsr/jsr,,game logic: convert,todo
-dotitleab,FLUFF.S,bsr/jsr,,game logic: convert,todo
-fluff,FLUFF.S,bsr/jsr,,game logic: convert,todo
-frame_palette,FLUFF.S,,table,game logic: convert,todo
-frame_print,FLUFF.S,bsr/jsr,,game logic: convert,todo
-intro,FLUFF.S,bsr/jsr,,game logic: convert,todo
-printer,FLUFF.S,bsr/jsr,,game logic: convert,todo
-prnt_legal,FLUFF.S,bsr/jsr,,game logic: convert,todo
-prnt_opts,FLUFF.S,bsr/jsr,,game logic: convert,todo
-prnt_start,FLUFF.S,bsr/jsr,,game logic: convert,todo
-set_fluff_regs,FLUFF.S,bsr/jsr,,game logic: convert,todo
-windowblock,FLUFF.S,bsr/jsr,,game logic: convert,todo
-work_scrn_a,FLUFF.S,bsr/jsr,,game logic: convert,todo
-work_scrn_b,FLUFF.S,bsr/jsr,,game logic: convert,todo
+cont_prn,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+continue,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+creditstextvect,FLUFF.S,,table,game logic: convert,absorbed
+dolegals,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+dosegalogo,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+dosonylogo,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+dotitleab,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+fluff,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+frame_palette,FLUFF.S,,table,game logic: convert,reimpl
+frame_print,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+intro,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+printer,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+prnt_legal,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+prnt_opts,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+prnt_start,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+set_fluff_regs,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+windowblock,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+work_scrn_a,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
+work_scrn_b,FLUFF.S,bsr/jsr,,game logic: convert,reimpl
 an_seqfrm,GAME.S,bsr/jsr,,game logic: convert,reimpl
 anim_1,GAME.S,bsr/jsr,,game logic: convert,reimpl
 anim_3,GAME.S,bsr/jsr,,game logic: convert,reimpl
 anim_7,GAME.S,bsr/jsr,,game logic: convert,reimpl
-anim_walk,GAME.S,bsr/jsr,,game logic: convert,todo
+anim_walk,GAME.S,bsr/jsr,,game logic: convert,reimpl
 animater,GAME.S,bsr/jsr,,game logic: convert,reimpl
 attack,GAME.S,bsr/jsr,,game logic: convert,reimpl
 blit_lr_edge,GAME.S,bsr/jsr,,game logic: convert,reimpl
@@ -198,7 +198,7 @@ keel,GAME.S,bsr/jsr,,game logic: convert,reimpl
 lock_test,GAME.S,bsr/jsr,,game logic: convert,reimpl
 long_jump,GAME.S,,table,game logic: convert,reimpl
 make_jump,GAME.S,bsr/jsr,,game logic: convert,reimpl
-mj2,GAME.S,bsr/jsr,,game logic: convert,todo
+mj2,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mod_feet,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mod_feet2,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mod_lr_addrs,GAME.S,bsr/jsr,,game logic: convert,reimpl
@@ -230,14 +230,14 @@ mv_plr_rte,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mv_plr_up,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mv_plr_up2,GAME.S,bsr/jsr,,game logic: convert,reimpl
 mv_rte,GAME.S,bsr/jsr,,game logic: convert,reimpl
-nme_anim,GAME.S,bsr/jsr,,game logic: convert,todo
-off_bom_dead,GAME.S,bsr/jsr,,game logic: convert,todo
+nme_anim,GAME.S,bsr/jsr,,game logic: convert,absorbed
+off_bom_dead,GAME.S,bsr/jsr,,game logic: convert,reimpl
 off_edge,GAME.S,bsr/jsr,,game logic: convert,reimpl
 p_lft_rte,GAME.S,bsr/jsr,,game logic: convert,reimpl
 p_up_dn,GAME.S,bsr/jsr,,game logic: convert,reimpl
 phmov2a,GAME.S,bsr/jsr,,game logic: convert,reimpl
 pickup,GAME.S,bsr/jsr,,game logic: convert,reimpl
-plr_anim,GAME.S,bsr/jsr,,game logic: convert,todo
+plr_anim,GAME.S,bsr/jsr,,game logic: convert,absorbed
 plr_dn_ok,GAME.S,bsr/jsr,,game logic: convert,reimpl
 plr_hurt,GAME.S,bsr/jsr,,game logic: convert,reimpl
 plr_lft_ok,GAME.S,bsr/jsr,,game logic: convert,reimpl
@@ -319,117 +319,117 @@ stdcmdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),ab
 stdsetup,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
 stdwrite,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
 stop_music,GEMS.S,bsr/jsr,,audio: GEMS glue (Daybreak audio replaces driver),absorbed
-a2f,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-blim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-cbfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+a2f,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
+blim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+cbfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
 clr_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 clr_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-col_anim,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-col_cycle,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-colour,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+col_anim,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+col_cycle,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+colour,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
 dark_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-decompressswd,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-dig1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-digit,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+decompressswd,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+dig1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+digit,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 dma_data,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 dma_nme,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 dma_plr,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-dnld_bits,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-ext_setup,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+dnld_bits,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+ext_setup,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 fade_routs,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-frame_delay,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-frame_delay2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-fx2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-fx3,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-fx4,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-fx5,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-fx6,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-fx7,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-fx8,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+frame_delay,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
+frame_delay2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
+fx2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+fx3,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+fx4,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+fx5,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+fx6,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+fx7,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+fx8,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
 get_address,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
-get_saddress,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+get_saddress,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
 get_vram_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-h_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-hex_print_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-hex_print_w,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-joy1_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-joy2_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-joy_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-kill_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-kluge1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-kluge2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+h_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",absorbed
+hex_print_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+hex_print_w,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+joy1_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+joy2_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+joy_read,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+kill_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+kluge1,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+kluge2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 lite_fader,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-maincode,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-numbers,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-pause,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-playrecord_demo,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-randy,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-rlim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+maincode,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+numbers,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+pause,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+playrecord_demo,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+randy,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+rlim_v,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
 serv_scrl_ab_x,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 serv_scrl_ab_y,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-set_anims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_avalanche,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_blackout,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_anims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_avalanche,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_blackout,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_charseta,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_charsetb,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
-set_continues,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_dims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_game,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_game_regs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_lev_mus,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_level,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_lives,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_maplines,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_p_default,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_continues,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_dims,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_game,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_game_regs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_lev_mus,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_level,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_lives,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_maplines,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_p_default,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_p_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_palette,MAIN.S,,table,render: Blast16 absorbs,reimpl
-set_panel,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_plr,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_plr1b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_plr_ob,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_plr_und,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_plrfrmoffs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_panel,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_plr,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_plr1b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_plr_ob,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_plr_und,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_plrfrmoffs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 set_scrl_a,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 set_scrl_b,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-set_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_tab2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-set_tables,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-set_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+set_sfx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_tab2,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+set_tables,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+set_tect,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 setup_palette,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-slev21,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev31,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev32,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev33,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev41,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev42,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev43,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev44,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev51,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev61,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev62,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-slev71,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
-spesh_fx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-tidy_objects,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-tidy_vars,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-tidy_vars2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+slev21,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev31,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev32,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev33,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev41,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev42,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev43,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev44,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev51,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev61,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev62,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+slev71,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
+spesh_fx,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+tidy_objects,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+tidy_vars,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
+tidy_vars2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 tst_button_a,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 tst_button_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 tst_button_c,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
-tst_cycles,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+tst_cycles,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 tst_d_button_a,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 tst_d_button_b,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 tst_d_button_c,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
-v_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",todo
+v_blank,MAIN.S,,table,"engine core: convert (object system, level load, main loop)",reimpl
 vdp_set,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 vram_sw,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 vram_sw_2,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
 wait_fade,MAIN.S,bsr/jsr,,render: Blast16 absorbs,reimpl
-wait_frm,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-wait_frm2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-wipe_bot,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
-wipe_obs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",todo
+wait_frm,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
+wait_frm2,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
+wipe_bot,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",absorbed
+wipe_obs,MAIN.S,bsr/jsr,,"engine core: convert (object system, level load, main loop)",reimpl
 wipe_sprts,MAIN.S,,table,render: Blast16 absorbs,reimpl
-clrvram,MISC.S,bsr/jsr,,game logic: convert,todo
+clrvram,MISC.S,bsr/jsr,,game logic: convert,absorbed
 cold_start,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 thestart,MYSTART.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 add_nme_score,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -452,17 +452,17 @@ cmp_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 cmp_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 cmp_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 declare_type,NMES.S,bsr/jsr,,game logic: convert,reimpl
-det_plr,NMES.S,bsr/jsr,,game logic: convert,todo
+det_plr,NMES.S,bsr/jsr,,game logic: convert,reimpl
 do_rotor,NMES.S,bsr/jsr,,game logic: convert,reimpl
 dyn_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 dyn_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 dyn_hurt,NMES.S,,table,game logic: convert,reimpl
-dyn_ko,NMES.S,,table,game logic: convert,todo
+dyn_ko,NMES.S,,table,game logic: convert,reimpl
 dyn_throw,NMES.S,bsr/jsr,,game logic: convert,reimpl
 equal_feet,NMES.S,bsr/jsr,,game logic: convert,reimpl
-facing_plr,NMES.S,bsr/jsr,,game logic: convert,todo
+facing_plr,NMES.S,bsr/jsr,,game logic: convert,reimpl
 find_carrier,NMES.S,bsr/jsr,,game logic: convert,reimpl
-flip_x_dir,NMES.S,bsr/jsr,,game logic: convert,todo
+flip_x_dir,NMES.S,bsr/jsr,,game logic: convert,reimpl
 gc2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_1st_frm,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_abov_belo,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -471,24 +471,24 @@ get_frm,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_frm1,NMES.S,,table,game logic: convert,reimpl
 get_map_d3,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_nme_data,NMES.S,bsr/jsr,,game logic: convert,reimpl
-get_nme_data_d1,NMES.S,bsr/jsr,,game logic: convert,todo
+get_nme_data_d1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_nme_id,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_obx,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_oby,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_obz,NMES.S,bsr/jsr,,game logic: convert,reimpl
-get_plr_bit,NMES.S,bsr/jsr,,game logic: convert,todo
+get_plr_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_prox_x,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_prox_y,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_rnd_pos,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_varia,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_x_spd,NMES.S,bsr/jsr,,game logic: convert,reimpl
-get_xs,NMES.S,bsr/jsr,,game logic: convert,todo
+get_xs,NMES.S,bsr/jsr,,game logic: convert,reimpl
 get_y_spd,NMES.S,bsr/jsr,,game logic: convert,reimpl
 grab_clr,NMES.S,bsr/jsr,,game logic: convert,reimpl
 grab_range,NMES.S,bsr/jsr,,game logic: convert,reimpl
 grab_sideok,NMES.S,bsr/jsr,,game logic: convert,reimpl
-home_x,NMES.S,bsr/jsr,,game logic: convert,todo
-home_z,NMES.S,bsr/jsr,,game logic: convert,todo
+home_x,NMES.S,bsr/jsr,,game logic: convert,reimpl
+home_z,NMES.S,bsr/jsr,,game logic: convert,reimpl
 home_z2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 in_xlimits2a,NMES.S,bsr/jsr,,game logic: convert,reimpl
 in_xlimits3,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -500,11 +500,11 @@ jud_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
-kfu_fall,NMES.S,,table,game logic: convert,todo
+kfu_fall,NMES.S,,table,game logic: convert,reimpl
 kfu_hurt,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_hurt_c,NMES.S,bsr/jsr,,game logic: convert,reimpl
-kfu_ko,NMES.S,,table,game logic: convert,todo
-kfu_kotab,NMES.S,,table,game logic: convert,todo
+kfu_ko,NMES.S,,table,game logic: convert,reimpl
+kfu_kotab,NMES.S,,table,game logic: convert,reimpl
 kfu_move2_a,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_para,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_para_g,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -512,20 +512,20 @@ kfu_xmove,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_xmove_f,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_ymove,NMES.S,bsr/jsr,,game logic: convert,reimpl
 kfu_ymove2,NMES.S,bsr/jsr,,game logic: convert,reimpl
-khk_ko_c,NMES.S,,table,game logic: convert,todo
+khk_ko_c,NMES.S,,table,game logic: convert,reimpl
 knf_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 knf_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 knf_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
 knf_dumb_act,NMES.S,bsr/jsr,,game logic: convert,reimpl
-knf_ko_c,NMES.S,,table,game logic: convert,todo
-knfs_fall,NMES.S,,table,game logic: convert,todo
-knfs_hurt_c,NMES.S,bsr/jsr,,game logic: convert,todo
-lev_scor_mul,NMES.S,bsr/jsr,,game logic: convert,todo
+knf_ko_c,NMES.S,,table,game logic: convert,reimpl
+knfs_fall,NMES.S,,table,game logic: convert,reimpl
+knfs_hurt_c,NMES.S,bsr/jsr,,game logic: convert,reimpl
+lev_scor_mul,NMES.S,bsr/jsr,,game logic: convert,reimpl
 lift_detect,NMES.S,bsr/jsr,,game logic: convert,reimpl
 log_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 log_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
-log_bit,NMES.S,bsr/jsr,,game logic: convert,todo
-lpth4,NMES.S,,table,game logic: convert,todo
+log_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
+lpth4,NMES.S,,table,game logic: convert,reimpl
 make_face,NMES.S,bsr/jsr,,game logic: convert,reimpl
 make_nme_die,NMES.S,bsr/jsr,,game logic: convert,reimpl
 mobx,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -541,14 +541,14 @@ move_x_nface,NMES.S,bsr/jsr,,game logic: convert,reimpl
 multi_ai_1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 n40_homer,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ne_others,NMES.S,bsr/jsr,,game logic: convert,reimpl
-nm_ok,NMES.S,,table,game logic: convert,todo
+nm_ok,NMES.S,,table,game logic: convert,reimpl
 nme_ai_control,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_ai_control1,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_animater,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_ccc,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_clr,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_clr_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
-nme_clrclr,NMES.S,bsr/jsr,,game logic: convert,todo
+nme_clrclr,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_dead,NMES.S,,table,game logic: convert,reimpl
 nme_det_base,NMES.S,bsr/jsr,,game logic: convert,reimpl
 nme_det_base2,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -609,8 +609,8 @@ nr8,NMES.S,,table,game logic: convert,reimpl
 nr9,NMES.S,,table,game logic: convert,reimpl
 ob_control,NMES.S,bsr/jsr,,game logic: convert,reimpl
 ob_fall1,NMES.S,bsr/jsr,,game logic: convert,reimpl
-ob_flip_an_1,NMES.S,bsr/jsr,,game logic: convert,todo
-ob_homer2,NMES.S,,table,game logic: convert,todo
+ob_flip_an_1,NMES.S,bsr/jsr,,game logic: convert,reimpl
+ob_homer2,NMES.S,,table,game logic: convert,reimpl
 other_lifts,NMES.S,,table,game logic: convert,reimpl
 oudn,NMES.S,bsr/jsr,,game logic: convert,reimpl
 oulft,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -629,7 +629,7 @@ rfl_fire,NMES.S,bsr/jsr,,game logic: convert,reimpl
 rok_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 rok_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 rok_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
-rok_ko_c,NMES.S,,table,game logic: convert,todo
+rok_ko_c,NMES.S,,table,game logic: convert,reimpl
 set_arca,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_arca2,NMES.S,,table,game logic: convert,reimpl
 set_ava_head,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -642,10 +642,10 @@ set_box_kohi,NMES.S,,table,game logic: convert,reimpl
 set_box_kolo,NMES.S,,table,game logic: convert,reimpl
 set_c_maxmin,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_ds2,NMES.S,bsr/jsr,,game logic: convert,reimpl
-set_dyn_hithi,NMES.S,,table,game logic: convert,todo
-set_dyn_hitlo,NMES.S,,table,game logic: convert,todo
-set_dyn_kohi,NMES.S,,table,game logic: convert,todo
-set_dyn_kolo,NMES.S,,table,game logic: convert,todo
+set_dyn_hithi,NMES.S,,table,game logic: convert,reimpl
+set_dyn_hitlo,NMES.S,,table,game logic: convert,reimpl
+set_dyn_kohi,NMES.S,,table,game logic: convert,reimpl
+set_dyn_kolo,NMES.S,,table,game logic: convert,reimpl
 set_dynstk,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_explode,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_gun,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -654,41 +654,41 @@ set_jud_hithi,NMES.S,,table,game logic: convert,reimpl
 set_jud_hitlo,NMES.S,,table,game logic: convert,reimpl
 set_jud_kohi,NMES.S,,table,game logic: convert,reimpl
 set_jud_kolo,NMES.S,,table,game logic: convert,reimpl
-set_kfu_bckflip,NMES.S,,table,game logic: convert,todo
-set_kfu_crouch,NMES.S,,table,game logic: convert,todo
+set_kfu_bckflip,NMES.S,,table,game logic: convert,reimpl
+set_kfu_crouch,NMES.S,,table,game logic: convert,reimpl
 set_kfu_dead,NMES.S,,table,game logic: convert,reimpl
-set_kfu_getup,NMES.S,,table,game logic: convert,todo
-set_kfu_groin,NMES.S,,table,game logic: convert,todo
-set_kfu_hithi,NMES.S,,table,game logic: convert,todo
-set_kfu_hitlo,NMES.S,,table,game logic: convert,todo
-set_kfu_jkick,NMES.S,,table,game logic: convert,todo
-set_kfu_jump,NMES.S,,table,game logic: convert,todo
-set_kfu_kickh,NMES.S,,table,game logic: convert,todo
-set_kfu_kickl,NMES.S,,table,game logic: convert,todo
-set_kfu_kohi,NMES.S,,table,game logic: convert,todo
-set_kfu_kolo,NMES.S,,table,game logic: convert,todo
-set_kfu_sommer,NMES.S,,table,game logic: convert,todo
-set_kfu_sweep,NMES.S,,table,game logic: convert,todo
+set_kfu_getup,NMES.S,,table,game logic: convert,reimpl
+set_kfu_groin,NMES.S,,table,game logic: convert,reimpl
+set_kfu_hithi,NMES.S,,table,game logic: convert,reimpl
+set_kfu_hitlo,NMES.S,,table,game logic: convert,reimpl
+set_kfu_jkick,NMES.S,,table,game logic: convert,reimpl
+set_kfu_jump,NMES.S,,table,game logic: convert,reimpl
+set_kfu_kickh,NMES.S,,table,game logic: convert,reimpl
+set_kfu_kickl,NMES.S,,table,game logic: convert,reimpl
+set_kfu_kohi,NMES.S,,table,game logic: convert,reimpl
+set_kfu_kolo,NMES.S,,table,game logic: convert,reimpl
+set_kfu_sommer,NMES.S,,table,game logic: convert,reimpl
+set_kfu_sweep,NMES.S,,table,game logic: convert,reimpl
 set_knfknf,NMES.S,bsr/jsr,,game logic: convert,reimpl
-set_knfs_dead,NMES.S,,table,game logic: convert,todo
-set_knfs_getup,NMES.S,,table,game logic: convert,todo
-set_knfs_hithi,NMES.S,,table,game logic: convert,todo
-set_knfs_hitlo,NMES.S,,table,game logic: convert,todo
-set_knfs_jump,NMES.S,,table,game logic: convert,todo
-set_knfs_jumpk,NMES.S,,table,game logic: convert,todo
-set_knfs_kohi,NMES.S,,table,game logic: convert,todo
-set_knfs_kolo,NMES.S,,table,game logic: convert,todo
-set_knfs_slash,NMES.S,,table,game logic: convert,todo
+set_knfs_dead,NMES.S,,table,game logic: convert,reimpl
+set_knfs_getup,NMES.S,,table,game logic: convert,reimpl
+set_knfs_hithi,NMES.S,,table,game logic: convert,reimpl
+set_knfs_hitlo,NMES.S,,table,game logic: convert,reimpl
+set_knfs_jump,NMES.S,,table,game logic: convert,reimpl
+set_knfs_jumpk,NMES.S,,table,game logic: convert,reimpl
+set_knfs_kohi,NMES.S,,table,game logic: convert,reimpl
+set_knfs_kolo,NMES.S,,table,game logic: convert,reimpl
+set_knfs_slash,NMES.S,,table,game logic: convert,reimpl
 set_knives,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_nme_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_nme_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_nme_inv,NMES.S,bsr/jsr,,game logic: convert,reimpl
-set_obdetect,NMES.S,,table,game logic: convert,todo
-set_obstats,NMES.S,,table,game logic: convert,todo
-set_obtect,NMES.S,,table,game logic: convert,todo
-set_obtmp123,NMES.S,,table,game logic: convert,todo
-set_obup1,NMES.S,,table,game logic: convert,todo
-set_obup2,NMES.S,,table,game logic: convert,todo
+set_obdetect,NMES.S,,table,game logic: convert,reimpl
+set_obstats,NMES.S,,table,game logic: convert,reimpl
+set_obtect,NMES.S,,table,game logic: convert,reimpl
+set_obtmp123,NMES.S,,table,game logic: convert,reimpl
+set_obup1,NMES.S,,table,game logic: convert,reimpl
+set_obup2,NMES.S,,table,game logic: convert,reimpl
 set_qua_bakwrd,NMES.S,,table,game logic: convert,reimpl
 set_qua_forwrd,NMES.S,,table,game logic: convert,reimpl
 set_qua_hithi1,NMES.S,,table,game logic: convert,reimpl
@@ -718,8 +718,8 @@ set_tra_kolo,NMES.S,,table,game logic: convert,reimpl
 set_tra_punch,NMES.S,,table,game logic: convert,reimpl
 set_type,NMES.S,bsr/jsr,,game logic: convert,reimpl
 set_uzi_bullet,NMES.S,bsr/jsr,,game logic: convert,reimpl
-shad_control,NMES.S,bsr/jsr,,game logic: convert,todo
-shadows,NMES.S,bsr/jsr,,game logic: convert,todo
+shad_control,NMES.S,bsr/jsr,,game logic: convert,reimpl
+shadows,NMES.S,bsr/jsr,,game logic: convert,reimpl
 soff3,NMES.S,bsr/jsr,,game logic: convert,reimpl
 soff_lift,NMES.S,bsr/jsr,,game logic: convert,reimpl
 str_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
@@ -737,36 +737,36 @@ tst_side,NMES.S,bsr/jsr,,game logic: convert,reimpl
 turn_ob_off,NMES.S,bsr/jsr,,game logic: convert,reimpl
 uzi_anim,NMES.S,bsr/jsr,,game logic: convert,reimpl
 uzi_anim2,NMES.S,bsr/jsr,,game logic: convert,reimpl
-uzi_bit,NMES.S,bsr/jsr,,game logic: convert,todo
-uzi_getup_c,NMES.S,,table,game logic: convert,todo
-uzi_ko_c,NMES.S,,table,game logic: convert,todo
+uzi_bit,NMES.S,bsr/jsr,,game logic: convert,reimpl
+uzi_getup_c,NMES.S,,table,game logic: convert,reimpl
+uzi_ko_c,NMES.S,,table,game logic: convert,reimpl
 walk_to,NMES.S,bsr/jsr,,game logic: convert,reimpl
 which_side,NMES.S,bsr/jsr,,game logic: convert,reimpl
 which_side2,NMES.S,bsr/jsr,,game logic: convert,reimpl
-t_lev21,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev21_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev31,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev31_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev32,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev32_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev33,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev33_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev41,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev41_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev42,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev42_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev43,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev43_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev44,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev44_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev51,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev51_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev61,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev61_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev62,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev62_dat,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev71,NTRIGDAT.S,,table,game logic: convert,todo
-t_lev71_dat,NTRIGDAT.S,,table,game logic: convert,todo
+t_lev21,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev21_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev31,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev31_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev32,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev32_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev33,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev33_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev41,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev41_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev42,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev42_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev43,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev43_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev44,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev44_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev51,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev51_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev61,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev61_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev62,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev62_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev71,NTRIGDAT.S,,table,game logic: convert,absorbed
+t_lev71_dat,NTRIGDAT.S,,table,game logic: convert,absorbed
 ex_address,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 ex_buserror,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
 ex_chk,STARTUP.S,,table,platform: boot/logo (Daybreak shell replaces),absorbed
@@ -810,41 +810,45 @@ restore_lifts,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
 save_old_tp,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
 trig_obs,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
 trigit,TRIGGER.S,bsr/jsr,,game logic: convert,reimpl
-arcfire,WEAPS.S,,table,game logic: convert,todo
-cryst_p,WEAPS.S,,table,game logic: convert,todo
-fireball1,WEAPS.S,,table,game logic: convert,todo
-flrfrag,WEAPS.S,,table,game logic: convert,todo
-flrfrag1,WEAPS.S,,table,game logic: convert,todo
-fthrower,WEAPS.S,,table,game logic: convert,todo
-glob_nm,WEAPS.S,,table,game logic: convert,todo
-glob_nm2,WEAPS.S,,table,game logic: convert,todo
-homer1,WEAPS.S,,table,game logic: convert,todo
-plr_axe,WEAPS.S,,table,game logic: convert,todo
-plr_bomb,WEAPS.S,,table,game logic: convert,todo
-plr_chrg,WEAPS.S,,table,game logic: convert,todo
-plr_dagg,WEAPS.S,,table,game logic: convert,todo
-plr_gren,WEAPS.S,,table,game logic: convert,todo
-plr_home,WEAPS.S,,table,game logic: convert,todo
-plr_mine,WEAPS.S,,table,game logic: convert,todo
-plr_shur,WEAPS.S,,table,game logic: convert,todo
-plr_tect,WEAPS.S,,table,game logic: convert,todo
-rcm_aseg,WEAPS.S,,table,game logic: convert,todo
-rock_b1,WEAPS.S,,table,game logic: convert,todo
-rock_seg,WEAPS.S,,table,game logic: convert,todo
-rot_arc,WEAPS.S,,table,game logic: convert,todo
-rot_arc1,WEAPS.S,,table,game logic: convert,todo
-rot_arc2,WEAPS.S,,table,game logic: convert,todo
-rot_arc4,WEAPS.S,,table,game logic: convert,todo
-rot_arc5,WEAPS.S,,table,game logic: convert,todo
-rot_arc6,WEAPS.S,,table,game logic: convert,todo
-rot_straight,WEAPS.S,,table,game logic: convert,todo
-serp_arc,WEAPS.S,,table,game logic: convert,todo
-spreadshot,WEAPS.S,,table,game logic: convert,todo
-straight1,WEAPS.S,,table,game logic: convert,todo
-traject1,WEAPS.S,,table,game logic: convert,todo
-traject2,WEAPS.S,,table,game logic: convert,todo
-traject3,WEAPS.S,,table,game logic: convert,todo
-traject4,WEAPS.S,,table,game logic: convert,todo
-traject_s,WEAPS.S,,table,game logic: convert,todo
-wp_nxt,WEAPS.S,,table,game logic: convert,todo
+arcfire,WEAPS.S,,table,game logic: convert,reimpl
+cryst_p,WEAPS.S,,table,game logic: convert,reimpl
+fireball1,WEAPS.S,,table,game logic: convert,reimpl
+flrfrag,WEAPS.S,,table,game logic: convert,reimpl
+flrfrag1,WEAPS.S,,table,game logic: convert,reimpl
+fthrower,WEAPS.S,,table,game logic: convert,reimpl
+glob_nm,WEAPS.S,,table,game logic: convert,reimpl
+glob_nm2,WEAPS.S,,table,game logic: convert,reimpl
+homer1,WEAPS.S,,table,game logic: convert,reimpl
+plr_axe,WEAPS.S,,table,game logic: convert,reimpl
+plr_bomb,WEAPS.S,,table,game logic: convert,reimpl
+plr_chrg,WEAPS.S,,table,game logic: convert,reimpl
+plr_dagg,WEAPS.S,,table,game logic: convert,reimpl
+plr_gren,WEAPS.S,,table,game logic: convert,reimpl
+plr_home,WEAPS.S,,table,game logic: convert,reimpl
+plr_mine,WEAPS.S,,table,game logic: convert,reimpl
+plr_shur,WEAPS.S,,table,game logic: convert,reimpl
+plr_tect,WEAPS.S,,table,game logic: convert,reimpl
+rcm_aseg,WEAPS.S,,table,game logic: convert,reimpl
+rock_b1,WEAPS.S,,table,game logic: convert,reimpl
+rock_seg,WEAPS.S,,table,game logic: convert,reimpl
+rot_arc,WEAPS.S,,table,game logic: convert,reimpl
+rot_arc1,WEAPS.S,,table,game logic: convert,reimpl
+rot_arc2,WEAPS.S,,table,game logic: convert,reimpl
+rot_arc4,WEAPS.S,,table,game logic: convert,reimpl
+rot_arc5,WEAPS.S,,table,game logic: convert,reimpl
+rot_arc6,WEAPS.S,,table,game logic: convert,reimpl
+rot_straight,WEAPS.S,,table,game logic: convert,reimpl
+serp_arc,WEAPS.S,,table,game logic: convert,reimpl
+spreadshot,WEAPS.S,,table,game logic: convert,reimpl
+straight1,WEAPS.S,,table,game logic: convert,reimpl
+traject1,WEAPS.S,,table,game logic: convert,reimpl
+traject2,WEAPS.S,,table,game logic: convert,reimpl
+traject3,WEAPS.S,,table,game logic: convert,reimpl
+traject4,WEAPS.S,,table,game logic: convert,reimpl
+traject_s,WEAPS.S,,table,game logic: convert,reimpl
+wp_nxt,WEAPS.S,,table,game logic: convert,reimpl
 decompressswd,(library),11,,"engine core: convert (object system, level load, main loop)",reimpl
+get_free_bob,TRIGGER.S,0,0,trigger,reimpl
+get_ys,NMES.S,0,0,enemy,reimpl
+ob_homer,NMES.S,0,0,enemy,reimpl
+set_obup,NMES.S,0,0,enemy,reimpl

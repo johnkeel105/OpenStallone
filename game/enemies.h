@@ -98,7 +98,7 @@ struct EnemyWorld {
   NmeRecord nme[kMaxObjects];  // nme1_data..nme16_data, by id
 
   int16_t plr = -1;        // player object index (plr)
-  uint16_t rndseed = 0;    // rndseed
+  uint32_t rndseed = 0;    // rndseed (a long in the source)
   uint16_t nrndnum = 0;    // nrndnum
   uint16_t nrndnum2 = 0;   // nrndnum2
   uint8_t second = 0;      // frame-timer byte (second)
@@ -203,6 +203,9 @@ struct EnemyWorld {
   uint8_t speshLock = 0;  // spesh_lock
   int32_t standCnt = 0;   // stand_cnt
   uint8_t runDel = 0, lJoy1 = 0;
+  uint8_t walkDel = 0;       // walk_del: anim_walk tick counter
+  uint16_t runDex = 0;       // run_dex: anim_walk run frame index
+  uint16_t walkDex = 0;      // walk_dex: anim_walk walk frame index
   uint8_t xjmpFlg = 0;    // xjmp_flg
   uint8_t waterDeath = 0; // water_death
   uint8_t climbOnLadd = 0, climbOffLadd = 0;
@@ -287,6 +290,8 @@ struct EnemyWorld {
     uint8_t stat[kMax]{};    // bit 0 = on, bit 2 = yflip
     uint8_t statA[kMax]{};   // bit 7 = null
     uint16_t stat1[kMax]{}, stat2[kMax]{};
+    uint16_t tmp1[kMax]{};    // b_tmp1: shad_control's flicker toggle
+                              // (the original eors its HIGH byte)
     int8_t xoff[kMax]{}, yoff[kMax]{};
   };
   ShadowObjects bob;
@@ -396,6 +401,122 @@ struct EnemyWorld {
   uint8_t otSet = 0, otSave = 0, otReset = 0, beenALock = 0;
   uint8_t obNumber = 0, cobNumber = 0, otCnt = 0;
   uint8_t tmpsObNum = 0, tmpsCobNum = 0;
+  // ---- MAIN.S core: game flow, pads, sound queue, fades ----
+  // randy's number (rndseed/nrndnum/nrndnum2 exist; rndnum does
+  // not — randy reads/writes it every vblank).
+  uint16_t rndnum = 0;       // rndnum
+  // Colour-animation state (in tidy_vars' clear range; the frame
+  // slice's canim fields were never actually added to the header).
+  uint8_t canimDel[32]{};    // canim_del
+  uint8_t canimDex[32]{};    // canim_dex
+  uint8_t canDel[32]{};      // can_del
+  uint8_t canDex[32]{};      // can_dex
+  uint8_t diedFlag = 0;      // died_flag (the last byte of
+                             // clear_vars2; distinct from dead_flag)
+  // Start/demo state. difficulty/continues/cheat_levnum live in
+  // the top RAM block (NOT in either tidy clear range).
+  uint8_t difficulty = 0;    // difficulty (options byte)
+  uint8_t continues = 0;     // continues
+  int16_t cheatLevnum = 0;   // cheat_levnum (start level)
+  bool demoMode = false;     // demo_mode
+  bool createDemo = false;   // create_demo (build-time config in
+                             // the source; a field so tests can
+                             // exercise the record path)
+  uint8_t demoDex = 0;       // demo_dex (cycles mod 4)
+  uint16_t recordDex = 0;    // record_dex (byte cursor)
+  uint8_t recordRam[0x700]{};  // record_ram: (15/2)*$100 bytes of
+                             // (joy1, d_joy1) pairs
+  uint8_t sButtonA = 0, sButtonB = 0, sButtonC = 0;  // s_button_a/b/c
+  // Frame/phase machine (top RAM block; not tidy-cleared).
+  // (nmiPhase already exists in the header.)
+  uint8_t working = 0;       // working (main/vblank handshake byte)
+  uint8_t service = 0;       // service (vblank service enable)
+  uint8_t segasonyFlg = 0;   // segasony_flg (music-dispatch gate)
+  uint8_t vblankFlg = 0;     // vblank (set at the end of v_blank)
+  uint8_t dmaScrnA = 0;      // dma_scrn_a (big plane-A DMA request;
+                             // in tidy_vars' clear range)
+  uint8_t doingBigDma = 0;   // doing_big_dma (ditto)
+  // Pads: joy2 mirrors joy1; o_joy/d_joy are the debounce state.
+  // (joy1/d_joy1 already exist; d_joy1 is uint8_t.)
+  uint16_t joy2 = 0;         // joy2
+  uint8_t oJoy1 = 0;         // o_joy1
+  uint8_t oJoy2 = 0;         // o_joy2
+  uint8_t dJoy2 = 0;         // d_joy2
+  // Sound queue (top RAM block; not tidy-cleared). -1 = empty.
+  int32_t sfxPoll = 0;       // sfx_poll
+  int32_t sfxNumber1 = -1;   // sfx_number1
+  int32_t sfxNumber2 = -1;   // sfx_number2
+  int32_t sfxNumber3 = -1;   // sfx_number3
+  int32_t stopSfx1 = -1;     // stop_sfx1 (the `kill` macro's slot)
+  int32_t musicNumber = 0;   // music_number (-1 = none pending)
+  int32_t lastMusic = -1;    // last_music
+  // Fade state (fade block sits above clear_vars; not tidy-cleared).
+  // (blackoutFlg already exists in the header's panel block.)
+  uint8_t whiteoutFlg = 0;   // whiteout_flg
+  uint8_t blackinFlg = 0;    // blackin_flg
+  uint8_t whiteinFlg = 0;    // whitein_flg
+  uint8_t fadedFlg = 0;      // faded_flg
+  int16_t fadeDex = 0;       // fade_dex
+  int16_t fadeCnt = 0;       // fade_cnt
+  int16_t pfader = 0;        // pfader
+  int16_t pfaderD = 0;       // pfader_d
+  // The palette the fader works on (the port's model of the a1
+  // pointer argument to the fade routines).
+  const uint16_t* fadePalette = nullptr;
+  // Working palette: pal_v copies land here (game_palette), the
+  // cyclers rotate it, set_palette derives pal1 from it.
+  uint16_t gamePalette[64]{};
+  // Scroll/fx state.
+  uint8_t fullScroll = 0;    // full_scroll
+  uint8_t fluffFlag = 0;     // fluff_flag
+  int32_t pixXCopy = 0;      // pix_x_copy (packed A|B scroll)
+  int32_t pixYCopy = 0;      // pix_y_copy
+  int32_t scrlBTabX[208]{};  // scrl_b_tab_x per-line B x scroll
+                             // (frame.cpp's copy is file-local;
+                             // this is the world's — see NOTES)
+  // Palette cycle/animation state. cyc_num/can_num/char_an_num sit
+  // above clear_vars (slev writes them); the del/dex arrays ARE in
+  // the clear range.
+  uint8_t cycNum = 0;        // cyc_num
+  uint8_t cycDel = 0;        // cyc_del
+  int16_t lastRcol = -1;     // rcol_lv2 band memory (tst_cycles)
+  uint8_t canNum = 0;        // can_num
+  uint8_t charAnNum = 0;     // char_an_num
+  // Map geometry from set_dims/set_maplines.
+  int16_t mapDeep = 0;       // map_deep
+  uint16_t maplineTab[256]{};  // mapline_tab (see SetMaplines)
+  // Player frame offsets (plr_frm_offs, ds.w 128 in the source),
+  // built by SetPlrFrmOffs from the PlrFrmInfo hook's records.
+  uint16_t plrFrmOffs[128]{};
+  int plrFrmOffCount = 0;
+  // ---- FLUFF.S front-end state ----
+  uint8_t titSelect = 0;      // tit_select (title menu cursor)
+  uint8_t skipLogos = 0;      // skip_logos
+  uint8_t soundTst = 0;       // sound_tst (sound_test builds only;
+                              // the shipped config assembles it out)
+  int16_t demoTimeout = 0;    // demo_timeout (attract countdown)
+  uint8_t contNum = 0;        // cont_num (ASCII digit byte)
+  uint8_t creditDex = 0;      // credit_dex
+  uint8_t creditFrac = 0;     // credit_frac (scroll accumulator)
+  uint8_t creditLine = 0;     // credit_line (plane row, wraps &0x1f)
+  uint8_t fluffNumber = 0;    // fluff_number
+  uint16_t frameDex = 0;      // frame_dex (cleared by fluff; the
+                              // source never reads it again)
+  uint8_t frameChange = 0;    // frame_change (frame_jump state)
+  uint8_t frameFlg = 0;       // frame_flg
+  int16_t frameX = 0, frameY = 0;      // frame_x / frame_y (cells)
+  int16_t oFrameX = 0, oFrameY = 0;    // o_frame_x / o_frame_y
+  uint16_t frameScrl = 0;     // frame_scrl (plane B VRAM byte
+                              // address, as in the source)
+  uint16_t frameChrlen = 0;   // frame_chrlen (the f_sl entry)
+  int frameChrSet = 0;        // the f_chr entry (= fluff number)
+  const uint16_t* framePnt = nullptr;   // frame_pnt (picture block:
+                              // {width, height, name words...})
+  const uint16_t* oFramePnt = nullptr;  // o_frame_pnt
+  const uint8_t* frameTxt = nullptr;    // frame_txt (text stream:
+                              // glyphs, $81 picture records, $80 end)
+  const uint16_t* framePal = nullptr;   // frame_pal
+  const uint8_t* demoData = nullptr;    // demo_data (demo stream)
   bool disabScroll = false;   // disab_scroll
   int16_t tAreaX1 = 0, tAreaX1a = 0, tAreaX2 = 0, tAreaX2a = 0;
   int16_t tAreaY1 = 0, tAreaY1a = 0, tAreaY2 = 0, tAreaY2a = 0;
@@ -441,13 +562,11 @@ struct EnemyWorld {
 
 // ---- Engine services (defined by other batches) ----
 // GAME.S: score multiplier for the current level.
-int32_t LevScorMul(int32_t value);
+int32_t LevScorMul(const EnemyWorld& w, int32_t value);
 // Sound: the sfx macro and the chopper/level-change helpers.
 void PlaySfx(int sfxId);
-void KillSfx();
 void DarkFader(EnemyWorld& w);
 // MAIN.S/GAME.S random source used to reseed the counters.
-void Randy(EnemyWorld& w);
 // DETECT.S/NMES.S background probes (ported in
 // enemies.cpp): true when the object's edge is blocked.
 // They read the level collision map below.
@@ -485,6 +604,44 @@ inline constexpr int kSfxKhkHiKick = 56;    // khk_hikick_sfx
 inline constexpr int kJoyUp = 0, kJoyDown = 1, kJoyLeft = 2,
                      kJoyRight = 3, kJoyButB = 4, kJoyButC = 5,
                      kJoyButA = 6, kJoyBut0 = 8;
+inline constexpr int kJoyStart = 7;      // start (CLIFHANG.S:396)
+inline constexpr int kRecordLen = 0x700;  // record_len = (15/2)*$100
+inline constexpr int kFluffAssetSegaChr = 0;   // segalogoseg -> VRAM 32
+inline constexpr int kFluffAssetSonyChr = 1;   // sonylogo_s -> VRAM 0
+inline constexpr int kFluffAssetTitleAChr = 2; // tita_s -> VRAM 0
+inline constexpr int kFluffAssetTitleBChr = 3; // titb_s -> VRAM 9856
+inline constexpr int kFluffAssetFrameChr = 4;  // f_chr[n] -> VRAM 0
+inline constexpr int kFluffAssetFontChr = 5;   // font_s -> VRAM $4000
+
+inline constexpr int kTxtStartGame = 0;    // STARTGAMETEXT
+inline constexpr int kTxtLives3 = 1;       // LIVES3TEXT
+inline constexpr int kTxtLives5 = 2;       // LIVES5TEXT
+inline constexpr int kTxtLives7 = 3;       // LIVES7TEXT
+inline constexpr int kTxtSoundTest = 4;    // soundtesttxt (dead config)
+inline constexpr int kTxtLegal1 = 5;       // legal1
+inline constexpr int kTxtLegal2 = 6;       // legal2
+inline constexpr int kTxtLegal3 = 7;       // legal3
+inline constexpr int kTxtLegal4 = 8;       // legal4
+inline constexpr int kTxtSegaLegal1 = 9;   // segalegal1
+inline constexpr int kTxtSegaLegal2 = 10;  // segalegal2
+inline constexpr int kTxtLegalInfo0 = 11;  // LEGALINFO0TEXT
+inline constexpr int kTxtLegalInfo1 = 12;  // LEGALINFO1TEXT
+inline constexpr int kTxtLegalInfo2 = 13;  // LEGALINFO2TEXT
+inline constexpr int kTxtLegalInfo3 = 14;  // LEGALINFO3TEXT
+inline constexpr int kTxtLegalInfo4 = 15;  // LEGALINFO4TEXT
+inline constexpr int kTxtContinue = 16;    // CONTINUETEXT
+
+inline constexpr int kFluffDataSegaLogoDat = 0;  // SEGALOGO_DAT
+inline constexpr int kFluffDataSonyLogoO = 1;    // sonylogo_o+4
+inline constexpr int kFluffDataTitleAO = 2;      // tita_o+4
+inline constexpr int kFluffDataTitleBO = 3;      // titb_o+4
+inline constexpr int kFluffDataSegaCycle = 4;    // SEGALOGO_CYCLE
+
+inline constexpr int kFluffPalTitleAb = 0;   // titleabpal
+inline constexpr int kFluffPalLegal = 1;     // legalpal
+inline constexpr int kFluffPalFluff0 = 2;    // fluff0_pal
+inline constexpr int kFluffPalSegaLogo = 3;  // SEGALOGO_PAL
+inline constexpr int kFluffPalSonyLogo = 4;  // sonylogopal
 // Rockfall spawn (rf_set, NMES.S): used by the rockfall
 // generator and as the chopper levels' rifle-fire gate.
 void RfSet(EnemyWorld& w, int i);
@@ -541,6 +698,53 @@ void ChangeLev(EnemyWorld& w);
 
 // Actor routines (nme_rout entries).
 extern const ActorFn kActorRout[55];
+
+// Bullet routines (WEAPS.S). All are the original's bare
+// `rts` stubs — WEAPS.S is not included by CLIFHANG.S and
+// nothing indexes kBlRouts; see the section comment in
+// enemies.cpp.
+extern const ActorFn kBlRouts[46];
+extern const uint8_t kPlrAxeAn[8];  // plr_axe_an spin sequence
+
+void WpNxt(EnemyWorld& w, int i);
+void PlrAxe(EnemyWorld& w, int i);
+void PlrDagg(EnemyWorld& w, int i);
+void PlrShur(EnemyWorld& w, int i);
+void PlrGren(EnemyWorld& w, int i);
+void PlrMine(EnemyWorld& w, int i);
+void PlrHome(EnemyWorld& w, int i);
+void PlrChrg(EnemyWorld& w, int i);
+void PlrBomb(EnemyWorld& w, int i);
+void PlrTect(EnemyWorld& w, int i);
+void Exfluf(EnemyWorld& w, int i);
+void Flrfrag(EnemyWorld& w, int i);
+void Flrfrag1(EnemyWorld& w, int i);
+void RcmAseg(EnemyWorld& w, int i);
+void CrystP(EnemyWorld& w, int i);
+void GlobNm(EnemyWorld& w, int i);
+void GlobNm2(EnemyWorld& w, int i);
+void Fireball1(EnemyWorld& w, int i);
+void RockB1(EnemyWorld& w, int i);
+void RockSeg(EnemyWorld& w, int i);
+void RotStraight(EnemyWorld& w, int i);
+void RotArc(EnemyWorld& w, int i);
+void RotArc1(EnemyWorld& w, int i);
+void RotArc2(EnemyWorld& w, int i);
+void RotArc4(EnemyWorld& w, int i);
+void RotArc5(EnemyWorld& w, int i);
+void RotArc6(EnemyWorld& w, int i);
+void SerpArc(EnemyWorld& w, int i);
+void Arcfire(EnemyWorld& w, int i);
+void Traject1(EnemyWorld& w, int i);
+void Traject2(EnemyWorld& w, int i);
+void Traject3(EnemyWorld& w, int i);
+void Traject4(EnemyWorld& w, int i);
+void TrajectS(EnemyWorld& w, int i);
+void Homer1(EnemyWorld& w, int i);
+void Fthrower(EnemyWorld& w, int i);
+void Straight1(EnemyWorld& w, int i);
+void Spreadshot(EnemyWorld& w, int i);
+
 
 void Nr4ScrollLock(EnemyWorld& w, int i);
 void Nr5Detect(EnemyWorld& w, int i);
@@ -701,6 +905,29 @@ bool GetProxX(const EnemyWorld& w, int i, int dist);
 bool GetProxY(const EnemyWorld& w, int i, int dist);
 bool GetProxZ(const EnemyWorld& w, int i, int dist);
 bool GetAbovBelo(const EnemyWorld& w, int i);
+
+// NMES.S tail: score multiplier, flips, probes, homing,
+// spawn helpers, shadows (game/enemies.cpp tail section).
+bool FacingPlr(const EnemyWorld& w, int i);
+void FlipXDir(EnemyWorld& w, int i);
+void GetXs(const EnemyWorld& w, int i, int margin, int& left, int& right);
+void GetYs(const EnemyWorld& w, int i, int margin, int& top, int& bottom);
+void GetPlrBit(const EnemyWorld& w, int& x1, int& x2, int& z1, int& z2);
+bool HomeZ(EnemyWorld& w, int i);
+bool HomeX(EnemyWorld& w, int i);
+void ObHomer(EnemyWorld& w, int i);
+void ObHomer2(EnemyWorld& w, int i, int tx, int ty);
+void DetPlr(EnemyWorld& w, int i);
+bool SetObup(EnemyWorld& w, int x, int y, int type, int nrgWord);
+void SetObup1(EnemyWorld& w, int i, int x, int y, int type, int nrgWord);
+void SetObup2(EnemyWorld& w, int i, int x, int y, int type);
+void SetObdetect(EnemyWorld& w, int i, int wid, int hig, int wido, int higo,
+                 int nrgWord);
+void SetObtect(EnemyWorld& w, int i, int wid, int hig, int wido, int higo);
+void SetObstats(EnemyWorld& w, int i, int stat, int stat1, int stat2);
+void SetObtmp123(EnemyWorld& w, int i, int tmp1, int tmp2, int tmp3);
+void ShadControl(EnemyWorld& w, int i);
+int GetFreeBob(EnemyWorld& w);
 // Rifleman support.
 void RflAnim(EnemyWorld& w, int i, const int16_t* anm);
 void RflFire(EnemyWorld& w, int i);
@@ -866,6 +1093,10 @@ void J_Ud(EnemyWorld& w);
 void JfLr(EnemyWorld& w);
 void Fall(EnemyWorld& w);
 void MakeJump(EnemyWorld& w);
+
+// GAME.S off_bom_dead: pit death — the player has fallen
+// $1a0 below the map window top. Called by the MAIN.S loop.
+void OffBomDead(EnemyWorld& w);
 void Attack(EnemyWorld& w);
 void Pickup(EnemyWorld& w);
 void Block(EnemyWorld& w);
@@ -896,7 +1127,6 @@ void WalkUp(EnemyWorld& w);
 void WalkDn(EnemyWorld& w);
 bool TstOnLadd1(EnemyWorld& w);
 bool TstOnLadd2(EnemyWorld& w);
-void SetPDefault(EnemyWorld& w);
 void MvPL2(EnemyWorld& w, int i, int spd);
 // Movement slice (GAME.S, agent-ported).
 bool PlrLftOk(EnemyWorld& w);
@@ -969,6 +1199,102 @@ bool SubPlrNrg(EnemyWorld& w, int dmg);
 void PrntGabex(EnemyWorld& w);
 void PrntAmmoc(EnemyWorld& w);
 void StopSfx(int sfxId);
+// The final name-word store on a front-end plane (Blast16
+// SetCell); cellOff is the 64-wide row-major cell index,
+// plane is 0 = A, 1 = B (Blast16's Plane order).
+void FluffWriteCell(EnemyWorld& w, int plane, int cellOff,
+                    uint16_t name);
+// Plane clears (clr_scrl_a/b: the CSV already counts them
+// reimpl under the render bucket; Blast16 plane fills) and
+// the sprite-list clear (wipe_sprts, likewise).
+void ClrScrlA(EnemyWorld& w);
+void ClrScrlB(EnemyWorld& w);
+void WipeSprts(EnemyWorld& w);
+// wipe_bot (MAIN.S row, still todo there): clear plane B
+// rows 16-29 — the message scroll's bottom wipe.
+void WipeBot(EnemyWorld& w);
+// wait_fade: run frames until the armed fade completes
+// (faded_flg set by the fader).
+void WaitFade(EnemyWorld& w);
+// frame_palette's pal1 -> pal3 copy (the fader owns both
+// palette banks of RAM).
+void CopyPal1ToPal3(EnemyWorld& w);
+// The Sega logo cycle's palette write: `count` words into
+// the live palette (pal1) starting at colour firstColor.
+void FluffWritePalette(EnemyWorld& w, int firstColor,
+                       const uint16_t* words, int count);
+// SWD-decompress + DMA-upload one front-end tile asset to
+// its source-defined VRAM address (see the kFluffAsset*
+// ids below; the frame/font assets use frameChrSet /
+// frameChrlen from the world).
+void FluffUploadAsset(EnemyWorld& w, int assetId);
+// Data-layer tables. The strings, picture blocks and
+// palettes live in FLUFF.S / the ROM (NOTES.md lists the
+// addresses); these hooks hand them to the flow logic by
+// id / index. CreditText returns nullptr at the vector's
+// terminating 0 entry.
+const char* FluffText(EnemyWorld& w, int textId);
+const char* CreditText(EnemyWorld& w, int index);
+const uint16_t* FluffBlockData(EnemyWorld& w, int dataId);
+const uint16_t* FluffPaletteData(EnemyWorld& w, int palId);
+const uint8_t* DemoStream(EnemyWorld& w, int demoDex);
+// The message font (font_c): the tile word for a conv_tab
+// glyph, top or bottom half of the 8x16 cell.
+uint16_t FluffFontTile(EnemyWorld& w, int glyph, bool bottomHalf);
+// The $81 stream record's long is the picture's ROM address
+// (e.g. FLUFF0B_DAT); resolve it to its name-word block.
+const uint16_t* FluffPictureData(EnemyWorld& w, uint32_t romAddress);
+// The f_* tables of FLUFF.S, indexed by fluff number: fills
+// frameChrlen, frameChrSet, framePnt, frameX, frameY and
+// frameTxt from f_sl / f_chr / f_pnts / f_xy / f_txt.
+void FluffLoadTables(EnemyWorld& w, int fluffNumber);
+// GEMS stop_music (the vblank music dispatch stops the old song
+// with it; must tolerate id = -1, the boot value of last_music).
+void StopMusic(int id);
+// fade_routs: the per-frame fader step (the set_palette/fade
+// family lives in the render layer; DarkFader already exists for
+// the dark_fader entry point, but nothing declared the plain
+// fade_routs call the phase machine makes every frame).
+void FadeRouts(EnemyWorld& w);
+
+// Pad hardware: the assembled two-phase read in pre-Joxtab form
+// (bits 0-3 raw directions, 4 = B, 5 = C, 6 = A, 7 = Start).
+uint8_t PadReadRaw(EnemyWorld& w, int port);
+// Frame timing: wait_frm / frame_delay / frame_delay2 as services
+// (frame_delay returns true if Start was pressed during the wait —
+// the TAS yes of the source).
+void WaitFrame(EnemyWorld& w);
+bool FrameDelay(EnemyWorld& w, int frames);
+void FrameDelay2(EnemyWorld& w, int frames);
+// GEMS master controls (audio layer).
+void GemsStopAll(EnemyWorld& w);
+void GemsPauseAll(EnemyWorld& w);
+void GemsResumeAll(EnemyWorld& w);
+// Screens the flow routes to (shell/FLUFF layer).
+void FluffScreen(EnemyWorld& w, int fluffNumber);
+bool ContinueScreen(EnemyWorld& w);  // true = continue chosen (bmi)
+void CreditsScreen(EnemyWorld& w);
+// GAME.S routines not yet ported.
+void Shadows(EnemyWorld& w);
+// TRIGGER.S trig_all (nmi4's trigger re-arm).
+void TrigAll(EnemyWorld& w);
+// Level data/render supply (loader + Blast16 own the data).
+void SetCharsetA(EnemyWorld& w);
+void SetCharsetB(EnemyWorld& w);
+void SetScrlA(EnemyWorld& w);
+void SetScrlB(EnemyWorld& w);
+void LoadLevelTables(EnemyWorld& w);  // LoadSpawnTables -> world
+const uint16_t* LevelPaletteData(EnemyWorld& w);  // pal_v[levnum]
+const uint16_t* PanelLayout(EnemyWorld& w);       // `panel` words
+void UploadPanelTiles(EnemyWorld& w);   // dnld_bits' pan_chr upload
+void UploadAvalancheBg(EnemyWorld& w);  // set_avalanche's data work
+void UploadAnimTile(EnemyWorld& w, int destTile, int srcTile);
+void DnldDynaLevel(EnemyWorld& w);  // DnldDyna for the current level
+void A2F(EnemyWorld& w);            // a2f font upload (debug paths)
+// Vblank render services.
+void BlitScrollPlanes(EnemyWorld& w);
+void DmaPlr(EnemyWorld& w);
+void DmaNme(EnemyWorld& w);
 void MvPR2(EnemyWorld& w, int i, int spd);
 
 // ---- DETECT.S batch ----
@@ -1164,6 +1490,105 @@ void TidyObX(EnemyWorld& w);
 
 // Panel / HUD.
 void DmpPanel(EnemyWorld& w);
+
+// ---- FLUFF.S front-end (game/fluff.cpp) ----
+enum class TitleExit : uint8_t { Start, Demo };
+TitleExit Intro(EnemyWorld& w);
+void DoLegals(EnemyWorld& w);
+void PrntLegal(EnemyWorld& w);
+void PrntStart(EnemyWorld& w);
+void PrntOpts(EnemyWorld& w);
+void ContPrn(EnemyWorld& w);
+bool Continue(EnemyWorld& w);  // `continue` (tas: true = yes)
+void Credits(EnemyWorld& w);   // `credits` (no CSV row; backs
+                               // MAIN's CreditsScreen hook)
+void Fluff(EnemyWorld& w);     // `fluff` frame state machine
+void SetFluffRegs(EnemyWorld& w);
+void DoSegaLogo(EnemyWorld& w);
+void DoSonyLogo(EnemyWorld& w);
+void DoTitleAb(EnemyWorld& w);
+int WorkScrnA(EnemyWorld& w, int row, int col);  // cell offset
+int WorkScrnB(EnemyWorld& w, int row, int col);  // cell offset
+void WindowBlock(EnemyWorld& w, int plane, int cellOff,
+                 const uint16_t* data, int colsM1, int rowsM1,
+                 uint16_t add);
+void Printer(EnemyWorld& w, int row, int col, uint16_t nameBase,
+             const char* text);
+void FramePrint(EnemyWorld& w, const uint16_t* data, int x, int y,
+                uint16_t palBase);
+// frame_jump states (internal labels in the source):
+bool MessageScroll(EnemyWorld& w);  // true = exit the fluff
+void FrameFadeDown(EnemyWorld& w);
+void FramePalette(EnemyWorld& w);
+void FramePrintOld(EnemyWorld& w);
+void FramePrintNew(EnemyWorld& w);
+void FrameFadeUp(EnemyWorld& w);
+void FrameReset(EnemyWorld& w);
+
+// ---- MAIN.S core (game/main.cpp) ----
+enum class MainFlow : uint8_t { Normal, DemoEnd, FullRestart };
+void BootDefaults(EnemyWorld& w);
+void StartGame(EnemyWorld& w);
+void SetGame(EnemyWorld& w);
+void SetGameRegs(EnemyWorld& w);
+void SetLives(EnemyWorld& w);
+void SetContinues(EnemyWorld& w);
+void SetLevMus(EnemyWorld& w);
+void SetDims(EnemyWorld& w);
+void SetMaplines(EnemyWorld& w);
+void SetupPalette(EnemyWorld& w);
+void SetTables(EnemyWorld& w);
+void SetTab2(EnemyWorld& w);
+void SetLevel(EnemyWorld& w);
+void SetAnims(EnemyWorld& w);
+void ExtSetup(EnemyWorld& w);
+void SetPDefault(EnemyWorld& w);
+void SetPlrFrmOffs(EnemyWorld& w);
+void SetPlrOb(EnemyWorld& w);
+void SetPlr1b(EnemyWorld& w);
+void SetPlr(EnemyWorld& w);
+void SetPlrUnd(EnemyWorld& w);
+void SetTect(EnemyWorld& w);
+void TidyVars(EnemyWorld& w);
+void TidyVars2(EnemyWorld& w);
+void TidyObjects(EnemyWorld& w);
+void WipeObs(EnemyWorld& w);
+void SetSfx(EnemyWorld& w, int id);
+void KillSfx(EnemyWorld& w);
+void Randy(EnemyWorld& w);
+uint8_t JoyRead(EnemyWorld& w, int port);
+void Joy1Read(EnemyWorld& w);
+void Joy2Read(EnemyWorld& w);
+void Pause(EnemyWorld& w);
+void Kluge1(EnemyWorld& w);
+void Kluge2(EnemyWorld& w);
+MainFlow PlayRecordDemo(EnemyWorld& w);
+MainFlow MainStep(EnemyWorld& w);
+void WaitPhase(EnemyWorld& w);
+void FluffDispatch(EnemyWorld& w);
+void LevelSetup(EnemyWorld& w);
+MainFlow ChangeLevel(EnemyWorld& w);
+MainFlow Resurrect(EnemyWorld& w);
+MainFlow GameOverPhase(EnemyWorld& w);
+MainFlow MainPhase(EnemyWorld& w);
+void VBlankService(EnemyWorld& w);
+void SetBlackout(EnemyWorld& w, int dex, int dir);
+void SetWhiteout(EnemyWorld& w, int dex, int dir);
+void SetWhitein(EnemyWorld& w, int dex, int dir);
+void SetBlackin(EnemyWorld& w, int dex, int dir);
+void SetAvalanche(EnemyWorld& w);
+void DnldBits(EnemyWorld& w);
+void SetPanel(EnemyWorld& w);
+void Dig1(EnemyWorld& w, int cell, int nibble);
+void Digit(EnemyWorld& w, int cell, int byte);
+void HexPrintB(EnemyWorld& w, int addr, int value);
+void HexPrintW(EnemyWorld& w, int addr, int value);
+void Numbers(EnemyWorld& w);
+void SpeshFx(EnemyWorld& w);
+void TstCycles(EnemyWorld& w);
+void ColCycle(EnemyWorld& w);
+void ColAnim(EnemyWorld& w);
+void AnimChars(EnemyWorld& w);
 void DoPlrMeter(EnemyWorld& w);
 void DoNmeMeter(EnemyWorld& w);
 void SetNmePan(EnemyWorld& w);

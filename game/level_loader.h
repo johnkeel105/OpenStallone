@@ -44,7 +44,7 @@ inline constexpr size_t kBlockAVector = 0x114a;
 inline constexpr size_t kBlockBVector = 0x11c2;
 inline constexpr size_t kMapAVector = 0x110e;
 inline constexpr size_t kMapBVector = 0x1186;
-inline constexpr int kLevelCount = 13;
+inline constexpr int kLevelCount = 15;
 
 // One level's six packed-asset ROM offsets.
 struct LevelVectors {
@@ -76,6 +76,40 @@ inline constexpr size_t kLevel1PalettePoolOffset = 0xd1c3c;
 // level that the game streams a 32-block window from.
 inline constexpr int kLevel1BackgroundMapBlocksWide = 32;
 inline constexpr int kLevel1ForegroundMapBlocksWide = 200;
+
+// Per-level map dimensions (MAIN.S set_dims, called from
+// set_level for every level): wide_v / deep_v are big-endian
+// WORD tables, 15 entries each (levnum 0-14, the same range
+// as the spawn-table vectors). Each entry is the plane A
+// map's size in TILES: the MAIN.S dc.w values are written
+// N*2 (N = size in blocks) because a block is 2 tiles across,
+// so the stored word is at once the width in tiles and the
+// map's row stride in bytes (one word per block in the map).
+// set_dims copies the word to map_wide / map_deep (its
+// move.l also drags the NEXT entry into the longword's low
+// half, but every consumer reads the word at map_wide /
+// map_deep, i.e. this level's own entry); set_maplines then
+// builds mapline_tab[i] = i * map_wide, and the DETECT.S
+// probes index map rows by it (the port's
+// EnemyWorld.mapWideBytes is this word).
+//
+// Plane B has no per-level dimensions: it is the fixed
+// 64x32-tile VDP plane, and prnt_scrl_b streams it as 16
+// rows of 32 blocks with 64-byte rows. Every level's bg map
+// decompresses to exactly 1024 bytes (32x16 blocks x 2).
+inline constexpr size_t kWideVector = 0x123a;
+inline constexpr size_t kDeepVector = 0x1258;
+inline constexpr int kLevelDimsCount = 15;
+inline constexpr int kBackgroundMapBlocksHigh = 16;
+
+// One level's map dimensions, read from wide_v / deep_v.
+// Valid levels are 0..kLevelDimsCount-1.
+struct LevelDims {
+  int mapBlocksWide;  // plane A map width, in blocks
+  int mapBlocksDeep;  // plane A map depth, in blocks
+  int mapRowBytes;    // map_wide: bytes per plane A map row
+};
+LevelDims ReadLevelDims(const RomImage& rom, int level);
 
 // A level plane's unpacked parts.
 struct LevelArt {
