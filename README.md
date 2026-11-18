@@ -13,39 +13,71 @@ is an original reimplementation built from the game's released
 source code (Chris Shrigley's Cliffhanger Genesis project
 package, used as reference under its educational-use terms).
 
+## Download
+
+**[Latest release — v0.1.0, first playable x64 build](https://github.com/johnkeel105/OpenStallone/releases/tag/v0.1.0)**
+
+Unzip, put your `Cliffhanger (USA).md` next to
+`OpenStallone.exe` (keep `SDL3.dll` beside it too), and run.
+
+Controls: Arrows/WASD move · Z = B · C = C · X = A ·
+Enter = Start · F = fullscreen · Esc = quit.
+Add `--wide` for the 400px widescreen mode.
+
 ## Status
 
-Early, but the data pipeline is complete. What works today:
+**Playable.** The conversion is complete and the game boots
+and plays:
 
-- `RomImage` loads and verifies a user-supplied ROM (Genesis
-  header + CRC32 fingerprint of the known US retail dump).
-- The game's data decompressor, `decompressswd` — the one
-  routine whose source was not in the released package — has
-  been recovered from the ROM and ported (`game/swd.cpp`),
+- The full function map is closed: **853 tracked functions —
+  723 reimplemented, 130 absorbed** by the engine shell or
+  Blast16, 0 outstanding (`docs/openstallone_functions.csv`).
+  Player, enemies, bosses, collision, triggers, the front-end
+  (logos, title, continue, credits) — all ported from the
+  released source.
+- The SDL3 app shell (`app/`) wires the port to Blast16 and
+  serves every asset from your ROM at runtime: all 15 levels'
+  patterns, maps, palettes and spawn tables, the dynamic
+  sprite sets, and the HUD panel.
+- The one routine whose source was not in the released
+  package, the `decompressswd` data decompressor, was
+  recovered from the ROM and ported (`game/swd.cpp`),
   verified byte-exact.
-- Level 1's background is decompressed from the ROM alone and
-  rendered through Blast16, hash-exact in classic 320x224 and
-  widescreen 400x224.
-- `tools/romtest` is the headless check, Pearl-simtest style.
+- Verified headless for 9,000 frames (logos → title →
+  attract demo → Level 1 gameplay) with a deterministic
+  frame hash; the logic test suite (`tools/enemytest`,
+  `tools/romtest`) passes.
+- Faithful quirks of the original are kept and catalogued
+  in `docs/BUGS.md` (O-* original bugs, P-* port bugs,
+  D-* deliberate divergences).
 
-Next: the general level loader (plane A, scrolling, the other
-levels), then the object system and player. See
-`docs/openstallone.md` for the full picture, the function map
-(`docs/openstallone_functions.csv`, 848 entry points) and the
-extracted symbol table (`docs/openstallone_symbols.csv`).
+**Not yet:** sound. The GEMS driver and its banks are
+located in the ROM at load, but the Z80/YM2612 playback
+core is the next milestone — current builds are silent.
+The boss face-panel tiles are also not wired yet
+(cosmetic).
 
 ## Targets
 
-x64 Windows first, then 32-bit Windows and PS Vita — the same
-Daybreak target set as Project Pearl.
+x64 Windows first (v0.1.0), then 32-bit Windows and
+PS Vita — the same Daybreak target set as Project Pearl.
 
-## Building the skeleton checks
+## Building
 
-Clone daybreak-sdl beside this repo (branch `blast16-renderer`
-until the Blast16 PR merges), then:
+You need Daybreak SDL with Blast16 (`daybreak_blast16`)
+available as `DAYBREAK_DIR`, plus SDL3 (found via
+`find_package`, or fetched automatically). Then:
 
 ```
-cmake -B build -S .
+cmake -B build -S . -DDAYBREAK_DIR=<path-to-daybreak-sdl>
 cmake --build build
-./build/tools/romtest/romtest <path-to-your-cliffhanger-rom>
+./build/app/OpenStallone <path-to-your-cliffhanger-rom>
+```
+
+Headless smoke test:
+
+```
+./build/app/OpenStallone <rom> --headless 9000 --dump frame.bmp
+./build/tools/romtest/romtest <rom>
+./build/tools/enemytest/enemytest
 ```
