@@ -64,31 +64,37 @@ constexpr int16_t kBlimV[15] = {36, 804, 1092, 36, 36, 804, 36, 36,
                                 804, 36, 36, 3620, 20, 1668, 36};
 
 // Player start tables (MAIN.S:767-822), one {x, y} per level 0-14.
-// plr_xyvec -> ob_xpos/ob_ypos of the player object.
+// plr_xyvec -> ob_xpos/ob_ypos of the player object. Values are
+// the pointer-vector targets read from the retail ROM (they
+// match the source's pxy/mxy/pxxy entries exactly); an earlier
+// transcription had unrelated values here, which put the player
+// spawn below the off_bom_dead threshold and killed him on the
+// first frame of every game (P-14).
 constexpr int16_t kPlrXY[15][2] = {
-    {0x0380, 0x02E0}, {0x0180, 0x0380}, {0x0180, 0x0380},
-    {0x0180, 0x02E0}, {0x0280, 0x0380}, {0x0180, 0x0380},
-    {0x0380, 0x0280}, {0x0180, 0x0380}, {0x0180, 0x0280},
-    {0x0180, 0x0180}, {0x0380, 0x0280}, {0x0180, 0x0380},
-    {0x0180, 0x0380}, {0x0180, 0x0380}, {0x0280, 0x0380},
+    {0x00C0, 0x0150}, {0x0140, 0x0448}, {0x00D8, 0x0150},
+    {0x00C0, 0x0168}, {0x00C0, 0x0140}, {0x0170, 0x0448},
+    {0x00C0, 0x0148}, {0x00B0, 0x0160}, {0x0100, 0x0468},
+    {0x00E0, 0x0170}, {0x1408, 0x0170}, {0x01D0, 0x0F40},
+    {0x00E8, 0x0118}, {0x0100, 0x0128}, {0x00A0, 0x0148},
 };
 // map_xyvec -> map_x_p / map_y_p.
 constexpr int16_t kMapXY[15][2] = {
-    {0x0028, 0x0018}, {0x0010, 0x0020}, {0x0010, 0x0020},
-    {0x0010, 0x0018}, {0x0018, 0x0020}, {0x0010, 0x0020},
-    {0x0028, 0x0014}, {0x0010, 0x0020}, {0x0010, 0x0014},
-    {0x0010, 0x0008}, {0x0028, 0x0014}, {0x0010, 0x0020},
-    {0x0010, 0x0020}, {0x0010, 0x0020}, {0x0018, 0x0020},
+    {0x0000, 0x0028}, {0x0030, 0x0324}, {0x0000, 0x0028},
+    {0x0000, 0x0028}, {0x0000, 0x0028}, {0x0050, 0x0324},
+    {0x0000, 0x0028}, {0x0000, 0x0028}, {0x0000, 0x0324},
+    {0x0000, 0x0028}, {0x12B0, 0x0028}, {0x0070, 0x0E24},
+    {0x0000, 0x0028}, {0x0000, 0x0000}, {0x0000, 0x0028},
 };
-// pix_xyvec -> pix_x / pix_y. QUIRK (faithful): the level 4.4 entry
-// points at pxxy43 a second time; the pxxy44 data ({0x180,0x1C0})
-// exists in the source but is never referenced.
+// pix_xyvec -> pix_x / pix_y. QUIRK (faithful): the level 4.4
+// entry (index 10) points at pxxy43 a second time; the pxxy44
+// data exists in the source but is never referenced. The x
+// values are the wrapped 14-bit scroll space (0x3FF0 = -16).
 constexpr int16_t kPixXY[15][2] = {
-    {0x0180, 0x00C0}, {0x0080, 0x0100}, {0x0080, 0x0100},
-    {0x0080, 0x00C0}, {0x0100, 0x0100}, {0x0080, 0x0100},
-    {0x0180, 0x00A0}, {0x0080, 0x0100}, {0x0080, 0x00A0},
-    {0x0080, 0x0040}, {0x0180, 0x00A0}, {0x0080, 0x0100},
-    {0x0080, 0x0100}, {0x0080, 0x0100}, {0x0100, 0x0100},  // [13] = pxxy43 again
+    {0x3FF0, 0x0040}, {0x3FC0, 0x033C}, {0x3FF0, 0x0040},
+    {0x3FF0, 0x0040}, {0x3FF0, 0x0040}, {0x3FA0, 0x033C},
+    {0x3FF0, 0x0040}, {0x3FF0, 0x0040}, {0x3FF0, 0x033C},
+    {0x3FF0, 0x0040}, {0x3FF0, 0x0040}, {0x3F80, 0x063C},
+    {0x3FF0, 0x0040}, {0x3FF0, 0x0018}, {0x3FF0, 0x0040},
 };
 
 // Joxtab (MAIN.S:1637): correction table for the raw direction
@@ -839,10 +845,26 @@ void TidyVars2(EnemyWorld& w) {
 // ROM's tidy_objects (at $1664) does NOT fall through — it saves
 // ot_cnt, forces it to $FF, runs g_trig_area + tobs2 once, restores
 // ot_cnt and returns. See NOTES.md — flagged for the integrator.
+//
+// RULED 2026-11-17 (P-11): the port now follows the ROM. The
+// source version is not a playable variant: set_level runs it
+// after set_plr in start_game, and its tidy_vars fall-through
+// resets the object store, erasing the player object — no
+// object of type Player exists afterwards, so RunEnemyFrame's
+// player scan fails and the whole world freezes on the level's
+// first frame (the v0.1.0/v0.2.0 builds shipped this). The ROM
+// behaviour below is the complete hand-decode from the retail
+// ROM recorded in the MAIN.S slice notes. (TrigObs here is the
+// port's trig_obs entry; tobs2 differs only by skipping the
+// scroll-lock checks, which are all clear at level setup.)
 void TidyObjects(EnemyWorld& w) {
   DnldDynaLevel(w);  // hook: DnldDyna with this level's sprite sets
   ClrObs(w);
-  TidyVars2(w);
+  const uint8_t savedOtCnt = w.otCnt;
+  w.otCnt = 0xFF;
+  GTrigArea(w);
+  TrigObs(w);
+  w.otCnt = savedOtCnt;
 }
 
 // wipe_obs (MAIN.S:2330): clear the status words and the xy offsets
