@@ -360,7 +360,6 @@ void PumpFrame() {
   // pad press and sprite tiles never reach the renderer.
   if (gWorldPtr) os::VBlankService(*gWorldPtr);
   Present();
-
   // Audio: render this frame's slice of sound (53267 Hz /
   // 60 fps, fractionally accumulated). Headless runs render
   // and discard, so the sound driver's state advances exactly
@@ -656,7 +655,10 @@ void BlitScrollPlanes(EnemyWorld&) {
   // Scroll registers are applied in Present() from the
   // world's pix fields.
 }
-void DmaPlr(EnemyWorld&) { FlushDma(gDmaPlr); }
+void DmaPlr(EnemyWorld& w) {
+  FlushDma(gDmaPlr);
+  w.animPlrFlag = 0;  // dma_plr clears anim_plr_flag (MAIN.S)
+}
 void DmaNme(EnemyWorld&) { FlushDma(gDmaNme); }
 
 // ---- frame.cpp hooks ----
@@ -707,8 +709,15 @@ void UploadDynTiles(EnemyWorld&, int firstTile, const uint8_t* data,
 // art blob into the object's VRAM slot (obram >> 5).
 void NmeAnim(EnemyWorld& w, int i, int frame) {
   w.ob.frm[i] = static_cast<int16_t>(frame);
-  if ((w.ob.stat[i] & 0x0004) != 0) return;  // Static (stat_a bit 2)
   const int table = ::NmeFrmTableFor(w.ob.types[i]);
+  // nme_anim's tail (GAME.S): every call copies the frame's
+  // handle pair into ob_xoff/ob_yoff, even for static objects.
+  if (table >= 0 && table < 16 && frame >= 0 &&
+      frame < static_cast<int>(os::kNmeHandles[table].size())) {
+    w.ob.xoff[i] = static_cast<int8_t>(os::kNmeHandles[table][frame].xoff);
+    w.ob.yoff[i] = static_cast<int8_t>(os::kNmeHandles[table][frame].yoff);
+  }
+  if ((w.ob.stat[i] & 0x0004) != 0) return;  // Static (stat_a bit 2)
   if (table < 0 || table >= 16) return;
   if (frame < 0 || frame >= static_cast<int>(kNmeFrmdat[table].size()))
     return;
@@ -725,12 +734,19 @@ void PlrAnim(EnemyWorld& w, int frame) {
   const int i = w.plr;
   if (i < 0) return;
   w.ob.frm[i] = static_cast<int16_t>(frame);
+  // plr_anim's tail (GAME.S): copy the frame's handle pair
+  // into ob_xoff/ob_yoff.
+  if (frame >= 0 && frame < static_cast<int>(std::size(os::kPlrHandles))) {
+    w.ob.xoff[i] = static_cast<int8_t>(os::kPlrHandles[frame].xoff);
+    w.ob.yoff[i] = static_cast<int8_t>(os::kPlrHandles[frame].yoff);
+  }
   int wc = 0, dc = 0;
   if (!PlrFrmInfo(frame, wc, dc)) return;
   if (frame < 0 || frame >= 128) return;
   gDmaPlr.push_back(TileDma{kAddrPlrFrmspr + w.plrFrmOffs[frame] * 32,
                             w.pSprtArea,
                             static_cast<size_t>(wc * dc * 32)});
+  w.animPlrFlag = 0xff;  // st.b anim_plr_flag (GAME.S plr_anim)
 }
 void PrntAmmoc(EnemyWorld&) {
   // The panel ammo readout is drawn by the panel pass in
