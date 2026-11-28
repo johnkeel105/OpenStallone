@@ -8,6 +8,7 @@
 // Usage: audiotest <rom> [seqId] [seconds] [out.wav]
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <span>
@@ -61,6 +62,15 @@ int main(int argc, char** argv) {
     return 1;
   }
   openstallone::audio::GemsPlayer player;
+  if (const char* core = std::getenv("OS_YM_CORE")) {
+    if (std::strcmp(core, "cleanroom") == 0 ||
+        std::strcmp(core, "clean-room") == 0)
+      player.SetYmCore(openstallone::audio::YmCore::CleanRoom);
+  }
+  std::printf("audiotest: YM core %s\n",
+              player.GetYmCore() == openstallone::audio::YmCore::Ymfm
+                  ? "ymfm"
+                  : "cleanroom");
   if (!player.Init(rom.Data())) {
     std::fprintf(stderr, "audiotest: GEMS block not found in rom\n");
     return 1;

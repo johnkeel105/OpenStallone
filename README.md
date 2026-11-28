@@ -53,11 +53,17 @@ and plays:
 
 **Sound:** live. The GEMS driver is Z80 code that exists
 only inside the ROM, so the game runs it on an emulated
-Z80 with clean-room YM2612 (FM) and SN76489 (PSG) cores
-(`audio/`) — the driver and its patch/envelope/sequence/
-sample banks load from your ROM at startup, like every
-other asset. Music and effects play through the same
-command queue the original 68k library used.
+Z80 with a YM2612 (FM) core and a clean-room SN76489
+(PSG) core (`audio/`) — the driver and its
+patch/envelope/sequence/sample banks load from your ROM
+at startup, like every other asset. Music and effects
+play through the same command queue the original 68k
+library used. The FM core is selectable: ymfm (BSD,
+vendored in `audio/ymfm/`) by default, or
+`--ym-core=cleanroom` for OpenStallone's own core.
+
+**Not yet:** the boss face-panel tiles are wired but
+not yet verified in a boss fight (cosmetic).
 
 ## Targets
 
@@ -66,10 +72,9 @@ PS Vita — the same Daybreak target set as Project Pearl.
 
 ## Building
 
-You need Daybreak SDL on main (972b2a92 or later)
-available as `DAYBREAK_DIR` — OpenStallone
-links Daybreak's `daybreak_blast16` target — plus SDL3
-(found via `find_package`, or fetched automatically). Then:
+You need Daybreak SDL with Blast16 (`daybreak_blast16`)
+available as `DAYBREAK_DIR`, plus SDL3 (found via
+`find_package`, or fetched automatically). Then:
 
 ```
 cmake -B build -S . -DDAYBREAK_DIR=<path-to-daybreak-sdl>
