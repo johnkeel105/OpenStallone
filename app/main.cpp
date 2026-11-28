@@ -375,7 +375,7 @@ void PumpFrame() {
     // drains back to the target on its own.
     if (!gHeadless && gAudioStream) {
       const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
-      if (queued < 5327) frames += 5327 - queued;
+      if (queued < 5327) frames += 5327 - std::max(queued, 0);
     }
     static std::array<int16_t, 2 * 8192> buf;
     if (frames <= 8192) {
@@ -383,8 +383,21 @@ void PumpFrame() {
       if (gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
               openstallone::audio::YM2612::kNativeRate * 4) {
-        SDL_PutAudioStreamData(gAudioStream, buf.data(),
-                               frames * 2 * sizeof(int16_t));
+        if (!SDL_PutAudioStreamData(gAudioStream, buf.data(),
+                                    frames * 2 * sizeof(int16_t))) {
+          // The device stream died (device change, driver
+          // reset): rebuild it so sound recovers instead of
+          // staying silent for the rest of the session.
+          SDL_DestroyAudioStream(gAudioStream);
+          SDL_AudioSpec spec{};
+          spec.format = SDL_AUDIO_S16;
+          spec.channels = 2;
+          spec.freq = openstallone::audio::YM2612::kNativeRate;
+          gAudioStream = SDL_OpenAudioDeviceStream(
+              SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
+              nullptr);
+          if (gAudioStream) SDL_ResumeAudioStreamDevice(gAudioStream);
+        }
       }
     }
   }
@@ -872,9 +885,11 @@ const uint8_t* DemoStream(EnemyWorld&, int demoDex) {
   return RomPtr(addr);
 }
 uint16_t FluffFontTile(EnemyWorld&, int glyph, bool bottomHalf) {
-  // font_c: two name words per glyph (top / bottom half).
+  // font_c (FLUFF.S message_scroll): the top halves of the 45
+  // glyphs sit at font_c+4, the bottom halves 45 words later
+  // (font_c+4+$5A) — two rows, not interleaved pairs.
   if (glyph < 0 || glyph > 255) return 0;
-  return gRom.Read16(kAddrFontC + 4 * glyph + (bottomHalf ? 2 : 0));
+  return gRom.Read16(kAddrFontC + 4 + 2 * glyph + (bottomHalf ? 90 : 0));
 }
 const uint16_t* FluffPictureData(EnemyWorld&, uint32_t romAddress) {
   if (romAddress == 0 || romAddress >= gRom.Data().size()) return nullptr;

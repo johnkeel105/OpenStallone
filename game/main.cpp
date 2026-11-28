@@ -232,10 +232,12 @@ void StartGame(EnemyWorld& w) {
   w.service = 0;
   w.yesFlag = 0xFF;  // yes/no: the TAS flag bytes (CLIFHANG.S:38)
   w.noFlag = 0;
-  // begin (MAIN.S:48-55): segasony_flg up while the logo/intro runs
-  // (tidy_vars2 below clears it again — it is in the clear range),
-  // GEMS silenced.
-  w.segasonyFlg = 0xFF;
+  // begin (MAIN.S:48-55) raises segasony_flg for the logo/intro,
+  // but the title routine clears it again (FLUFF.S:40) before
+  // Start is accepted — StartGame runs after the intro, so the
+  // flag is down here and the fluff screens' music dispatch
+  // (gated on it in v_blank) is live.
+  w.segasonyFlg = 0;
   GemsStopAll(w);
   if (w.demoMode) {
     w.sButtonA = w.buttonA;
