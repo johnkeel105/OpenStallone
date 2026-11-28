@@ -113,6 +113,7 @@ constexpr uint32_t kFrmspr[16] = {
     0xBF240,   // rot
 };
 constexpr uint32_t kAddrPanChr = 0xD0000;
+constexpr uint32_t kAddrFaceData = 0xD0F40;  // face_data
 constexpr uint32_t kAddrKynPal = 0xD23FC;
 constexpr uint32_t kAddrPalVector = 0x11FE;  // pal_v
 constexpr uint32_t kAddrSprVector = 0x8554;  // lev_spr_vec
@@ -693,10 +694,18 @@ void PanelWrite(EnemyWorld&, int cellOffset, uint16_t name) {
   gFx.SetCell(Plane::Window, cellOffset & 31, (cellOffset >> 5) & 31,
               name);
 }
-void UploadFaceTiles(EnemyWorld&, int) {
-  // Boss face tiles: not wired in this build — the panel
-  // face area keeps the panel tiles. (dnld_face's upload
-  // path is the one cosmetic gap; see docs.)
+void UploadFaceTiles(EnemyWorld&, int srcOffset) {
+  // dnld_face (GAME.S:4515): copy the boss's 12 face tiles
+  // (384 bytes) from face_data + srcOffset to face_base in
+  // the panel tile area — tile pan_off + 0x5d, where the
+  // nnface inset names (0x5d..0x68) point. face_data is
+  // 2,336 bytes of raw patterns: one tile, then six faces
+  // of 12 tiles each at 384-byte spacing.
+  const std::span<const uint8_t> rom = gRom.Data();
+  if (srcOffset < 0) return;
+  const uint32_t src = kAddrFaceData + static_cast<uint32_t>(srcOffset);
+  if (src + 384 <= rom.size())
+    gFx.LoadTiles(0x780 + 0x5d, rom.data() + src, 384);
 }
 void UploadDynTiles(EnemyWorld&, int firstTile, const uint8_t* data,
                     size_t bytes) {

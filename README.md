@@ -59,9 +59,6 @@ sample banks load from your ROM at startup, like every
 other asset. Music and effects play through the same
 command queue the original 68k library used.
 
-**Not yet:** the boss face-panel tiles are not wired
-(cosmetic).
-
 ## Targets
 
 x64 Windows first (v0.1.0), then 32-bit Windows and
