@@ -24,7 +24,8 @@
 // pumped frame renders 1/60 s of audio into the SDL stream.
 //
 // Usage:
-//   OpenStallone [rom.md] [--wide] [--headless N [--dump f.bmp]]
+//   OpenStallone [rom.md] [--wide] [--ym-core=ymfm|cleanroom]
+//                [--headless N [--dump f.bmp]]
 //
 // Controls (Genesis pad on the keyboard):
 //   Arrows  d-pad      X = A button   Z = B button   C = C
@@ -945,9 +946,13 @@ bool WriteBmp(const char* path, const uint8_t* rgba, int width, int height) {
 // player (the BRIANS_INIT layout: header at 0xF0000, driver
 // code right after it). If the header doesn't parse, the game
 // still runs — the audio hooks just stay silent.
-void InitAudio() {
+void InitAudio(openstallone::audio::YmCore ymCore) {
+  gPlayer.SetYmCore(ymCore);
   if (gPlayer.Init(gRom.Data())) {
-    std::printf("audio: GEMS driver loaded from ROM; playback live\n");
+    std::printf("audio: GEMS driver loaded from ROM; playback live "
+                "(YM core: %s)\n",
+                ymCore == openstallone::audio::YmCore::Ymfm ? "ymfm"
+                                                             : "cleanroom");
   } else {
     std::printf("audio: GEMS header at 0xF0000 did not parse; "
                 "sound disabled\n");
@@ -961,10 +966,23 @@ int main(int argc, char** argv) {
   bool wide = false;
   int headlessFrames = 0;
   std::string dumpPath;
+  openstallone::audio::YmCore ymCore = openstallone::audio::YmCore::Ymfm;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--wide") {
       wide = true;
+    } else if (a.rfind("--ym-core=", 0) == 0 || a == "--ym-core") {
+      const std::string v =
+          a == "--ym-core" ? (i + 1 < argc ? argv[++i] : "") : a.substr(10);
+      if (v == "cleanroom" || v == "clean-room")
+        ymCore = openstallone::audio::YmCore::CleanRoom;
+      else if (v == "ymfm")
+        ymCore = openstallone::audio::YmCore::Ymfm;
+      else
+        std::fprintf(stderr,
+                     "OpenStallone: unknown --ym-core '%s' "
+                     "(want ymfm or cleanroom); using ymfm\n",
+                     v.c_str());
     } else if (a == "--headless" && i + 1 < argc) {
       gHeadless = true;
       headlessFrames = std::atoi(argv[++i]);
@@ -989,7 +1007,7 @@ int main(int argc, char** argv) {
   }
   std::printf("OpenStallone: %s (CRC %08x)\n", gRom.HeaderTitle().c_str(),
               gRom.Crc32());
-  InitAudio();
+  InitAudio(ymCore);
 
   daybreak::render::blast16::Blast16Config cfg;
   // The original runs in the VDP's H32 mode: a 256x224

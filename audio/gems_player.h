@@ -20,12 +20,21 @@
 
 #include "psg.h"
 #include "ym2612.h"
+#include "ymfm_ym2612.h"
 #include "z80.h"
 
 namespace openstallone::audio {
 
+// Selectable YM2612 cores. Ymfm (the vendored BSD ymfm OPN2
+// core) is the default; CleanRoom keeps OpenStallone's own
+// core available for comparison.
+enum class YmCore { Ymfm, CleanRoom };
+
 class GemsPlayer {
  public:
+  // Choose the YM2612 core; call before Init().
+  void SetYmCore(YmCore core) { ymCore_ = core; }
+  YmCore GetYmCore() const { return ymCore_; }
   // Parse the GEMS block header at ROM 0xF0000, load the driver
   // into Z80 RAM and send the init command. Returns false if the
   // ROM doesn't carry a plausible GEMS block.
@@ -50,8 +59,29 @@ class GemsPlayer {
   void Command(uint8_t cmd);
   void CommandArg(uint8_t cmd, uint8_t arg);
 
+  void YmReset() {
+    if (ymCore_ == YmCore::Ymfm) ymFm_.Reset(); else ymClean_.Reset();
+  }
+  void YmWrite(int port, uint8_t v) {
+    if (ymCore_ == YmCore::Ymfm) ymFm_.Write(port, v);
+    else ymClean_.Write(port, v);
+  }
+  uint8_t YmStatus() const {
+    return ymCore_ == YmCore::Ymfm ? ymFm_.Status() : ymClean_.Status();
+  }
+  void YmGenerate(int16_t& l, int16_t& r) {
+    if (ymCore_ == YmCore::Ymfm) ymFm_.Generate(l, r);
+    else ymClean_.Generate(l, r);
+  }
+  void YmAcknowledgeIrq() {
+    if (ymCore_ == YmCore::Ymfm) ymFm_.AcknowledgeIrq();
+    else ymClean_.AcknowledgeIrq();
+  }
+
   Z80 z80_;
-  YM2612 ym_;
+  YmCore ymCore_ = YmCore::Ymfm;
+  YM2612 ymClean_;
+  YmfmYM2612 ymFm_;
   PSG psg_;
   uint8_t ram_[0x2000] = {};
   const uint8_t* rom_ = nullptr;

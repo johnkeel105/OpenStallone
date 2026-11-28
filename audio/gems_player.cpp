@@ -30,7 +30,7 @@ bool GemsPlayer::Init(std::span<const uint8_t> rom) {
   romSize_ = rom.size();
   std::memset(ram_, 0, sizeof(ram_));
   std::memcpy(ram_, rom.data() + kGemsBlock + 20, drvLen);
-  ym_.Reset();
+  YmReset();
   psg_.Reset();
   bankReg_ = 0;
   z80Acc_ = 0;
@@ -39,7 +39,7 @@ bool GemsPlayer::Init(std::span<const uint8_t> rom) {
   z80_.write = [this](uint16_t a, uint8_t v) { WriteMem(a, v); };
   z80_.onIrqAccept = [this] {
     tickPending_ = false;
-    ym_.AcknowledgeIrq();
+    YmAcknowledgeIrq();
   };
   z80_.Reset();
 
@@ -101,7 +101,7 @@ void GemsPlayer::StopAll() { Command(22); }
 
 uint8_t GemsPlayer::ReadMem(uint16_t addr) {
   if (addr < 0x4000) return ram_[addr & 0x1FFF];
-  if (addr < 0x6000) return ym_.Status();
+  if (addr < 0x6000) return YmStatus();
   if (addr < 0x8000) return 0xFF;
   const size_t phys =
       ((static_cast<size_t>(bankReg_ & 0x1FF) << 15) | (addr & 0x7FFF)) %
@@ -113,7 +113,7 @@ void GemsPlayer::WriteMem(uint16_t addr, uint8_t value) {
   if (addr < 0x4000) {
     ram_[addr & 0x1FFF] = value;
   } else if (addr < 0x6000) {
-    ym_.Write(addr & 3, value);
+    YmWrite(addr & 3, value);
   } else if (addr < 0x6100) {
     bankReg_ = static_cast<uint16_t>((bankReg_ >> 1) | ((value & 1) << 8));
   } else if (addr >= 0x7F00 && addr < 0x8000) {
@@ -140,7 +140,7 @@ void GemsPlayer::Render(int16_t* out, int frames) {
       z80_.Run(cycles);
     }
     int16_t l, r;
-    ym_.Generate(l, r);
+    YmGenerate(l, r);
     const int32_t p = psg_.Generate() / 2;
     int32_t ol = l + p, orr = r + p;
     if (ol > 32767) ol = 32767;
