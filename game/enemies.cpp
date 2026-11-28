@@ -2145,6 +2145,7 @@ void SetKnfknf(EnemyWorld& w, int i) {
   ob.xpos[s] = static_cast<int16_t>(x);
   ob.stat2[s] = 0x4030;
   ob.types[s] = static_cast<uint16_t>(ActorType::Knife2);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Knife2);
   int y = ob.ypos[i];
   if (HiByte(ob.tmp3[i]) != 2) y -= 0x1a;
   y -= 0x18;
@@ -2640,6 +2641,7 @@ void SetDynstk(EnemyWorld& w, int i) {
   if (!HiBit(ob.stat[i], obstat::XFlip)) arcZ &= 0xff00;
   SetArca(w, s, arcSpd, arcY, arcZ);
   ob.types[s] = static_cast<uint16_t>(ActorType::Dynamite);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Dynamite);
   int x = ob.xpos[i];
   if (w.chopFlg || HiBit(ob.stat[i], obstat::XFlip)) {
     ob.stat[s] = 0x1302;
@@ -2855,6 +2857,7 @@ void SetExplode(EnemyWorld& w, int i) {
   if (s < 0) return;
   PlaySfx(kSfxExplosion2);
   ob.types[s] = static_cast<uint16_t>(ActorType::Explosion);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Explosion);
   ob.stat[s] = 0x0182;
   ob.stat1[s] = 0x0848;
   SetHiByte(ob.stat2[s], 0);
@@ -2942,6 +2945,7 @@ void SetBigrock(EnemyWorld& w, int i) {
   ob.xpos[s] = static_cast<int16_t>(x);
   ob.stat2[s] = 0x40b0;
   ob.types[s] = static_cast<uint16_t>(ActorType::RockmanRock);
+  ob.type[s] = static_cast<uint8_t>(ActorType::RockmanRock);
   ob.ypos[s] = static_cast<int16_t>(ob.ypos[i] - 0x48);
   ob.feet[s] = ob.feet[i];
   ob.wid[s] = 0x10;
@@ -3215,6 +3219,7 @@ void SetAvaHead(EnemyWorld& w, int i) {
     ob.stat1[s] = 0x0040;
     ob.stat2[s] = static_cast<uint16_t>(0x0080 + d6);
     ob.types[s] = static_cast<uint16_t>(ActorType::Avahead);
+    ob.type[s] = static_cast<uint8_t>(ActorType::Avahead);
     ob.feet[s] = static_cast<int16_t>(d1);
     ob.wid[s] = 0x18;
     ob.hig[s] = 0x18;
@@ -7699,6 +7704,7 @@ void SetDs2(EnemyWorld& w, int i, int arcWordBase) {
   if (!HiBit(ob.stat[i], obstat::XFlip)) arcZ &= 0xff00;
   SetArca(w, s, arcSpd, arcY, arcZ);
   ob.types[s] = static_cast<uint16_t>(ActorType::Dynamite);
+  ob.type[s] = static_cast<uint8_t>(ActorType::Dynamite);
   int x = ob.xpos[i];
   if (w.chopFlg || HiBit(ob.stat[i], obstat::XFlip)) {
     ob.stat[s] = 0x1302;
