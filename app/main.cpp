@@ -269,8 +269,13 @@ void Present() {
     gFx.SetScroll(Plane::B, static_cast<int16_t>(w.pixXCopy & 0xFFFF),
                   static_cast<int16_t>(w.pixYCopy & 0xFFFF));
   } else {
-    gFx.SetScroll(Plane::A, w.pixX, w.pixY);
-    gFx.SetScroll(Plane::B, w.pixXB, w.pixYB);
+    // The VDP subtracts the horizontal scroll value when
+    // sampling (pix_x is the negated camera: it counts down as
+    // the camera moves right), while vertical scroll is added.
+    // Blast16 takes sampling offsets, so the horizontal values
+    // are negated here.
+    gFx.SetScroll(Plane::A, -w.pixX, w.pixY);
+    gFx.SetScroll(Plane::B, -w.pixXB, w.pixYB);
   }
 
   // HUD window plane.
@@ -992,11 +997,19 @@ int main(int argc, char** argv) {
       return 1;
     }
     const int scale = 3;
-    gWindow = SDL_CreateWindow("OpenStallone", gFx.DisplayWidth() * scale,
-                               224 * scale, 0);
+    // The classic 320x224 picture is presented at exactly 4:3,
+    // as on the original hardware's display: the window is 4:3
+    // and the frame is stretched to fill it. The wide mode keeps
+    // its square-pixel letterbox.
+    const bool classic = gFx.DisplayWidth() == 320;
+    const int windowW = gFx.DisplayWidth() * scale;
+    const int windowH = classic ? windowW * 3 / 4 : 224 * scale;
+    gWindow = SDL_CreateWindow("OpenStallone", windowW, windowH, 0);
     gSdlRenderer = SDL_CreateRenderer(gWindow, nullptr);
-    SDL_SetRenderLogicalPresentation(gSdlRenderer, gFx.DisplayWidth(), 224,
-                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(
+        gSdlRenderer, gFx.DisplayWidth(), 224,
+        classic ? SDL_LOGICAL_PRESENTATION_STRETCH
+                : SDL_LOGICAL_PRESENTATION_LETTERBOX);
     gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
                                  SDL_TEXTUREACCESS_STREAMING,
                                  gFx.DisplayWidth(), 224);
