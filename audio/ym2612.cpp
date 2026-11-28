@@ -21,12 +21,13 @@ struct Tables {
     for (int i = 0; i < 2048; ++i)
       amp[i] = std::pow(2.0f, -static_cast<float>(i) / 64.0f);
     // Envelope full-range traverse time by effective rate:
-    // T(R) seconds, from the manual's published rate times
-    // (exponential spacing, ~5.8 s at R=32, ~7 ms at R=63).
+    // the chip's rate doubles every 4 rate steps, anchored at
+    // ~7 ms for R=62 (the manual's fastest decay). Attacks
+    // traverse about 4x faster than decays at the same rate.
     for (int r = 0; r < 64; ++r) {
-      const double t = 5.8 * std::pow(2.0, -(r - 32) / 3.2);
+      const double t = 0.007 * std::pow(2.0, (62 - r) / 4.0);
       egInc[r] = static_cast<int>(1024.0 * 256.0 / (t * 53267.0));
-      const double ta = t / 4.5;  // attacks run faster
+      const double ta = t / 4.0;
       const double p = 1.0 - std::exp(-6.9 / (ta * 53267.0));
       atkNum[r] = static_cast<int>(p * 65536.0);
     }
@@ -281,14 +282,14 @@ void YM2612::WriteReg(int part, int reg, uint8_t v) {
 
 void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
   const auto& t = T();
-  const int rsOff = op.rs ? (keycode >> 2) : 0;
+  const int rsOff = op.rs ? (keycode >> (2 - op.rs)) : 0;
   const int levelFp = op.egLevel;
   switch (op.egState) {
     case 0: {  // attack (exponential approach to 0)
       if (op.ar == 0) break;
       const int r = std::min(63, 2 * op.ar + rsOff);
       int dec = (levelFp >> 8) * t.atkNum[r] >> 8;
-      if (dec < 256) dec = 256;  // always progress (>= 1 level/sample)
+      if (dec < 1) dec = 1;  // always progress (fp units)
       op.egLevel = levelFp - dec;
       if (op.egLevel <= 0) {
         op.egLevel = 0;
@@ -464,7 +465,6 @@ void YM2612::Generate(int16_t& left, int16_t& right) {
       op1.outPrev[1] = op1.outPrev[0];
       op1.outPrev[0] = o1;
     }
-    out >>= 1;
     if (ch.lr & 2) mixL += out;
     if (ch.lr & 1) mixR += out;
     if (ch.lr == 0) {  // unpanned writes still sound (defensive)
@@ -475,8 +475,8 @@ void YM2612::Generate(int16_t& left, int16_t& right) {
   const auto clamp16 = [](int32_t v) {
     return static_cast<int16_t>(std::max(-32768, std::min(32767, v)));
   };
-  left = clamp16(mixL >> 1);
-  right = clamp16(mixR >> 1);
+  left = clamp16(mixL);
+  right = clamp16(mixR);
 }
 
 }  // namespace openstallone::audio

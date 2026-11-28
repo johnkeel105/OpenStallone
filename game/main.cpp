@@ -245,6 +245,14 @@ void StartGame(EnemyWorld& w) {
     w.buttonB = 4;
     w.buttonC = 5;
   }
+  // .d2 (MAIN.S:98-105): the two story screens precede the
+  // first level — fluff 0, then fluff 1. Demo mode skips them
+  // (.ack branches straight to .d1).
+  if (!w.demoMode) {
+    FluffScreen(w, 0);
+    FluffScreen(w, 1);
+  }
+
   // .d1 setup.
   w.service = 0;
   SetGameRegs(w);

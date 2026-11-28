@@ -281,18 +281,9 @@ void Present() {
   // HUD window plane.
   const bool wantWindow = gWindowOn && w.fluffFlag == 0;
   if (wantWindow) {
-    gFx.SetWindow(40, false, 4, false);
-    // The game's panel map is 32 cells wide, but the window
-    // strip the hardware shows (VDP reg 18) runs the full 40
-    // cells, and on the reference captures each row's edge
-    // pattern simply continues across the last 8 cells. The
-    // renderer leaves unwritten window cells transparent, so
-    // plane B showed through as sky (P-16); extend each row's
-    // last written cell across the strip instead.
-    for (int r = 0; r < 4; ++r) {
-      const uint16_t edge = gFx.GetCell(Plane::Window, 31, r);
-      for (int c = 32; c < 40; ++c) gFx.SetCell(Plane::Window, c, r, edge);
-    }
+    // The panel window is the full 32-cell width of the
+    // H32 display (VDP regs 17/18), four rows tall.
+    gFx.SetWindow(32, false, 4, false);
   } else {
     gFx.DisableWindow();
   }
@@ -315,6 +306,9 @@ void Present() {
   SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
   SDL_RenderPresent(gSdlRenderer);
 }
+
+bool WriteBmp(const char* path, const uint8_t* rgba, int width,
+              int height);
 
 void PollInput() {
   if (gHeadless) {
@@ -372,10 +366,18 @@ void PumpFrame() {
   // as it does windowed.
   {
     gAudioAcc += openstallone::audio::YM2612::kNativeRate;
-    const int frames = gAudioAcc / 60;
+    int frames = gAudioAcc / 60;
     gAudioAcc %= 60;
-    static std::array<int16_t, 2 * 1024> buf;
-    if (frames <= 1024) {
+    // Windowed: keep ~100 ms queued so host pacing jitter
+    // never starves the device into crackle. Extra samples
+    // advance the sound driver in real time; the queue
+    // drains back to the target on its own.
+    if (!gHeadless && gAudioStream) {
+      const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
+      if (queued < 5327) frames += 5327 - queued;
+    }
+    static std::array<int16_t, 2 * 8192> buf;
+    if (frames <= 8192) {
       gPlayer.Render(buf.data(), frames);
       if (gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
@@ -813,15 +815,17 @@ void FluffWritePalette(EnemyWorld& w, int firstColor,
 }
 void FluffUploadAsset(EnemyWorld& w, int assetId) {
   if (assetId == kFluffAssetFrameChr) {
-    // The frame charset for this fluff number: f_chr[n]
-    // selects a packed blob from the fluff*_sl code region;
-    // the charset itself was uploaded by the frame load in
-    // the original via decompressswd on f_chr's target. The
-    // shell resolves it through the same table FluffLoadTables
-    // reads: f_chr holds word offsets into the fluff area —
-    // treated here as the packed blob at f_txt's neighbour
-    // table entry address.
-    (void)w;
+    // The frame charset for this fluff number (FLUFF.S fluff1):
+    // decompressswd on f_chr[n]'s packed blob, then dma_data to
+    // VRAM 0 for frame_chrlen+1 words (dbra semantics).
+    const std::vector<uint8_t> tiles =
+        RomUnpack(static_cast<uint32_t>(w.frameChrSet));
+    if (!tiles.empty()) {
+      const size_t want =
+          (static_cast<size_t>(w.frameChrlen) + 1) * 2;
+      gFx.LoadTiles(0, tiles.data(),
+                    tiles.size() < want ? tiles.size() : want);
+    }
     return;
   }
   if (assetId < 0 || assetId > 5) return;
@@ -878,7 +882,7 @@ const uint16_t* FluffPictureData(EnemyWorld&, uint32_t romAddress) {
 void FluffLoadTables(EnemyWorld& w, int fluffNumber) {
   if (fluffNumber < 0 || fluffNumber > 15) return;
   w.frameChrlen = gRom.Read16(kAddrFSl + 2 * fluffNumber);
-  w.frameChrSet = gRom.Read16(kAddrFChr + 2 * fluffNumber);
+  w.frameChrSet = static_cast<int>(gRom.Read32(kAddrFChr + 4 * fluffNumber));
   const uint32_t pic = gRom.Read32(kAddrFPnts + 4 * fluffNumber);
   w.framePnt = RomWords(pic, 4096, gTabStore);
   const uint32_t xy = kAddrFXy + 4 * fluffNumber;
@@ -988,7 +992,11 @@ int main(int argc, char** argv) {
   InitAudio();
 
   daybreak::render::blast16::Blast16Config cfg;
-  if (wide) cfg.displayWidth = daybreak::render::blast16::kWideWidth;
+  // The original runs in the VDP's H32 mode: a 256x224
+  // picture (32-cell panel and title art, player screen
+  // bounds at 18..232). The wide mode widens the view.
+  cfg.displayWidth =
+      wide ? daybreak::render::blast16::kWideWidth : 256;
   gFx.Reset(cfg);
 
   if (!gHeadless) {
@@ -997,19 +1005,24 @@ int main(int argc, char** argv) {
       return 1;
     }
     const int scale = 3;
-    // The classic 320x224 picture is presented at exactly 4:3,
-    // as on the original hardware's display: the window is 4:3
-    // and the frame is stretched to fill it. The wide mode keeps
-    // its square-pixel letterbox.
-    const bool classic = gFx.DisplayWidth() == 320;
+    // The classic 256x224 picture is presented at exactly 4:3,
+    // as on the original hardware's display: the logical size
+    // is 256x192 (4:3) and the 224-line frame is stretched
+    // into it, letterboxed so the 4:3 shape holds at any
+    // window size or fullscreen. The wide mode keeps its
+    // square-pixel letterbox.
+    const bool classic = gFx.DisplayWidth() == 256;
     const int windowW = gFx.DisplayWidth() * scale;
     const int windowH = classic ? windowW * 3 / 4 : 224 * scale;
     gWindow = SDL_CreateWindow("OpenStallone", windowW, windowH, 0);
     gSdlRenderer = SDL_CreateRenderer(gWindow, nullptr);
+    // Present on the display's refresh so 60 Hz motion does
+    // not judder against it; the frame pacing below still
+    // caps the rate on faster displays.
+    SDL_SetRenderVSync(gSdlRenderer, 1);
     SDL_SetRenderLogicalPresentation(
-        gSdlRenderer, gFx.DisplayWidth(), 224,
-        classic ? SDL_LOGICAL_PRESENTATION_STRETCH
-                : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        gSdlRenderer, gFx.DisplayWidth(), classic ? 192 : 224,
+        SDL_LOGICAL_PRESENTATION_LETTERBOX);
     gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
                                  SDL_TEXTUREACCESS_STREAMING,
                                  gFx.DisplayWidth(), 224);
