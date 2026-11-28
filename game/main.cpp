@@ -1505,15 +1505,23 @@ void SetAvalanche(EnemyWorld& w) { UploadAvalancheBg(w); }
 void DnldBits(EnemyWorld& w) { UploadPanelTiles(w); }
 
 // set_panel (MAIN.S:2263): write the 128 window-plane name words of
-// the panel layout (the source reads from panel+4 — one word in —
-// biasing each by pan_off + the priority bit) through the frame
-// slice's PanelWrite hook.
+// the panel layout (the source reads from panel+4 — two words in,
+// past the $0020/$000C header — biasing each by pan_off + the
+// priority bit) through the frame slice's PanelWrite hook. The
+// layout's tile-0 cells are the score-box and meter interiors,
+// which the original shows black; tile 0 is a transparent pattern,
+// so write the opaque blank (pblnk) there instead of letting the
+// backdrop show through.
 void SetPanel(EnemyWorld& w) {
   const uint16_t* layout = PanelLayout(w);
   if (layout == nullptr) return;
-  for (int i = 0; i < 128; ++i)
+  for (int i = 0; i < 128; ++i) {
+    const uint16_t word = layout[i + 2];
     PanelWrite(w, i,
-               static_cast<uint16_t>(layout[i + 1] + kPanOff + 0x8000));
+               word == 0x4000
+                   ? static_cast<uint16_t>(36 + kPanOff + 0x8000 + 0x2000)
+                   : static_cast<uint16_t>(word + kPanOff + 0x8000));
+  }
 }
 
 // dig1 (MAIN.S:2728): one hex digit as a panel name word.
