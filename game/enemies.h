@@ -1639,9 +1639,10 @@ void BlitEdge(EnemyWorld& w, const uint16_t* buf, bool lr,
 // addressed 32 cells wide by the original's auto-increment steps.
 void PanelWrite(EnemyWorld& w, int cellOffset, uint16_t name);
 
-// dnld_face's tile upload: copy the 12x32-tile face graphic whose
-// word offset into face_data is srcWordOffset to the panel tile area.
-void UploadFaceTiles(EnemyWorld& w, int srcWordOffset);
+// dnld_face's tile upload: copy the 12-tile (384-byte) face
+// graphic at byte offset srcOffset into face_data to face_base
+// in the panel tile area.
+void UploadFaceTiles(EnemyWorld& w, int srcOffset);
 
 // dnld_dyna's tile upload: copy bytes of decompressed sprite tiles
 // to dynamic sprite tile index firstTile (d_sprt_area based).

@@ -924,7 +924,7 @@ void DmpPanel(EnemyWorld& w) {
 }
 
 // dnld_face (GAME.S:4515): upload the current boss's face tiles.
-// face_offset is a word-offset table into face_data, by nme_number.
+// face_offset is a byte-offset table into face_data, by nme_number.
 void DnldFace(EnemyWorld& w) {
   static constexpr int kFaceOffset[6] = {
       3 * (12 * 32) + 13 * 32,  // 0 heldon  = 1568
