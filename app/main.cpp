@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -265,9 +266,13 @@ void Present() {
   // shifted by wherever the camera last was once a game had
   // run (P-17).
   if (w.fluffFlag != 0) {
-    gFx.SetScroll(Plane::A, static_cast<int16_t>(w.pixXCopy >> 16),
+    // Same VDP-subtract conversion as the game branch: the
+    // scroll table values are negated into sampling offsets.
+    // Passing them raw ran the story scroller backwards and
+    // wrapped a duplicated sliver onto the title's left edge.
+    gFx.SetScroll(Plane::A, -static_cast<int16_t>(w.pixXCopy >> 16),
                   static_cast<int16_t>(w.pixYCopy >> 16));
-    gFx.SetScroll(Plane::B, static_cast<int16_t>(w.pixXCopy & 0xFFFF),
+    gFx.SetScroll(Plane::B, -static_cast<int16_t>(w.pixXCopy & 0xFFFF),
                   static_cast<int16_t>(w.pixYCopy & 0xFFFF));
   } else {
     // The VDP subtracts the horizontal scroll value when
@@ -380,6 +385,45 @@ void PumpFrame() {
     static std::array<int16_t, 2 * 8192> buf;
     if (frames <= 8192) {
       gPlayer.Render(buf.data(), frames);
+      if (gAudioStream) {
+        // Stall watchdog: a device that stops consuming (lost
+        // or paused device) never fails a Put — the queue just
+        // stops draining and sound stays out. Sample the queue
+        // once a second; a queue stuck above half a second gets
+        // cleared and resumed, and a second stuck sample
+        // rebuilds the stream outright.
+        static int lastQueued = -1;
+        static int stuckSamples = 0;
+        if ((gPumpFrames % 60) == 0) {
+          const int queued = SDL_GetAudioStreamQueued(gAudioStream);
+          const int halfSecond =
+              openstallone::audio::YM2612::kNativeRate * 2;
+          if (queued > halfSecond && lastQueued >= 0 &&
+              queued >= lastQueued) {
+            if (++stuckSamples >= 2) {
+              SDL_DestroyAudioStream(gAudioStream);
+              SDL_AudioSpec spec{};
+              spec.format = SDL_AUDIO_S16;
+              spec.channels = 2;
+              spec.freq = openstallone::audio::YM2612::kNativeRate;
+              gAudioStream = SDL_OpenAudioDeviceStream(
+                  SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
+                  nullptr);
+              if (gAudioStream)
+                SDL_ResumeAudioStreamDevice(gAudioStream);
+              stuckSamples = 0;
+              lastQueued = -1;
+            } else {
+              SDL_ClearAudioStream(gAudioStream);
+              SDL_ResumeAudioStreamDevice(gAudioStream);
+              lastQueued = 0;
+            }
+          } else {
+            stuckSamples = 0;
+            lastQueued = queued;
+          }
+        }
+      }
       if (gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
               openstallone::audio::YM2612::kNativeRate * 4) {
