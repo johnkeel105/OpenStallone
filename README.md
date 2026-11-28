@@ -69,9 +69,10 @@ PS Vita — the same Daybreak target set as Project Pearl.
 
 ## Building
 
-You need Daybreak SDL with Blast16 (`daybreak_blast16`)
-available as `DAYBREAK_DIR`, plus SDL3 (found via
-`find_package`, or fetched automatically). Then:
+You need Daybreak SDL on main (972b2a92 or later)
+available as `DAYBREAK_DIR` — OpenStallone
+links Daybreak's `daybreak_blast16` target — plus SDL3
+(found via `find_package`, or fetched automatically). Then:
 
 ```
 cmake -B build -S . -DDAYBREAK_DIR=<path-to-daybreak-sdl>
