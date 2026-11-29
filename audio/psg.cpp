@@ -64,8 +64,9 @@ int16_t PSG::Generate() {
     const int period = tonePeriod_[2] == 0 ? 1 : tonePeriod_[2];
     noiseFreq = 3579545.0 / (32.0 * period);
   } else {
-    // Datasheet divider chain: (clock / 16) / (512 << rateSel).
-    noiseFreq = 3579545.0 / (16.0 * (512 << rateSel));
+    // Datasheet divider chain: (clock / 16) / (32 << rateSel),
+    // i.e. shift rates of clock/512, /1024, /2048.
+    noiseFreq = 3579545.0 / (16.0 * (32 << rateSel));
   }
   noisePhase_ += noiseFreq / 53267.0;
   while (noisePhase_ >= 1.0) {

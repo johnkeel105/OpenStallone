@@ -230,31 +230,14 @@ std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
 EnemyWorld* gWorldPtr = nullptr;  // owned by main()
 
 void Present() {
-  // Palettes: the faded palette while a fade is armed (or the
-  // fluff frame machine owns the palette), else the game's.
+  // Palettes: pal1 (w.gamePalette) is the live CRAM buffer.
+  // fade_routs writes the scaled fade palette into it on
+  // every step (see FadeRouts), and the game writes it
+  // directly for palette cycling and boss swaps, so the
+  // upload is a plain copy.
   EnemyWorld& w = *gWorldPtr;
-  uint16_t disp[64];
-  const uint16_t* src = w.gamePalette;
-  const bool fadeLive = w.blackinFlg || w.blackoutFlg || w.whiteinFlg ||
-                        w.whiteoutFlg || w.pfader != 0 || w.frameFlg != 0;
-  if (fadeLive && w.fadePalette != nullptr) {
-    const int count = w.frameFlg != 0 ? 32 : 64;
-    for (int i = 0; i < 64; ++i) {
-      uint16_t c = w.fadePalette[i];
-      if (i < count) {
-        int n0 = (c & 0xF) - w.pfader;
-        int n1 = ((c >> 4) & 0xF) - w.pfader;
-        int n2 = ((c >> 8) & 0xF) - w.pfader;
-        n0 = std::clamp(n0, 0, 0xE);
-        n1 = std::clamp(n1, 0, 0xE);
-        n2 = std::clamp(n2, 0, 0xE);
-        c = static_cast<uint16_t>(n0 | (n1 << 4) | (n2 << 8));
-      }
-      disp[i] = c;
-    }
-    src = disp;
-  }
-  for (int bank = 0; bank < 4; ++bank) gFx.SetPalette(bank, src + bank * 16);
+  for (int bank = 0; bank < 4; ++bank)
+    gFx.SetPalette(bank, w.gamePalette + bank * 16);
 
   // Scroll (sampling offsets). In game the display scrolls are
   // pix_x/y and pix_xb/yb. While the front end owns the screen
@@ -295,19 +278,55 @@ void Present() {
   }
 
   // Sprites from the built hardware list.
-  gFx.ClearSprites();
-  for (int k = 0; k < w.sprind && k < 80; ++k) {
-    const auto& sp = w.sprtAttr[k];
-    const int wc = ((sp.size >> 2) & 3) + 1;
-    const int hc = (sp.size & 3) + 1;
-    gFx.SetSprite(k, daybreak::render::blast16::MakeSprite(
-                         sp.x - 128, sp.y - 128, wc, hc, sp.attr, sp.link));
-  }
-
+  auto uploadSprites = [&]() {
+    gFx.ClearSprites();
+    for (int k = 0; k < w.sprind && k < 80; ++k) {
+      const auto& sp = w.sprtAttr[k];
+      const int wc = ((sp.size >> 2) & 3) + 1;
+      const int hc = (sp.size & 3) + 1;
+      gFx.SetSprite(k, daybreak::render::blast16::MakeSprite(
+                           sp.x - 128, sp.y - 128, wc, hc, sp.attr, sp.link));
+    }
+  };
+  uploadSprites();
   gFx.Render();
   if (gHeadless) return;
   const int width = gFx.DisplayWidth();
-  SDL_UpdateTexture(gTexture, nullptr, gFx.FrameData(), width * 4);
+  const uint8_t* frame = gFx.FrameData();
+  // Invincibility flicker: the original toggles the player's
+  // Null bit every frame, which on a CRT read as a translucent
+  // blur; on a sample-and-hold display it reads as the player
+  // (and his punches) vanishing on alternate frames. Render
+  // the opposite flicker phase as well and average the two,
+  // which restores the blur. The sprite list is rebuilt with
+  // the Null bit flipped, then restored so the game state and
+  // the framebuffer dumps keep the true phase.
+  std::vector<uint8_t> blended;
+  if (w.invincible > 0 && w.plr >= 0 && w.fluffFlag == 0) {
+    const size_t bytes = static_cast<size_t>(width) * 224 * 4;
+    blended.assign(frame, frame + bytes);
+    auto flipNull = [&]() {
+      auto& stat = w.ob.stat[w.plr];
+      stat = static_cast<uint16_t>(stat ^ (1 << 7));
+      SortObs(w);
+      Shadows(w);
+      w.sprind = 0;
+      w.linker = 1;
+      Animater(w);
+      Sanimater(w);
+      uploadSprites();
+    };
+    flipNull();
+    gFx.Render();
+    const uint8_t* other = gFx.FrameData();
+    for (size_t i = 0; i < bytes; ++i)
+      blended[i] = static_cast<uint8_t>(
+          (static_cast<int>(blended[i]) + other[i]) / 2);
+    flipNull();
+    gFx.Render();
+    frame = blended.data();
+  }
+  SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
   SDL_RenderClear(gSdlRenderer);
   SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
   SDL_RenderPresent(gSdlRenderer);
@@ -400,6 +419,12 @@ void PumpFrame() {
               openstallone::audio::YM2612::kNativeRate * 2;
           if (queued > halfSecond && lastQueued >= 0 &&
               queued >= lastQueued) {
+            // stuckSamples survives the clear below: after a
+            // clear the queue regrows from zero, so keying the
+            // rebuild off a fresh stuck count would never
+            // reach it. lastQueued stays at the threshold so
+            // regrowth past half a second counts as stuck
+            // again.
             if (++stuckSamples >= 2) {
               SDL_DestroyAudioStream(gAudioStream);
               SDL_AudioSpec spec{};
@@ -416,9 +441,13 @@ void PumpFrame() {
             } else {
               SDL_ClearAudioStream(gAudioStream);
               SDL_ResumeAudioStreamDevice(gAudioStream);
-              lastQueued = 0;
+              lastQueued = halfSecond;
             }
-          } else {
+          } else if (queued <= halfSecond && stuckSamples == 0) {
+            lastQueued = queued;
+          } else if (queued <= halfSecond) {
+            // Draining again after a clear: the device
+            // recovered, stand down.
             stuckSamples = 0;
             lastQueued = queued;
           }
@@ -531,26 +560,60 @@ void GemsResumeAll(EnemyWorld&) { gPlayer.ResumeAll(); }
 // stepping + finish bookkeeping lives here, the colour math
 // in Present() (it owns the CRAM upload).
 void FadeRouts(EnemyWorld& w) {
+  static bool fadeWasArmed = false;
   w.fadeCnt = static_cast<int16_t>((w.fadeCnt + 1) & 0xFF);
   if ((w.fadeCnt & w.fadeDex) != 0) return;
-  if (!w.blackinFlg && !w.blackoutFlg && !w.whiteinFlg && !w.whiteoutFlg)
+  if (!w.blackinFlg && !w.blackoutFlg && !w.whiteinFlg && !w.whiteoutFlg) {
+    fadeWasArmed = false;
     return;
+  }
+  // fade_routs writes the scaled fade_palette into pal1 (the
+  // live CRAM buffer, w.gamePalette) on every call while a
+  // fade is armed — 32 words while frame_flg is set, else 64
+  // (MAIN.S:2156) — including the completing call. Present()
+  // uploads pal1 as-is, so banks the fader does not touch keep
+  // their previous contents (the fluff frame machine relies
+  // on this: frame_palette copies the faded banks into the
+  // top half for the old picture's crossfade).
+  // fade_palette is its own buffer on hardware; the port's
+  // fadePalette sometimes aliases pal1 itself (StartGame's
+  // fade-in), where writing the scaled values back would
+  // re-scale them every step and collapse the palette to
+  // black. Snapshot the source when a fade arms and scale
+  // from the snapshot in that case.
+  static uint16_t fadeSnap[64];
+  static const uint16_t* fadeSnapSrc = nullptr;
+  const bool fadeArmed = w.blackinFlg || w.blackoutFlg || w.whiteinFlg ||
+                         w.whiteoutFlg;
+  if (fadeArmed && w.fadePalette != nullptr &&
+      (!fadeWasArmed || w.fadePalette != fadeSnapSrc))
+    for (int i = 0; i < 64; ++i) fadeSnap[i] = w.fadePalette[i];
+  fadeSnapSrc = w.fadePalette;
+  fadeWasArmed = fadeArmed;
+  auto writePal1 = [&]() {
+    if (w.fadePalette == nullptr) return;
+    const uint16_t* src =
+        w.fadePalette == w.gamePalette ? fadeSnap : w.fadePalette;
+    const int count = w.frameFlg != 0 ? 32 : 64;
+    for (int i = 0; i < count; ++i) {
+      const uint16_t c = src[i];
+      int n0 = (c & 0xF) - w.pfader;
+      int n1 = ((c >> 4) & 0xF) - w.pfader;
+      int n2 = ((c >> 8) & 0xF) - w.pfader;
+      n0 = std::clamp(n0, 0, 0xE);
+      n1 = std::clamp(n1, 0, 0xE);
+      n2 = std::clamp(n2, 0, 0xE);
+      w.gamePalette[i] =
+          static_cast<uint16_t>(n0 | (n1 << 4) | (n2 << 8));
+    }
+  };
   if (w.pfader == w.pfaderD) {
     w.fadedFlg = 0xFF;
     w.whiteinFlg = 0;
     w.blackinFlg = 0;
     w.whiteoutFlg = 0;
     w.blackoutFlg = 0;
-    // On hardware the fader writes into CRAM, so when a fade
-    // completes its target palette IS the live palette from
-    // then on. Mirror that: adopt the completed palette as
-    // the world's standing palette, or Present() falls back
-    // to whatever stale colours the gameplay palette holds
-    // (on the title screen: black text banks).
-    if (w.fadePalette != nullptr && w.fadePalette != w.gamePalette) {
-      const int count = w.frameFlg != 0 ? 32 : 64;
-      for (int i = 0; i < count; ++i) w.gamePalette[i] = w.fadePalette[i];
-    }
+    writePal1();
     return;
   }
   // Direction follows fade_routs' priority chain (MAIN.S:2113):
@@ -564,6 +627,7 @@ void FadeRouts(EnemyWorld& w) {
     w.pfader = static_cast<int16_t>(w.pfader + 2);
   else if (w.whiteoutFlg)
     w.pfader = static_cast<int16_t>(w.pfader - 2);
+  writePal1();
 }
 
 // ---- pads & timing ----
@@ -864,7 +928,11 @@ void WaitFade(EnemyWorld& w) {
   }
 }
 void CopyPal1ToPal3(EnemyWorld& w) {
-  for (int i = 0; i < 16; ++i) w.gamePalette[32 + i] = w.gamePalette[i];
+  // frame_palette (FLUFF.S:766): pal1 words 0-31 (banks 0-1)
+  // copied into words 32-63 (banks 2-3), so the old picture
+  // stamped in cp3 keeps the faded colours while the new one
+  // fades up in cp1.
+  for (int i = 0; i < 32; ++i) w.gamePalette[32 + i] = w.gamePalette[i];
 }
 void FluffWritePalette(EnemyWorld& w, int firstColor,
                        const uint16_t* words, int count) {
