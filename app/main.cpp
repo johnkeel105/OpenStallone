@@ -503,11 +503,55 @@ void FlushDma(std::vector<TileDma>& list) {
   list.clear();
 }
 
+// Editor override pack (levelNN.oslevel, written by
+// OpenStalloneEditor): when present beside the working
+// directory, its art replaces the ROM's for that level.
+// Spawn/collision tables still come from the ROM.
+bool LoadLevelPack(int level) {
+  char path[32];
+  std::snprintf(path, sizeof(path), "level%02d.oslevel", level);
+  FILE* f = std::fopen(path, "rb");
+  if (!f) return false;
+  std::vector<uint8_t> all;
+  uint8_t buf[8192];
+  size_t n;
+  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
+    all.insert(all.end(), buf, buf + n);
+  std::fclose(f);
+  if (all.size() < 4 + 4 * 10 + 128 || std::memcmp(all.data(), "OSLV", 4))
+    return false;
+  auto u32 = [&](size_t off) {
+    return static_cast<uint32_t>(all[off]) |
+           (static_cast<uint32_t>(all[off + 1]) << 8) |
+           (static_cast<uint32_t>(all[off + 2]) << 16) |
+           (static_cast<uint32_t>(all[off + 3]) << 24);
+  };
+  if (static_cast<int>(u32(8)) != level) return false;
+  std::vector<uint8_t>* blobs[6] = {&gLevel.patA, &gLevel.blkA,
+                                    &gLevel.mapA, &gLevel.patB,
+                                    &gLevel.blkB, &gLevel.mapB};
+  size_t off = 4 + 4 * 10;
+  for (int i = 0; i < 6; ++i) {
+    const uint32_t sz = u32(20 + 4 * i);
+    if (off + sz > all.size()) return false;
+    blobs[i]->assign(all.begin() + off, all.begin() + off + sz);
+    off += sz;
+  }
+  if (off + 128 > all.size()) return false;
+  std::memcpy(gLevel.paletteBytes.data(), all.data() + off, 128);
+  for (int i = 0; i < 64; ++i)
+    gLevel.palettes[i] = Swap16(&gLevel.paletteBytes[2 * i]);
+  std::printf("OpenStallone: level %d art override from %s\n", level,
+              path);
+  return true;
+}
+
 // Load (once) and cache a level's assets.
 LevelCache& LoadLevel(int level) {
   if (gLevel.loaded && gLevelNum == level) return gLevel;
   gLevel = LevelCache{};
   gLevelNum = level;
+  const bool packLoaded = LoadLevelPack(level);
   const os::LevelVectors v = os::ReadLevelVectors(gRom, level);
   auto unpack = [](uint32_t addr) {
     std::vector<uint8_t> out;
@@ -519,17 +563,19 @@ LevelCache& LoadLevel(int level) {
     out.resize(n > 0 ? static_cast<size_t>(n) : 0);
     return out;
   };
-  gLevel.patA = unpack(v.patternsA);
-  gLevel.blkA = unpack(v.blocksA);
-  gLevel.mapA = unpack(v.mapA);
-  gLevel.patB = unpack(v.patternsB);
-  gLevel.blkB = unpack(v.blocksB);
-  gLevel.mapB = unpack(v.mapB);
-  // Palettes: pal_v[level] -> 4 banks of CRAM words.
-  const uint32_t palAddr = gRom.Read32(kAddrPalVector + 4 * level);
-  for (int i = 0; i < 64; ++i)
-    gLevel.palettes[i] = gRom.Read16(palAddr + 2 * i);
-  std::memcpy(gLevel.paletteBytes.data(), RomPtr(palAddr), 128);
+  if (!packLoaded) {
+    gLevel.patA = unpack(v.patternsA);
+    gLevel.blkA = unpack(v.blocksA);
+    gLevel.mapA = unpack(v.mapA);
+    gLevel.patB = unpack(v.patternsB);
+    gLevel.blkB = unpack(v.blocksB);
+    gLevel.mapB = unpack(v.mapB);
+    // Palettes: pal_v[level] -> 4 banks of CRAM words.
+    const uint32_t palAddr = gRom.Read32(kAddrPalVector + 4 * level);
+    for (int i = 0; i < 64; ++i)
+      gLevel.palettes[i] = gRom.Read16(palAddr + 2 * i);
+    std::memcpy(gLevel.paletteBytes.data(), RomPtr(palAddr), 128);
+  }
   // Spawn/collision tables (detect size from the block sets).
   size_t maxOff = 0;
   for (size_t i = 0; i + 1 < gLevel.mapA.size(); i += 2)
