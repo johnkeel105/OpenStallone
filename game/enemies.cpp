@@ -2673,16 +2673,20 @@ void SetDynstk(EnemyWorld& w, int i) {
   }
   SetHiByte(ob.stat1[s], 0x08);
   SetLoByte(ob.stat2[s], 0x20);
-  int dz = static_cast<int>(ob.feet[plr]) - ob.feet[i];
-  if (dz < 0) dz = -dz;
-  dz >>= 3;
-  const int zspd = kDynZSpd[dz < 16 ? dz : 15];
-  SetHiByte(ob.stat2[s], static_cast<uint8_t>(HiByte(ob.stat2[s]) | 1));
-  if (GetAbovBelo(w, i))
-    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, false);
-  else
-    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, true);
-  SetLoByte(ob.tmp6[s], static_cast<uint8_t>(zspd));
+  // .s1 block (NMES.S:2259-2280) is skipped on the chopper
+  // path: no z-speed, stat2 or, or YMoveDir writes there.
+  if (!w.chopFlg) {
+    int dz = static_cast<int>(ob.feet[plr]) - ob.feet[i];
+    if (dz < 0) dz = -dz;
+    dz >>= 3;
+    const int zspd = kDynZSpd[dz < 16 ? dz : 15];
+    SetHiByte(ob.stat2[s], static_cast<uint8_t>(HiByte(ob.stat2[s]) | 1));
+    if (GetAbovBelo(w, i))
+      SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, false);
+    else
+      SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, true);
+    SetLoByte(ob.tmp6[s], static_cast<uint8_t>(zspd));
+  }
   if (w.chopFlg) x += w.mapXP + w.pixXB;
   ob.xpos[s] = static_cast<int16_t>(x);
   int y;
@@ -5402,7 +5406,7 @@ int Control(EnemyWorld& w) {
     return 2;
   }
   if (HiBit(ob.stat[i], obstat::Ouch)) {
-    return PlrHurt(w) ? 0 : 2;  // bmi = died
+    return PlrHurt(w) ? 0 : 2;  // bmi scrolly; death/no-hurt scrolly2
   }
   if (w.climbOffLadd) {
     ClimbOff(w);
@@ -7772,16 +7776,20 @@ void SetDs2(EnemyWorld& w, int i, int arcWordBase) {
   }
   SetHiByte(ob.stat1[s], 0x08);
   SetLoByte(ob.stat2[s], 0x20);
-  int dz = static_cast<int>(ob.feet[plr]) - ob.feet[i];
-  if (dz < 0) dz = -dz;
-  dz >>= 3;
-  const int zspd = kDynZSpd[dz < 16 ? dz : 15];
-  SetHiByte(ob.stat2[s], static_cast<uint8_t>(HiByte(ob.stat2[s]) | 1));
-  if (GetAbovBelo(w, i))
-    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, false);
-  else
-    SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, true);
-  SetLoByte(ob.tmp6[s], static_cast<uint8_t>(zspd));
+  // .s1 block (NMES.S:2259-2280) is skipped on the chopper
+  // path: no z-speed, stat2 or, or YMoveDir writes there.
+  if (!w.chopFlg) {
+    int dz = static_cast<int>(ob.feet[plr]) - ob.feet[i];
+    if (dz < 0) dz = -dz;
+    dz >>= 3;
+    const int zspd = kDynZSpd[dz < 16 ? dz : 15];
+    SetHiByte(ob.stat2[s], static_cast<uint8_t>(HiByte(ob.stat2[s]) | 1));
+    if (GetAbovBelo(w, i))
+      SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, false);
+    else
+      SetLoBit(ob.stat1[s], obstat1_a::YMoveDir, true);
+    SetLoByte(ob.tmp6[s], static_cast<uint8_t>(zspd));
+  }
   if (w.chopFlg) x += w.mapXP + w.pixXB;
   ob.xpos[s] = static_cast<int16_t>(x);
   int y;
@@ -12118,8 +12126,8 @@ bool PlrHurt(EnemyWorld& w) {
       w.nfFlg = 0;
       w.gabeAction = static_cast<uint16_t>(w.gabeAction & ~kGabeHurtBit);
       if (HiBit(ob.stat[i], obstat::Dead)) {
-        DeadFin(w);  // the original never returns from dead_fin
-        return true;
+        DeadFin(w);  // dead_fin -> dark_fader returns N clear
+        return false;  // control takes scrolly2, not scrolly
       }
     }
     SetLoBit(ob.stat[i], obstat_a::XHit, false);
