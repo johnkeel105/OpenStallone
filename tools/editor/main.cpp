@@ -423,6 +423,10 @@ struct Editor {
                              : os::TriggerDat{};
     def.x = static_cast<int16_t>(bx * 16);
     def.y = static_cast<int16_t>(by * 16);
+    // Clear the unique-id gate (dat.st2 low nibble): a clone
+    // sharing the source's id would never spawn while the
+    // source is alive.
+    dat.st2 = static_cast<uint16_t>(dat.st2 & ~0xF);
     size_t at = data.spawn.defs.size();
     for (size_t i = 0; i < data.spawn.defs.size(); ++i)
       if (data.spawn.defs[i].x > def.x) { at = i; break; }
@@ -430,6 +434,31 @@ struct Editor {
     data.spawn.dats.insert(data.spawn.dats.begin() + at, dat);
     selSpawn = static_cast<int>(at);
     data.dirty = true;
+  }
+
+  // After a drag, move the spawn to its x-order position:
+  // list order relative to scroll-lock entries decides
+  // which arena segment a spawn belongs to.
+  void ReinsertSpawn(int i) {
+    if (i < 0 || i >= static_cast<int>(data.spawn.defs.size()))
+      return;
+    const os::TriggerDef def = data.spawn.defs[i];
+    const os::TriggerDat dat =
+        i < static_cast<int>(data.spawn.dats.size())
+            ? data.spawn.dats[i]
+            : os::TriggerDat{};
+    data.spawn.defs.erase(data.spawn.defs.begin() + i);
+    if (i < static_cast<int>(data.spawn.dats.size()))
+      data.spawn.dats.erase(data.spawn.dats.begin() + i);
+    size_t at = data.spawn.defs.size();
+    for (size_t k = 0; k < data.spawn.defs.size(); ++k)
+      if (data.spawn.defs[k].x > def.x) {
+        at = k;
+        break;
+      }
+    data.spawn.defs.insert(data.spawn.defs.begin() + at, def);
+    data.spawn.dats.insert(data.spawn.dats.begin() + at, dat);
+    selSpawn = static_cast<int>(at);
   }
 
   void DeleteSpawn(int i) {
@@ -779,7 +808,15 @@ void Render(Editor& e) {
                    static_cast<float>(bs / 2)};
       SDL_RenderFillRect(e.ren, &rc);
       char nb[16];
-      std::snprintf(nb, sizeof(nb), "%d", d.typ);
+      // "!" = outside every camera window: never triggers.
+      const int rlim = std::max(
+          0, ((e.data.mapBlocksWide * 2 + 4 - 40) * 8) - 16);
+      const int blim =
+          std::max(0, ((e.data.mapBlocksDeep * 2 - 28) * 8) + 4);
+      const bool unreach = d.x > rlim + 0x130 || d.x < -0x50 ||
+                           d.y > blim + 0x120 || d.y < -0x40;
+      std::snprintf(nb, sizeof(nb), "%d%s", d.typ,
+                    unreach ? "!" : "");
       DrawText(e, x + 2, y + 2, nb);
     }
   }
@@ -1093,6 +1130,7 @@ int main(int argc, char** argv) {
       }
       if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) {
         e.painting = false;
+        if (e.draggingSpawn) e.ReinsertSpawn(e.selSpawn);
         e.draggingSpawn = false;
         e.strokePushed = false;
       }
