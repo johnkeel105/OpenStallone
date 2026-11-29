@@ -140,3 +140,21 @@ Three kinds:
   normal strobe resumes once the fall commits. Verified
   with the Control probe: Null stays clear through the
   dangle frames. enemytest ALL PASS, romtest ok.
+
+## P-37 — boss face showed in the panel corner when it should not (2026-11-29)
+
+- Tyler, on test.26: "the boss shows up in the corner art
+  but shouldn't". Root cause is a 68k translation slip:
+  `new_nme_pan` is three-state (1 = draw boss, -1 = wipe,
+  0 = null; CLIFHANG.S:1133), and both the level setup
+  (MAIN.S:529) and `boss_clr` (NMES.S:246) set it with
+  `st.b`, which writes 0xFF = -1 = wipe. The port set
+  `nmePanState = 1` in both places, so every level start
+  (and every boss clear) drew the boss face + name into
+  the panel corner.
+- Fix: `LevelSetup` (game/main.cpp) and `BossClr`
+  (game/enemies.cpp) now set `nmePanState = -1`. Boss
+  spawns still set 1 with their `nmeNumber`, so real boss
+  fights keep their face. Verified in a demo capture:
+  level-1 panel corner is blank. enemytest ALL PASS,
+  romtest ok.
