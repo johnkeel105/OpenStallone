@@ -12089,6 +12089,7 @@ bool PlrHurt(EnemyWorld& w) {
   if (state == 1) goto wham1;
   if (state == 2) goto wham2;
   if (state == 3) goto wham3;
+  if (state == 4) goto wham4;
   if (state != 0) {
     ClrMode1(w);
     return true;
@@ -12213,6 +12214,15 @@ wham3:
       return true;
     }
     w.invincible = kPlrInvTime;
+    if (!HiBit(ob.stat[i], obstat::Dead)) {
+      // A knockdown, not a death: rise through the crouch
+      // frame like the enemies' getup anims instead of
+      // popping straight from prone to standing.
+      SetLoByte(t5, 4);
+      t6 = 4;
+      PlrAnim(w, kBlockCrchFrm);
+      return true;
+    }
     return hurtTail(true);  // bra .ao5
   }
   // .w3x
@@ -12227,6 +12237,16 @@ wham3:
     }
   }
   return true;  // .s1: tas yes
+
+wham4:
+  // Getup: hold the crouch frame briefly (invincibility
+  // flicker already running), then the full cleanup hands
+  // control back standing.
+  if (LoByte(t6) != 0) {
+    SetLoByte(t6, static_cast<uint8_t>(LoByte(t6) - 1));
+    return true;
+  }
+  return hurtTail(true);
 }
 
 // ---- Bullet routines (WEAPS.S) ----
