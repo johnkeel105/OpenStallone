@@ -38,6 +38,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -157,9 +158,26 @@ SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gTexture = nullptr;
 bool gHeadless = false;
+bool gAudioLog = false;
+std::string gCaptureDir;
+int gCaptureEvery = 0;
+
 bool gTrace = false;
 bool gQuit = false;
 uint64_t gPumpFrames = 0;      // frames pumped (script clock)
+// Diagnostic audio log (--audio-log): one line per event
+// in openstallone-audio.log beside the executable's
+// working directory, so a sound dropout on a tester's
+// machine leaves evidence.
+void AudioLog(const char* what) {
+  if (!gAudioLog) return;
+  FILE* f = std::fopen("openstallone-audio.log", "a");
+  if (!f) return;
+  std::fprintf(f, "frame %llu %s\n",
+               static_cast<unsigned long long>(gPumpFrames), what);
+  std::fclose(f);
+}
+
 uint64_t gLastTickNs = 0;      // pacing
 uint8_t gPadBits[2] = {0, 0};  // raw pad bytes (PadReadRaw layout)
 bool gWindowOn = false;        // HUD window plane visible
@@ -346,6 +364,7 @@ bool WriteBmp(const char* path, const uint8_t* rgba, int width,
 // reset, device switch): SDL keeps the old stream bound to
 // a dead device and Puts keep succeeding into silence.
 void ReopenAudioStream() {
+  AudioLog("stream rebuild");
   if (gAudioStream) SDL_DestroyAudioStream(gAudioStream);
   SDL_AudioSpec spec{};
   spec.format = SDL_AUDIO_S16;
@@ -410,6 +429,13 @@ void PumpFrame() {
   // pad press and sprite tiles never reach the renderer.
   if (gWorldPtr) os::VBlankService(*gWorldPtr);
   Present();
+  if (gCaptureEvery > 0 && (gPumpFrames % gCaptureEvery) == 0) {
+    char path[512];
+    std::snprintf(path, sizeof(path), "%s/frame_%06llu.bmp",
+                  gCaptureDir.c_str(),
+                  static_cast<unsigned long long>(gPumpFrames));
+    WriteBmp(path, gFx.FrameData(), gFx.DisplayWidth(), 224);
+  }
   // Audio: render this frame's slice of sound (53267 Hz /
   // 60 fps, fractionally accumulated). Headless runs render
   // and discard, so the sound driver's state advances exactly
@@ -439,6 +465,16 @@ void PumpFrame() {
         static int lastQueued = -1;
         static int stuckSamples = 0;
         if ((gPumpFrames % 60) == 0) {
+          if (gAudioLog) {
+            char line[160];
+            std::snprintf(line, sizeof(line),
+                          "state queued=%d device=%u paused=%d",
+                          SDL_GetAudioStreamQueued(gAudioStream),
+                          static_cast<unsigned>(
+                              SDL_GetAudioStreamDevice(gAudioStream)),
+                          SDL_AudioStreamDevicePaused(gAudioStream) ? 1 : 0);
+            AudioLog(line);
+          }
           if (SDL_GetAudioStreamDevice(gAudioStream) == 0) {
             ReopenAudioStream();
           } else if (SDL_AudioStreamDevicePaused(gAudioStream)) {
@@ -460,7 +496,8 @@ void PumpFrame() {
               stuckSamples = 0;
               lastQueued = -1;
             } else {
-              SDL_ClearAudioStream(gAudioStream);
+              AudioLog("watchdog: queue stuck, clearing");
+            SDL_ClearAudioStream(gAudioStream);
               SDL_ResumeAudioStreamDevice(gAudioStream);
               lastQueued = halfSecond;
             }
@@ -1230,6 +1267,14 @@ int main(int argc, char** argv) {
       headlessFrames = std::atoi(argv[++i]);
     } else if (a == "--dump" && i + 1 < argc) {
       dumpPath = argv[++i];
+    } else if (a == "--audio-log") {
+      gAudioLog = true;
+    } else if (a == "--capture" && i + 2 < argc) {
+      gCaptureDir = argv[++i];
+      gCaptureEvery = std::atoi(argv[++i]);
+      if (gCaptureEvery < 1) gCaptureEvery = 1;
+      std::error_code ec;
+      std::filesystem::create_directories(gCaptureDir, ec);
     } else if (!a.empty() && a[0] != '-') {
       romPath = a;
     }

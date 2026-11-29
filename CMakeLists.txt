@@ -25,6 +25,7 @@ add_subdirectory(audio)
 add_subdirectory(tools/romtest)
 add_subdirectory(tools/enemytest)
 add_subdirectory(tools/audiotest)
+add_subdirectory(tools/spawncheck)
 
 # The playable application (needs SDL3; skip with
 # -DOPENSTALLONE_APP=OFF for the tools-only build).

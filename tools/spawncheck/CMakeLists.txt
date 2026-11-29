@@ -1,0 +1,2 @@
+add_executable(openstallone_spawncheck main.cpp)
+target_compile_features(openstallone_spawncheck PRIVATE cxx_std_17)
