@@ -492,8 +492,13 @@ void SetPlrOb(EnemyWorld& w) {
 void SetPlr1b(EnemyWorld& w) {
   SetPlrFrmOffs(w);
   w.pSprtArea = 0xD100 / 32;  // plr_base/32 = 0x688
-  w.plrNrg = kMaxNrgMain;
-  w.plrEnergy = kMaxNrgMain;
+  // Port difficulty health: Normal 56 (the original
+  // max_nrg), Easy 112, Story 168.
+  const int16_t maxNrg = w.difficulty == 0   ? kMaxNrgMain
+                         : w.difficulty == 1 ? 112
+                                             : 168;
+  w.plrNrg = maxNrg;
+  w.plrEnergy = maxNrg;
   w.plrXSpd = 0;
   w.plrYSpd = 0;
   w.xSpeed = 0;

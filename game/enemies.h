@@ -151,8 +151,8 @@ struct EnemyWorld {
   uint8_t plrBeenHit = 0;  // plr_been_hit: boxer combo latch
   uint8_t fallFlg = 0;     // fall_flg (GAME.S player state)
   uint8_t invincible = 0;  // invincible (GAME.S player state)
-  uint8_t plrNrg = 0;      // plr_nrg: lethal-damage threshold
-  uint8_t plrEnergy = 0;   // plr_energy: player health byte
+  int16_t plrNrg = 0;      // plr_nrg: displayed health (creeps to plrEnergy)
+  int16_t plrEnergy = 0;   // plr_energy: player health (56/112/168 by difficulty)
   int16_t throwX = 0;      // throw_x: grabbed player's held x
   int16_t throwY = 0;      // throw_y: grabbed player's held y
   int16_t throwFrm = 0;    // throw_frm: grabbed player's frame

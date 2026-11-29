@@ -5868,7 +5868,7 @@ bool SubPlrNrg(EnemyWorld& w, int dmg) {
     PlaySfx(kSfxDieYell);
     return true;
   }
-  w.plrEnergy = static_cast<uint8_t>(w.plrEnergy - d);
+  w.plrEnergy = static_cast<int16_t>(w.plrEnergy - d);
   return d >= 8;
 }
 
@@ -6081,7 +6081,7 @@ void ClrKick(EnemyWorld& w) {
 // (sub_plr_nrg) and needs more than 8 to start. Returns the
 // tas outcome.
 bool SetSuprkick(EnemyWorld& w) {
-  if (static_cast<int8_t>(w.plrEnergy) <= 8) return false;
+  if (w.plrEnergy <= 8) return false;
   SubPlrNrg(w, 8);
   w.attackFlg = 0x0b;
   ClrKick(w);
@@ -6164,7 +6164,7 @@ bool Tst4Block(EnemyWorld& w) {
 }
 bool Tst4Super(EnemyWorld& w) {
   if (w.punchkickCnt) return false;
-  if (static_cast<int8_t>(w.plrEnergy) <= 8) return false;
+  if (w.plrEnergy <= 8) return false;
   return TstButtonA(w);
 }
 
@@ -7528,7 +7528,7 @@ bool SubPlrNrgD1(EnemyWorld& w, int dmg) {
     PlaySfx(kSfxDieYell);
     return true;
   }
-  w.plrEnergy = static_cast<uint8_t>(w.plrEnergy - dmg);
+  w.plrEnergy = static_cast<int16_t>(w.plrEnergy - dmg);
   return dmg >= 8;
 }
 

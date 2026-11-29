@@ -823,14 +823,17 @@ void DScore(EnemyWorld& w) {
 // instead of drawing (the death is registered by the panel pass).
 void DPmeter(EnemyWorld& w) {
   DoPlrMeter(w);
-  if (static_cast<int8_t>(w.plrNrg) < 0) {
+  if (w.plrNrg < 0) {
     if (w.plr >= 0) {
       SetHiBit(w.ob.stat[w.plr], obstat::Ouch, true);
       SetHiBit(w.ob.stat[w.plr], obstat::Dead, true);
     }
     return;
   }
-  DrawMeter(w, w.plrNrg, (128 + 24) / 2);  // cell 76
+  // The meter is 7 cells of 8 (56). Higher difficulties
+  // scale health into the same bar.
+  const int maxNrg = w.difficulty == 0 ? 56 : w.difficulty == 1 ? 112 : 168;
+  DrawMeter(w, w.plrNrg * 56 / maxNrg, (128 + 24) / 2);  // cell 76
 }
 
 // d_nmeter / dnmem2 (GAME.S:4380): the enemy meter is skipped on
@@ -887,7 +890,7 @@ void DLives(EnemyWorld& w) {
 // per panel tick towards the actual energy.
 void DoPlrMeter(EnemyWorld& w) {
   if (w.plrEnergy == w.plrNrg) return;
-  if (static_cast<int8_t>(w.plrEnergy) < static_cast<int8_t>(w.plrNrg))
+  if (w.plrEnergy < w.plrNrg)
     --w.plrNrg;
   else
     ++w.plrNrg;
