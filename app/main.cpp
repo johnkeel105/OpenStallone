@@ -273,7 +273,7 @@ void Present() {
   // upload is a plain copy.
   EnemyWorld& w = *gWorldPtr;
   for (int bank = 0; bank < 4; ++bank)
-    gFx.SetPalette(bank, w.pal1 + bank * 16);
+    gFx.SetPalette(bank, w.pal1Cram + bank * 16);
 
   // Scroll (sampling offsets). In game the display scrolls are
   // pix_x/y and pix_xb/yb. While the front end owns the screen
@@ -453,8 +453,10 @@ void LoadControls() {
 // beside the executable (working directory first, like
 // controls.txt) and reload on the next launch. Saved the
 // moment a value changes, so quitting mid-menu keeps them.
-std::string SettingsPath(bool forWrite) {
-  if (!forWrite && std::filesystem::exists("openstallone.ini"))
+std::string SettingsPath(bool /*forWrite*/) {
+  // One resolved path for read and write: an existing
+  // working-directory ini wins for both.
+  if (std::filesystem::exists("openstallone.ini"))
     return "openstallone.ini";
   if (const char* base = SDL_GetBasePath())
     return std::string(base) + "openstallone.ini";
@@ -622,7 +624,8 @@ void PumpFrame() {
     // never starves the device into crackle. Extra samples
     // advance the sound driver in real time; the queue
     // drains back to the target on its own.
-    if (!gHeadless && gAudioStream) {
+    const bool soundOnTop = !gWorldPtr || gWorldPtr->soundOn;
+    if (!gHeadless && gAudioStream && soundOnTop) {
       const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
       if (queued < 5327) frames += 5327 - std::max(queued, 0);
     }
@@ -793,6 +796,10 @@ bool LoadLevelPack(int level) {
     const uint32_t count = u32(off);
     off += 4;
     if (off + count * 8 + count * 14 + 4 > all.size()) return false;
+    // Stored terminators (pal == -1) are dropped: the walk
+    // stops at the first one, stranding any spawn saved
+    // after it. The final terminator is appended below.
+    std::vector<char> keep(count, 1);
     for (uint32_t i = 0; i < count; ++i) {
       os::TriggerDef def;
       const uint8_t* b = &all[off + i * 8];
@@ -802,10 +809,12 @@ bool LoadLevelPack(int level) {
       def.y = static_cast<int16_t>(Swap16(b + 4));
       def.nrg = b[6];
       def.varia = b[7];
+      if (def.pal == -1) { keep[i] = 0; continue; }
       gLevel.spawn.defs.push_back(def);
     }
     off += count * 8;
     for (uint32_t i = 0; i < count; ++i) {
+      if (!keep[i]) continue;
       os::TriggerDat dat;
       const uint8_t* b = &all[off + i * 14];
       dat.st = Swap16(b); dat.st1 = Swap16(b + 2);
@@ -876,7 +885,10 @@ LevelCache& LoadLevel(int level) {
   }
   // map_buff is 39,424 cleared bytes in the original; pad so
   // edge/detect reads past the map return 0.
-  if (gLevel.mapA.size() < 39424) gLevel.mapA.resize(39424, 0);
+  if (gLevel.mapA.size() < 39424)
+    gLevel.mapA.resize(39424, 0);
+  else if (packLoaded)
+    gLevel.mapA.resize(gLevel.mapA.size() + 39424, 0);
   // Spawn/collision tables (detect size from the block sets).
   size_t maxOff = 0;
   for (size_t i = 0; i + 1 < gLevel.mapA.size(); i += 2)
@@ -885,6 +897,8 @@ LevelCache& LoadLevel(int level) {
     maxOff = std::max(maxOff, static_cast<size_t>(Swap16(&gLevel.mapB[i])));
   if (gLevel.spawn.defs.empty())
     gLevel.spawn = os::LoadSpawnTables(gRom, level, (maxOff >> 3) + 64);
+  else if (gLevel.spawn.detectTab.size() < (maxOff >> 3) + 64)
+    gLevel.spawn.detectTab.resize((maxOff >> 3) + 64, 0);
   gLevel.loaded = true;
   return gLevel;
 }
@@ -1035,7 +1049,8 @@ void LoadLevelTables(EnemyWorld& w) {
   w.blockBuffA = lv.blkA.data();
   const LevelDims dims = ReadLevelDims(gRom, w.levnum);
   w.mapWideBytes = dims.mapRowBytes;
-  if (lv.packDims) {
+  if (lv.packDims && (lv.packWide * 2 != w.mapWideBytes ||
+                      lv.packDeep * 2 != w.mapDeep)) {
     // Editor-resized map: dims and scroll limits follow the
     // pack (limit formulas from CLIFHANG.S rlim/blim macros).
     w.mapWideBytes = static_cast<int16_t>(lv.packWide * 2);

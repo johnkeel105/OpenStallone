@@ -296,3 +296,26 @@ confirmed 15 further mismatches; fixed:
   at three spawn sites.
 - nrndnum byte reads used the low byte; 68k byte access
   reads the high byte.
+
+## P-41 — fourth source audit sweep (2026-11-29)
+
+Ten further confirmed mismatches; fixed:
+
+- Demo exits hung: P-40's WaitFade only pumps frames and
+  the vblank fluff path never steps the fade in game
+  context. Demo exits now loop wait_frm + fade_routs like
+  the original .fl/.aac.
+- Player death through plr_hurt ran mod_feet; dead_fin
+  returns N clear, so control takes scrolly2.
+- Sound-off audio top-up advanced GEMS ~7x too fast;
+  top-up now applies only when samples will be queued.
+- Fluff palette fades/cycles presented one frame early;
+  pal1 is snapshotted at the vblank CRAM blit point.
+- Pack paths: detect table padded to ROM-loader size;
+  stored spawn terminators stripped so later spawns are
+  not stranded; oversized pack maps get the cleared
+  margin; ROM-sized packs keep the ROM scroll limits.
+- Options ini read/write paths could diverge; one
+  resolved path now serves both.
+- Dynamite spawn wrote the z-speed block on the chopper
+  path, where the source skips .s1.

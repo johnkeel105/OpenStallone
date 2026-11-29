@@ -1142,6 +1142,17 @@ void Kluge2(EnemyWorld& w) {
 // .ac (MAIN.S:337-354): shared demo exit — skip the logos,
 // restore the button config, fade out, then either queue the
 // next demo or, after the fourth, full-restart with logos.
+// .fl/.aac (MAIN.S:326-347): wait_frm + fade_routs until
+// faded. The fluff WaitFade only pumps frames and relies on
+// the vblank fluff path, which never steps the fade in game
+// context — demo exits would hang.
+void DemoFadeWait(EnemyWorld& w) {
+  while (!w.fadedFlg) {
+    WaitFrame(w);
+    FadeRouts(w);
+  }
+}
+
 MainFlow DemoExit(EnemyWorld& w) {
   w.skipLogos = 0xFF;
   w.buttonA = w.sButtonA;
@@ -1149,7 +1160,7 @@ MainFlow DemoExit(EnemyWorld& w) {
   w.buttonC = w.sButtonC;
   DarkFader(w);
   KillSfx(w);
-  WaitFade(w);
+  DemoFadeWait(w);
   w.demoMode = false;
   if (w.demoDex == 4) {  // .ab
     w.skipLogos = 0;
@@ -1188,7 +1199,7 @@ MainFlow PlayRecordDemo(EnemyWorld& w) {
       // Stream exhausted: black out, wait for the fade, then
       // queue the next demo (MAIN.S:324-334).
       DarkFader(w);
-      WaitFade(w);
+      DemoFadeWait(w);
       w.demoDex = static_cast<uint8_t>(w.demoDex + 1);
       return DemoExit(w);
     }
@@ -1527,6 +1538,10 @@ void VBlankService(EnemyWorld& w) {
     }
     Randy(w);
   }
+  // CRAM blit point (MAIN.S:1492-1497): pal1 reaches the
+  // display before the fluff fade/cycle below, so fluff
+  // palette changes present next frame, not this one.
+  for (int i = 0; i < 64; ++i) w.pal1Cram[i] = w.pal1[i];
   if (w.fluffFlag != 0) {
     FadeRouts(w);
     if (w.fadedFlg) ColCycle(w);
