@@ -417,6 +417,7 @@ struct EnemyWorld {
   // the top RAM block (NOT in either tidy clear range).
   uint8_t difficulty = 0;    // difficulty (options byte)
   bool soundOn = true;       // port options page: sound on/off
+  bool forceDemo = false;    // port test hook: --demo
                              // (no original counterpart; the
                              // shell silences output when off)
   uint8_t continues = 0;     // continues

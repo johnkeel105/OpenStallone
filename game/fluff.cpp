@@ -435,7 +435,7 @@ TitleExit Intro(EnemyWorld& w) {
   w.dJoy1 = 0;
   w.demoMode = false;
 
-  w.demoTimeout = 10 * kHz5060;
+  w.demoTimeout = w.forceDemo ? 1 : 10 * kHz5060;
   bool inOptions = false;
   int optSelect = 0;
   bool inLevelSelect = false;

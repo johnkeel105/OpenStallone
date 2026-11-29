@@ -159,6 +159,7 @@ SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gTexture = nullptr;
 bool gHeadless = false;
 bool gAudioLog = false;
+bool gForceDemo = false;
 std::string gCaptureDir;
 int gCaptureEvery = 0;
 
@@ -1267,6 +1268,8 @@ int main(int argc, char** argv) {
       headlessFrames = std::atoi(argv[++i]);
     } else if (a == "--dump" && i + 1 < argc) {
       dumpPath = argv[++i];
+    } else if (a == "--demo") {
+      gForceDemo = true;
     } else if (a == "--audio-log") {
       gAudioLog = true;
     } else if (a == "--capture" && i + 2 < argc) {
@@ -1364,6 +1367,7 @@ int main(int argc, char** argv) {
   // the game; the attract demo and full restarts loop here.
   while (!gQuit) {
     if (trace) std::fprintf(stderr, "[trace] intro...\n");
+    world.forceDemo = gForceDemo;
     const os::TitleExit exit = os::Intro(world);
     if (trace) std::fprintf(stderr, "[trace] intro done %d\n", static_cast<int>(exit));
     if (gQuit) break;
