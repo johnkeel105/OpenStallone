@@ -49,6 +49,7 @@ struct LevelData {
   std::array<uint8_t, 128> paletteBytes{};
   int mapBlocksWide = 32;
   int mapBlocksDeep = 16;
+  os::SpawnTables spawn;
   bool dirty = false;
 };
 
@@ -75,6 +76,12 @@ bool LoadFromRom(const os::RomImage& rom, int level, LevelData& out) {
   const os::LevelDims dims = os::ReadLevelDims(rom, level);
   out.mapBlocksWide = dims.mapBlocksWide;
   out.mapBlocksDeep = dims.mapBlocksDeep;
+  size_t maxOff = 0;
+  for (size_t i = 0; i + 1 < out.mapA.size(); i += 2)
+    maxOff = std::max(maxOff, static_cast<size_t>(BE16(&out.mapA[i])));
+  for (size_t i = 0; i + 1 < out.mapB.size(); i += 2)
+    maxOff = std::max(maxOff, static_cast<size_t>(BE16(&out.mapB[i])));
+  out.spawn = os::LoadSpawnTables(rom, level, (maxOff >> 3) + 64);
   const uint32_t palAddr = rom.Read32(kAddrPalVector + 4 * level);
   if (palAddr + 128 <= rom.Data().size())
     std::memcpy(out.paletteBytes.data(), rom.Data().data() + palAddr, 128);
@@ -101,7 +108,7 @@ bool SavePack(const LevelData& d) {
     std::fwrite(b, 1, 4, f);
   };
   std::fwrite("OSLV", 1, 4, f);
-  u32(1);
+  u32(2);
   u32(static_cast<uint32_t>(d.level));
   u32(static_cast<uint32_t>(d.mapBlocksWide));
   u32(static_cast<uint32_t>(d.mapBlocksDeep));
@@ -110,6 +117,31 @@ bool SavePack(const LevelData& d) {
   for (const auto* b : blobs) u32(static_cast<uint32_t>(b->size()));
   for (const auto* b : blobs) std::fwrite(b->data(), 1, b->size(), f);
   std::fwrite(d.paletteBytes.data(), 1, 128, f);
+  // Spawn tables (v2): count, defs (8 bytes BE each), dats
+  // (14 bytes BE each), detect table.
+  u32(static_cast<uint32_t>(d.spawn.defs.size()));
+  for (const auto& def : d.spawn.defs) {
+    uint8_t b[8];
+    b[0] = static_cast<uint8_t>(def.pal);
+    b[1] = def.typ;
+    PutBE16(b + 2, static_cast<uint16_t>(def.x));
+    PutBE16(b + 4, static_cast<uint16_t>(def.y));
+    b[6] = def.nrg;
+    b[7] = def.varia;
+    std::fwrite(b, 1, 8, f);
+  }
+  for (const auto& dat : d.spawn.dats) {
+    uint8_t b[14];
+    PutBE16(b, dat.st);
+    PutBE16(b + 2, dat.st1);
+    PutBE16(b + 4, dat.st2);
+    PutBE16(b + 6, dat.ram);
+    b[8] = dat.tmp1; b[9] = dat.tmp1a; b[10] = dat.tmp2;
+    b[11] = dat.tmp2a; b[12] = dat.tmp3; b[13] = dat.tmp3a;
+    std::fwrite(b, 1, 14, f);
+  }
+  u32(static_cast<uint32_t>(d.spawn.detectTab.size()));
+  std::fwrite(d.spawn.detectTab.data(), 1, d.spawn.detectTab.size(), f);
   std::fclose(f);
   return true;
 }
@@ -146,6 +178,39 @@ bool LoadPack(int level, LevelData& out) {
   }
   if (off + 128 > all.size()) return false;
   std::memcpy(out.paletteBytes.data(), all.data() + off, 128);
+  off += 128;
+  if (u32(4) >= 2 && off + 4 <= all.size()) {
+    const uint32_t count = u32(off);
+    off += 4;
+    if (off + count * 8 + count * 14 + 4 > all.size()) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+      os::TriggerDef def;
+      const uint8_t* b = &all[off + i * 8];
+      def.pal = static_cast<int8_t>(b[0]);
+      def.typ = b[1];
+      def.x = static_cast<int16_t>(BE16(b + 2));
+      def.y = static_cast<int16_t>(BE16(b + 4));
+      def.nrg = b[6];
+      def.varia = b[7];
+      out.spawn.defs.push_back(def);
+    }
+    off += count * 8;
+    for (uint32_t i = 0; i < count; ++i) {
+      os::TriggerDat dat;
+      const uint8_t* b = &all[off + i * 14];
+      dat.st = BE16(b); dat.st1 = BE16(b + 2);
+      dat.st2 = BE16(b + 4); dat.ram = BE16(b + 6);
+      dat.tmp1 = b[8]; dat.tmp1a = b[9]; dat.tmp2 = b[10];
+      dat.tmp2a = b[11]; dat.tmp3 = b[12]; dat.tmp3a = b[13];
+      out.spawn.dats.push_back(dat);
+    }
+    off += count * 14;
+    const uint32_t detSize = u32(off);
+    off += 4;
+    if (off + detSize > all.size()) return false;
+    out.spawn.detectTab.assign(all.begin() + off,
+                               all.begin() + off + detSize);
+  }
   return true;
 }
 
@@ -166,6 +231,10 @@ struct Editor {
   LevelData data;
   int plane = 0;            // 0 = A (foreground), 1 = B
   bool tileMode = false;
+  bool enemyMode = false;
+  int selSpawn = -1;        // selected spawn index
+  int selType = -1;         // selected enemy type to place
+  bool draggingSpawn = false;
   int selBlock = 0;
   int selTile = 0;
   int selQuad = 0;          // quadrant of selBlock in tile mode
@@ -262,6 +331,56 @@ struct Editor {
     data.dirty = true;
   }
 
+  // Distinct spawn types present in the level, in order.
+  std::vector<int> SpawnTypes() {
+    std::vector<int> types;
+    for (const auto& d : data.spawn.defs)
+      if (std::find(types.begin(), types.end(), d.typ) == types.end())
+        types.push_back(d.typ);
+    return types;
+  }
+
+  int SpawnAtBlock(int bx, int by) {
+    for (int i = 0; i < static_cast<int>(data.spawn.defs.size()); ++i) {
+      const auto& d = data.spawn.defs[i];
+      if (d.x / 16 == bx && d.y / 16 == by) return i;
+    }
+    return -1;
+  }
+
+  // Place a clone of the first spawn of the selected type
+  // at a block, inserted in x order so the game's trigger
+  // walk reaches it in sequence.
+  void PlaceSpawn(int bx, int by) {
+    if (selType < 0) return;
+    int src = -1;
+    for (int i = 0; i < static_cast<int>(data.spawn.defs.size()); ++i)
+      if (data.spawn.defs[i].typ == selType) { src = i; break; }
+    if (src < 0) return;
+    os::TriggerDef def = data.spawn.defs[src];
+    os::TriggerDat dat = src < static_cast<int>(data.spawn.dats.size())
+                             ? data.spawn.dats[src]
+                             : os::TriggerDat{};
+    def.x = static_cast<int16_t>(bx * 16);
+    def.y = static_cast<int16_t>(by * 16);
+    size_t at = data.spawn.defs.size();
+    for (size_t i = 0; i < data.spawn.defs.size(); ++i)
+      if (data.spawn.defs[i].x > def.x) { at = i; break; }
+    data.spawn.defs.insert(data.spawn.defs.begin() + at, def);
+    data.spawn.dats.insert(data.spawn.dats.begin() + at, dat);
+    selSpawn = static_cast<int>(at);
+    data.dirty = true;
+  }
+
+  void DeleteSpawn(int i) {
+    if (i < 0 || i >= static_cast<int>(data.spawn.defs.size())) return;
+    data.spawn.defs.erase(data.spawn.defs.begin() + i);
+    if (i < static_cast<int>(data.spawn.dats.size()))
+      data.spawn.dats.erase(data.spawn.dats.begin() + i);
+    selSpawn = -1;
+    data.dirty = true;
+  }
+
   void ToggleQuadFlip(bool horiz) {
     auto& blk = Blk();
     if (selBlock < 0 || selBlock >= BlockCount()) return;
@@ -293,7 +412,9 @@ void Render(Editor& e) {
   std::snprintf(title, sizeof(title),
                 "Level %d  Plane %s  %s  Block %d/%d  Tile %d/%d  %s%s",
                 e.data.level, e.plane == 0 ? "A" : "B",
-                e.tileMode ? "TILE MODE" : "PAINT MODE", e.selBlock,
+                e.enemyMode ? "ENEMY MODE"
+                            : (e.tileMode ? "TILE MODE" : "PAINT MODE"),
+                e.selBlock,
                 e.BlockCount() - 1, e.selTile, e.TileCount() - 1,
                 e.status.c_str(), e.data.dirty ? "  *unsaved*" : "");
   DrawText(e, 8, 8, title);
@@ -302,7 +423,7 @@ void Render(Editor& e) {
            "1/2 plane  T tile mode  Ctrl+S save  [ ] level  G grid  +/- zoom");
   DrawText(e, 8, 40,
            "Tile mode: click tile, click block quadrant to assign; B bank, "
-           "H/V flip. Arrows scroll map, wheel scrolls palette/map.");
+           "H/V flip. E enemy mode: click place, drag move, Del delete.");
 
   // Selected block preview (also the quadrant picker).
   DrawText(e, 8, kTopY, "Selected block:");
@@ -319,15 +440,46 @@ void Render(Editor& e) {
                 (qn >> 12) & 1 ? " V" : "");
   DrawText(e, 84, kTopY + 16, qb);
   DrawText(e, 84, kTopY + 32,
-           e.tileMode ? "Palette: TILES" : "Palette: BLOCKS");
+           e.enemyMode ? "Palette: ENEMY TYPES"
+                       : (e.tileMode ? "Palette: TILES"
+                                     : "Palette: BLOCKS"));
+  if (e.enemyMode) {
+    char eb[160];
+    if (e.selSpawn >= 0 &&
+        e.selSpawn < static_cast<int>(e.data.spawn.defs.size())) {
+      const auto& d = e.data.spawn.defs[e.selSpawn];
+      std::snprintf(eb, sizeof(eb),
+                    "spawn %d type %d nrg %d varia %d at %d,%d",
+                    e.selSpawn, d.typ, d.nrg, d.varia, d.x, d.y);
+    } else {
+      std::snprintf(eb, sizeof(eb), "%d spawns; type %d selected",
+                    static_cast<int>(e.data.spawn.defs.size()),
+                    e.selType);
+    }
+    DrawText(e, 84, kTopY + 48, eb);
+  }
 
   // Palette: blocks (32px) or tiles (16px), 8 per row.
   const int palY = kTopY + 92;
+  if (e.enemyMode) {
+    const auto types = e.SpawnTypes();
+    for (int i = 0; i < static_cast<int>(types.size()); ++i) {
+      const int y = palY + i * 16;
+      if (y > kWinH - 24) break;
+      int count = 0;
+      for (const auto& d : e.data.spawn.defs)
+        if (d.typ == types[i]) count++;
+      char tb[64];
+      std::snprintf(tb, sizeof(tb), "%s type %d  x%d",
+                    types[i] == e.selType ? ">" : " ", types[i], count);
+      DrawText(e, 8, y, tb);
+    }
+  }
   const int cell = e.tileMode ? 16 : 32;
   const int perRow = e.tileMode ? 16 : 8;
   const int count = e.tileMode ? e.TileCount() : e.BlockCount();
   const int rowsVisible = (kWinH - palY - 8) / cell;
-  for (int i = 0; i < count; ++i) {
+  for (int i = 0; !e.enemyMode && i < count; ++i) {
     const int row = i / perRow - e.palScroll;
     if (row < 0 || row >= rowsVisible) continue;
     const int x = kPalX + 8 + (i % perRow) * cell;
@@ -363,6 +515,28 @@ void Render(Editor& e) {
       }
     }
   }
+  if (e.enemyMode) {
+    for (int i = 0; i < static_cast<int>(e.data.spawn.defs.size());
+         ++i) {
+      const auto& d = e.data.spawn.defs[i];
+      const int bx = d.x / 16 - e.scrollX;
+      const int by = d.y / 16 - e.scrollY;
+      if (bx < 0 || by < 0 || bx >= cols || by >= rows) continue;
+      const int x = kMapX + bx * bs;
+      const int y = kTopY + by * bs;
+      const bool sel = i == e.selSpawn;
+      SDL_SetRenderDrawColor(e.ren, sel ? 255 : 230, sel ? 220 : 60,
+                             60, 255);
+      SDL_FRect rc{static_cast<float>(x + bs / 4),
+                   static_cast<float>(y + bs / 4),
+                   static_cast<float>(bs / 2),
+                   static_cast<float>(bs / 2)};
+      SDL_RenderFillRect(e.ren, &rc);
+      char nb[16];
+      std::snprintf(nb, sizeof(nb), "%d", d.typ);
+      DrawText(e, x + 2, y + 2, nb);
+    }
+  }
   SDL_RenderPresent(e.ren);
 }
 
@@ -383,6 +557,13 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
   }
   // Palette.
   const int palY = kTopY + 92;
+  if (e.enemyMode && mx >= kPalX && mx < kPalX + kPalW && my >= palY) {
+    const auto types = e.SpawnTypes();
+    const int idx = (my - palY) / 16;
+    if (idx >= 0 && idx < static_cast<int>(types.size()))
+      e.selType = types[idx];
+    return;
+  }
   if (mx >= kPalX && mx < kPalX + kPalW && my >= palY) {
     const int cell = e.tileMode ? 16 : 32;
     const int perRow = e.tileMode ? 16 : 8;
@@ -400,6 +581,18 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
   // Map.
   int bx, by;
   if (MouseToMap(e, mx, my, bx, by)) {
+    if (e.enemyMode) {
+      const int hit = e.SpawnAtBlock(bx, by);
+      if (right) {
+        if (hit >= 0) e.DeleteSpawn(hit);
+      } else if (hit >= 0) {
+        e.selSpawn = hit;
+        e.draggingSpawn = true;
+      } else {
+        e.PlaceSpawn(bx, by);
+      }
+      return;
+    }
     if (right) {
       const int b = e.MapBlockAt(bx, by);
       if (b >= 0) e.selBlock = b;
@@ -413,6 +606,10 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
 void LoadLevel(Editor& e, int level) {
   LevelData d;
   if (LoadPack(level, d)) {
+    if (d.spawn.defs.empty()) {
+      LevelData romData;
+      if (LoadFromRom(e.rom, level, romData)) d.spawn = romData.spawn;
+    }
     e.data = d;
     e.status = "loaded pack";
   } else if (LoadFromRom(e.rom, level, d)) {
@@ -460,7 +657,15 @@ int SelfTest(const char* romPath) {
   const bool ok = back.mapA == d.mapA && back.blkA == d.blkA &&
                   back.patA == d.patA && back.mapB == d.mapB &&
                   back.paletteBytes == d.paletteBytes &&
-                  back.mapBlocksWide == d.mapBlocksWide;
+                  back.mapBlocksWide == d.mapBlocksWide &&
+                  back.spawn.defs.size() == d.spawn.defs.size() &&
+                  back.spawn.dats.size() == d.spawn.dats.size() &&
+                  back.spawn.detectTab == d.spawn.detectTab &&
+                  (d.spawn.defs.empty() ||
+                   (back.spawn.defs[0].x == d.spawn.defs[0].x &&
+                    back.spawn.defs[0].typ == d.spawn.defs[0].typ));
+  std::printf("selftest: spawns=%d\n",
+              static_cast<int>(d.spawn.defs.size()));
   std::printf("selftest: pack round-trip %s\n", ok ? "OK" : "MISMATCH");
   return ok ? 0 : 1;
 }
@@ -469,6 +674,8 @@ int SelfTest(const char* romPath) {
 
 int main(int argc, char** argv) {
   std::string romPath = "Cliffhanger (USA).md";
+  std::string shotPath;
+  bool startEnemy = false;
   int startLevel = 0;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
@@ -476,7 +683,11 @@ int main(int argc, char** argv) {
       const char* rom = i + 1 < argc ? argv[i + 1] : romPath.c_str();
       return SelfTest(rom);
     }
-    if (a.rfind("--level=", 0) == 0)
+    if (a == "--screenshot" && i + 1 < argc)
+      shotPath = argv[++i];
+    else if (a == "--enemy")
+      startEnemy = true;
+    else if (a.rfind("--level=", 0) == 0)
       startLevel = std::atoi(a.c_str() + 8);
     else if (!a.empty() && a[0] != '-')
       romPath = a;
@@ -493,6 +704,21 @@ int main(int argc, char** argv) {
   e.ren = SDL_CreateRenderer(e.win, nullptr);
   if (!e.win || !e.ren) return 1;
   LoadLevel(e, startLevel);
+  if (startEnemy) {
+    e.enemyMode = true;
+    const auto types = e.SpawnTypes();
+    if (!types.empty()) e.selType = types[0];
+  }
+
+  if (!shotPath.empty()) {
+    Render(e);
+    SDL_Surface* surf = SDL_RenderReadPixels(e.ren, nullptr);
+    if (surf) {
+      SDL_SaveBMP(surf, shotPath.c_str());
+      SDL_DestroySurface(surf);
+    }
+    return surf ? 0 : 1;
+  }
 
   bool quit = false;
   while (!quit) {
@@ -504,7 +730,21 @@ int main(int argc, char** argv) {
                     static_cast<int>(ev.button.y),
                     ev.button.button == SDL_BUTTON_RIGHT);
       }
-      if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) e.painting = false;
+      if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+        e.painting = false;
+        e.draggingSpawn = false;
+      }
+      if (ev.type == SDL_EVENT_MOUSE_MOTION && e.draggingSpawn &&
+          e.selSpawn >= 0) {
+        int bx, by;
+        if (MouseToMap(e, static_cast<int>(ev.motion.x),
+                       static_cast<int>(ev.motion.y), bx, by)) {
+          auto& d = e.data.spawn.defs[e.selSpawn];
+          d.x = static_cast<int16_t>(bx * 16);
+          d.y = static_cast<int16_t>(by * 16);
+          e.data.dirty = true;
+        }
+      }
       if (ev.type == SDL_EVENT_MOUSE_MOTION && e.painting) {
         int bx, by;
         if (MouseToMap(e, static_cast<int>(ev.motion.x),
@@ -528,6 +768,18 @@ int main(int argc, char** argv) {
         if (k == SDLK_2) e.plane = 1;
         if (k == SDLK_TAB) e.plane = 1 - e.plane;
         if (k == SDLK_T) e.tileMode = !e.tileMode;
+        if (k == SDLK_E) {
+          e.enemyMode = !e.enemyMode;
+          if (e.enemyMode && e.selType < 0) {
+            const auto types = e.SpawnTypes();
+            if (!types.empty()) e.selType = types[0];
+          }
+        }
+        if (k == SDLK_DELETE && e.enemyMode) e.DeleteSpawn(e.selSpawn);
+        if (k == SDLK_Q && e.enemyMode && e.selSpawn >= 0)
+          e.data.spawn.defs[e.selSpawn].nrg--;
+        if (k == SDLK_W && e.enemyMode && e.selSpawn >= 0)
+          e.data.spawn.defs[e.selSpawn].nrg++;
         if (k == SDLK_G) e.grid = !e.grid;
         if (k == SDLK_B && e.tileMode) e.CycleQuadBank();
         if (k == SDLK_H && e.tileMode) e.ToggleQuadFlip(true);

@@ -541,6 +541,39 @@ bool LoadLevelPack(int level) {
   std::memcpy(gLevel.paletteBytes.data(), all.data() + off, 128);
   for (int i = 0; i < 64; ++i)
     gLevel.palettes[i] = Swap16(&gLevel.paletteBytes[2 * i]);
+  off += 128;
+  if (u32(4) >= 2 && off + 4 <= all.size()) {
+    const uint32_t count = u32(off);
+    off += 4;
+    if (off + count * 8 + count * 14 + 4 > all.size()) return false;
+    for (uint32_t i = 0; i < count; ++i) {
+      os::TriggerDef def;
+      const uint8_t* b = &all[off + i * 8];
+      def.pal = static_cast<int8_t>(b[0]);
+      def.typ = b[1];
+      def.x = static_cast<int16_t>(Swap16(b + 2));
+      def.y = static_cast<int16_t>(Swap16(b + 4));
+      def.nrg = b[6];
+      def.varia = b[7];
+      gLevel.spawn.defs.push_back(def);
+    }
+    off += count * 8;
+    for (uint32_t i = 0; i < count; ++i) {
+      os::TriggerDat dat;
+      const uint8_t* b = &all[off + i * 14];
+      dat.st = Swap16(b); dat.st1 = Swap16(b + 2);
+      dat.st2 = Swap16(b + 4); dat.ram = Swap16(b + 6);
+      dat.tmp1 = b[8]; dat.tmp1a = b[9]; dat.tmp2 = b[10];
+      dat.tmp2a = b[11]; dat.tmp3 = b[12]; dat.tmp3a = b[13];
+      gLevel.spawn.dats.push_back(dat);
+    }
+    off += count * 14;
+    const uint32_t detSize = u32(off);
+    off += 4;
+    if (off + detSize > all.size()) return false;
+    gLevel.spawn.detectTab.assign(all.begin() + off,
+                                  all.begin() + off + detSize);
+  }
   std::printf("OpenStallone: level %d art override from %s\n", level,
               path);
   return true;
@@ -582,7 +615,8 @@ LevelCache& LoadLevel(int level) {
     maxOff = std::max(maxOff, static_cast<size_t>(Swap16(&gLevel.mapA[i])));
   for (size_t i = 0; i + 1 < gLevel.mapB.size(); i += 2)
     maxOff = std::max(maxOff, static_cast<size_t>(Swap16(&gLevel.mapB[i])));
-  gLevel.spawn = os::LoadSpawnTables(gRom, level, (maxOff >> 3) + 64);
+  if (gLevel.spawn.defs.empty())
+    gLevel.spawn = os::LoadSpawnTables(gRom, level, (maxOff >> 3) + 64);
   gLevel.loaded = true;
   return gLevel;
 }
