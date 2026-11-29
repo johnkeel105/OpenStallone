@@ -399,6 +399,10 @@ struct Editor {
     for (const auto& d : data.spawn.defs)
       if (std::find(types.begin(), types.end(), d.typ) == types.end())
         types.push_back(d.typ);
+    // Campfires are always placeable, even on levels whose
+    // ROM data has none.
+    if (std::find(types.begin(), types.end(), 24) == types.end())
+      types.push_back(24);
     return types;
   }
 
@@ -418,11 +422,19 @@ struct Editor {
     int src = -1;
     for (int i = 0; i < static_cast<int>(data.spawn.defs.size()); ++i)
       if (data.spawn.defs[i].typ == selType) { src = i; break; }
-    if (src < 0) return;
-    os::TriggerDef def = data.spawn.defs[src];
-    os::TriggerDat dat = src < static_cast<int>(data.spawn.dats.size())
-                             ? data.spawn.dats[src]
-                             : os::TriggerDat{};
+    os::TriggerDef def{};
+    os::TriggerDat dat{};
+    if (src >= 0) {
+      def = data.spawn.defs[src];
+      if (src < static_cast<int>(data.spawn.dats.size()))
+        dat = data.spawn.dats[src];
+    } else if (selType == 24) {
+      // Campfire: no source spawn needed — a lit fire is a
+      // zeroed def/dat (varia 0 = burning).
+      def.typ = 24;
+    } else {
+      return;
+    }
     def.x = static_cast<int16_t>(bx * 16);
     def.y = static_cast<int16_t>(by * 16);
     // Clear the unique-id gate (dat.st2 low nibble): a clone
@@ -621,6 +633,7 @@ const char* TypeName(int t) {
     case 14: return "Knifeman"; case 16: return "Rockman";
     case 19: return "Uziman"; case 21: return "Enemy";
     case 22: return "Knifeman 2"; case 23: return "Avalanche";
+    case 24: return "Campfire";
     case 25: return "Strongman"; case 26: return "Boxer";
     case 27: return "Judo"; case 29: return "Qualen (boss)";
     case 30: return "Travers"; case 31: return "Rifleman 2";
