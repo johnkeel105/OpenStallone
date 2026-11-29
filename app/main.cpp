@@ -321,39 +321,10 @@ void Present() {
   const int width = gFx.DisplayWidth();
   const uint8_t* frame = gFx.FrameData();
   // Invincibility flicker: the original toggles the player's
-  // Null bit every frame, which on a CRT read as a translucent
-  // blur; on a sample-and-hold display it reads as the player
-  // (and his punches) vanishing on alternate frames. Tyler's
-  // call (2026-11-29): Gabe dies and respawns like the other
-  // guys — solid, the way knocked-out enemies lie and get
-  // back up. So when the flicker phase would hide him, render
-  // the visible phase instead; the sprite list is rebuilt with
-  // the Null bit flipped, then restored so the game state and
-  // the framebuffer dumps keep the true phase.
-  if (w.invincible > 0 && w.plr >= 0 && w.fluffFlag == 0 &&
-      (w.ob.stat[w.plr] & (1 << 7)) != 0) {
-    auto flipNull = [&]() {
-      auto& stat = w.ob.stat[w.plr];
-      stat = static_cast<uint16_t>(stat ^ (1 << 7));
-      SortObs(w);
-      Shadows(w);
-      w.sprind = 0;
-      w.linker = 1;
-      Animater(w);
-      Sanimater(w);
-      uploadSprites();
-    };
-    flipNull();
-    gFx.Render();
-    frame = gFx.FrameData();
-    SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
-    SDL_RenderClear(gSdlRenderer);
-    SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
-    SDL_RenderPresent(gSdlRenderer);
-    flipNull();
-    gFx.Render();
-    return;
-  }
+  // Null bit every frame — Gabe flashes on the ground and
+  // after a respawn, the same flash his knocked-out enemies
+  // show before they come back (Tyler, 2026-11-29). Render
+  // the true phase: flash, then immediately back alive.
   SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
   SDL_RenderClear(gSdlRenderer);
   SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
