@@ -356,10 +356,15 @@ int main() {
     w16.ob.xpos[9] = 0x222;
     RunEnemyFrame(w16);  // init
     RunEnemyFrame(w16);  // script step
-    bool rock = false;
+    int rock = -1;
     for (int s = 0; s < 16; ++s)
-      if (w16.ob.type[s] == 39) rock = true;
-    assert(rock);
+      if (w16.ob.type[s] == 39) rock = s;
+    assert(rock >= 0);
+    const int y0 = w16.ob.ypos[rock];
+    RunEnemyFrame(w16);  // nr39 init
+    RunEnemyFrame(w16);  // falling, det box live
+    assert(w16.ob.ypos[rock] > y0);
+    assert(static_cast<int16_t>(w16.nme[rock].Word(nme_rec::kHitVal)) == -36);
   }
   // Strongman (boss agent): init state. Note the init
   // declares the ROCKMAN sprite type, as in the source.

@@ -93,7 +93,7 @@ void GemsPlayer::StartSong(int id) {
   if (id >= 0 && id < 128) CommandArg(16, static_cast<uint8_t>(id));
 }
 void GemsPlayer::StopSong(int id) {
-  if (id >= 0 && id < 128) CommandArg(18, static_cast<uint8_t>(id));
+  CommandArg(18, static_cast<uint8_t>(id));  // stdwrite emits the low byte
 }
 void GemsPlayer::PauseAll() { Command(12); }
 void GemsPlayer::ResumeAll() { Command(13); }

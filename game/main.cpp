@@ -274,7 +274,6 @@ void StartGame(EnemyWorld& w) {
   // .d1 setup.
   w.service = 0;
   SetGameRegs(w);
-  if (!w.demoMode) w.cheatLevnum = kStartLev;
   w.dJoy1 = 0;
   w.joy1 = 0;
   w.nmiPhase = 0;
@@ -1140,6 +1139,31 @@ void Kluge2(EnemyWorld& w) {
 // flow). In record mode (create_demo builds only — not the shipped
 // config): append the live pair to the stream. Returns DemoEnd when
 // the demo ended this frame; MainStep propagates it.
+// .ac (MAIN.S:337-354): shared demo exit — skip the logos,
+// restore the button config, fade out, then either queue the
+// next demo or, after the fourth, full-restart with logos.
+MainFlow DemoExit(EnemyWorld& w) {
+  w.skipLogos = 0xFF;
+  w.buttonA = w.sButtonA;
+  w.buttonB = w.sButtonB;
+  w.buttonC = w.sButtonC;
+  DarkFader(w);
+  KillSfx(w);
+  WaitFade(w);
+  w.demoMode = false;
+  if (w.demoDex == 4) {  // .ab
+    w.skipLogos = 0;
+    w.demoDex = 0;
+    w.segasonyFlg = 0xFF;
+    w.musicNumber = 0;
+    w.lastMusic = -1;
+    GemsStopAll(w);
+    return MainFlow::FullRestart;
+  }
+  w.demoDex = static_cast<uint8_t>(w.demoDex & 3);
+  return MainFlow::DemoEnd;
+}
+
 MainFlow PlayRecordDemo(EnemyWorld& w) {
   if (w.demoMode) {
     Joy1Read(w);
@@ -1149,15 +1173,8 @@ MainFlow PlayRecordDemo(EnemyWorld& w) {
     // Testing the stream's byte ends the demo on any Start
     // edge recorded in the demo data.
     if (w.fadedFlg && (w.dJoy1 & (1 << kJoyStart)) != 0) {
-      w.buttonA = w.sButtonA;
-      w.buttonB = w.sButtonB;
-      w.buttonC = w.sButtonC;
-      DarkFader(w);
-      KillSfx(w);
-      w.demoDex = static_cast<uint8_t>((w.demoDex + 1) & 3);
-      w.demoMode = false;
-      w.skipLogos = 0xFF;  // .ac: attract returns skip the logos
-      return MainFlow::DemoEnd;
+      w.demoDex = 0;  // .aa
+      return DemoExit(w);
     }
     if (w.recordDex < kRecordLen && w.demoData != nullptr) {
       // playrecord_demo reads the demo_data stream (ROM), not
@@ -1168,17 +1185,12 @@ MainFlow PlayRecordDemo(EnemyWorld& w) {
       w.recordDex = static_cast<uint16_t>(w.recordDex + 2);
     }
     if (w.recordDex >= kRecordLen) {
-      // Stream exhausted: the original blacks out, waits for
-      // the fade, and queues the next demo (MAIN.S:324-334).
-      w.buttonA = w.sButtonA;
-      w.buttonB = w.sButtonB;
-      w.buttonC = w.sButtonC;
+      // Stream exhausted: black out, wait for the fade, then
+      // queue the next demo (MAIN.S:324-334).
       DarkFader(w);
-      KillSfx(w);
-      w.demoDex = static_cast<uint8_t>((w.demoDex + 1) & 3);
-      w.demoMode = false;
-      w.skipLogos = 0xFF;  // .ac: attract returns skip the logos
-      return MainFlow::DemoEnd;
+      WaitFade(w);
+      w.demoDex = static_cast<uint8_t>(w.demoDex + 1);
+      return DemoExit(w);
     }
     return MainFlow::Normal;
   }
@@ -1260,6 +1272,8 @@ MainFlow ChangeLevel(EnemyWorld& w) {
     w.skipLogos = 0;
     w.musicNumber = 0;
     w.lastMusic = -1;
+    w.demoMode = false;  // my_restart clears work RAM
+    w.demoDex = 0;
     GemsStopAll(w);
     return MainFlow::FullRestart;
   }
@@ -1370,6 +1384,8 @@ MainFlow GameOverPhase(EnemyWorld& w) {
   w.skipLogos = 0;
   w.musicNumber = 0;
   w.lastMusic = -1;
+  w.demoMode = false;  // my_restart clears work RAM
+  w.demoDex = 0;
   GemsStopAll(w);
   return MainFlow::FullRestart;
 }
@@ -1393,12 +1409,6 @@ MainFlow MainStep(EnemyWorld& w) {
     w.linker = 1;
     Animater(w);
     Sanimater(w);
-    FadeRouts(w);  // dma_delay path still runs fades/cycles
-    if (w.fadedFlg) {
-      TstCycles(w);
-      ColCycle(w);
-      ColAnim(w);
-    }
     Kluge1(w);
     Kluge2(w);
     return MainFlow::Normal;
