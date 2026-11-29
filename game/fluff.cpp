@@ -17,6 +17,7 @@
 // This file ships as game/fluff.cpp.
 
 #include "game/enemies.h"
+#include "game/level_groups.h"
 
 #include <cstdint>
 
@@ -373,18 +374,29 @@ void PrntLevelSelectPage(EnemyWorld& w, int sel, int level) {
   };
   char buf[24];
   // Manual digits: Printer maps '0'-'9' to the font digits.
+  // Levels are shown as main-sublevel (the manual's seven
+  // story levels over the ROM's 15 map segments).
   buf[0] = ' ';
   buf[1] = ' ';
   buf[2] = ' ';
   const char* word = "LEVEL ";
   int p = 3;
   while (*word) buf[p++] = *word++;
-  const int n = level + 1;
-  if (n >= 10) buf[p++] = static_cast<char>('0' + n / 10);
-  buf[p++] = static_cast<char>('0' + n % 10);
+  buf[p++] = static_cast<char>('0' + MainLevelOf(level));
+  buf[p++] = '-';
+  buf[p++] = static_cast<char>('0' + SubLevelOf(level));
   buf[p] = '\0';
   Printer(w, 14, 9, base(0), buf);
   Printer(w, 16, 9, base(1), "   BACK");
+  char name[24];
+  name[0] = ' ';
+  name[1] = ' ';
+  name[2] = ' ';
+  const char* shortName = kMainLevelShort[MainLevelOf(level) - 1];
+  int q = 3;
+  while (*shortName && q < 19) name[q++] = *shortName++;
+  name[q] = '\0';
+  Printer(w, 18, 9, static_cast<uint16_t>(kTitOffset + kCp2), name);
 }
 
 // ----------------------------------------------------------------

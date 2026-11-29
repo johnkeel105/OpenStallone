@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "game/level_groups.h"
 #include "game/level_loader.h"
 #include "game/rom_image.h"
 #include "game/swd.h"
@@ -636,8 +637,12 @@ void Render(Editor& e) {
 
   char title[256];
   std::snprintf(title, sizeof(title),
-                "Level %d  Plane %s  %s  Block %d/%d  Tile %d/%d  %s%s",
-                e.data.level, e.plane == 0 ? "A" : "B",
+                "Main %d-%d %s (level %d)  Plane %s  %s  Block %d/%d  "
+                "Tile %d/%d  %s%s",
+                os::MainLevelOf(e.data.level),
+                os::SubLevelOf(e.data.level),
+                os::kMainLevelName[os::MainLevelOf(e.data.level) - 1],
+                e.data.level + 1, e.plane == 0 ? "A" : "B",
                 e.collisionMode
                     ? "COLLISION MODE"
                     : e.startMode
@@ -692,7 +697,9 @@ void Render(Editor& e) {
     const char* lines[] = {
         "OSE - Open Stallone Editor",
         "",
-        "What you are editing: one level. A level is a grid of blocks;",
+        "What you are editing: one sublevel. The game has 7 main",
+        "levels (the manual's story levels) made of 15 sublevels;",
+        "[ ] steps through sublevels. A sublevel is a grid of blocks;",
         "each block is four 8x8 tiles. Plane A is the foreground,",
         "plane B the background mountains.",
         "",
