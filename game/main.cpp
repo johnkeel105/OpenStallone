@@ -1107,12 +1107,32 @@ void Kluge2(EnemyWorld& w) {
 MainFlow PlayRecordDemo(EnemyWorld& w) {
   if (w.demoMode) {
     Joy1Read(w);
-    if (w.recordDex < kRecordLen) {
-      w.joy1 = w.recordRam[w.recordDex];
-      w.dJoy1 = w.recordRam[w.recordDex + 1];
+    // The Start-edge exit tests the LIVE pad's d_joy1, before
+    // the stream overwrites it (MAIN.S:315-318: joy1_read,
+    // then the faded/Start test, then the stream feed).
+    // Testing the stream's byte ends the demo on any Start
+    // edge recorded in the demo data.
+    if (w.fadedFlg && (w.dJoy1 & (1 << kJoyStart)) != 0) {
+      w.buttonA = w.sButtonA;
+      w.buttonB = w.sButtonB;
+      w.buttonC = w.sButtonC;
+      DarkFader(w);
+      KillSfx(w);
+      w.demoDex = static_cast<uint8_t>((w.demoDex + 1) & 3);
+      w.demoMode = false;
+      return MainFlow::DemoEnd;
+    }
+    if (w.recordDex < kRecordLen && w.demoData != nullptr) {
+      // playrecord_demo reads the demo_data stream (ROM), not
+      // record_ram — the RAM buffer is only the create_demo
+      // recording target.
+      w.joy1 = w.demoData[w.recordDex];
+      w.dJoy1 = w.demoData[w.recordDex + 1];
       w.recordDex = static_cast<uint16_t>(w.recordDex + 2);
     }
-    if (w.fadedFlg && (w.dJoy1 & (1 << kJoyStart)) != 0) {
+    if (w.recordDex >= kRecordLen) {
+      // Stream exhausted: the original blacks out, waits for
+      // the fade, and queues the next demo (MAIN.S:324-334).
       w.buttonA = w.sButtonA;
       w.buttonB = w.sButtonB;
       w.buttonC = w.sButtonC;
