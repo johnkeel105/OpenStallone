@@ -441,7 +441,7 @@ const ActorFn kActorRout[55] = {
     Nr36Bat,        // 37 nr36 bat
     Nr37Stalag,     // 38 nr37 stalagmite
     Nr38Rockgen,    // 39 nr38 rockfall generator
-    nullptr,        // 40 nr39 rockfall
+    Nr39Rockfall,   // 40 nr39 rockfall
     Nr40Chopper,    // 41 nr40 chopper boss
     Nr41Plank,      // 42 nr41 plank
     Nr42Ledge,      // 43 nr42 ledge
@@ -1350,7 +1350,9 @@ void SetUziBullet(EnemyWorld& w, int i) {
   SetHiByte(ob.tmp1[b], 0x38);
   ob.tmp2[b] = 0;
   if (ob.type[i] == static_cast<uint8_t>(ActorType::Travers)) {
-    SetHiByte(ob.stat2[b], 0x30);  // ob_stat2 hi byte (NMES.S set_uzi_bullet)
+    // Original bug: move.b #%00110000,ob_stat2(a0) writes
+    // slot 0's stat2 hi byte, not the bullet's.
+    SetHiByte(ob.stat2[0], 0x30);
   }
   if (ob.type[i] == static_cast<uint8_t>(ActorType::Travers) &&
       (t2 & 1) == 0) {
@@ -2701,7 +2703,7 @@ void SetDynstk(EnemyWorld& w, int i) {
   ob.higo[s] = 4;
   ob.ram[s] = ob.ram[i];
   NmeDetEndD0(w, s);
-  Get1stFrm(w, i);
+  Get1stFrm(w, s);
 }
 // dyn_throw: true while a throw is animating.
 bool DynThrow(EnemyWorld& w, int i) {
@@ -3465,7 +3467,7 @@ void Nr2Lift(EnemyWorld& w, int i) {
       case -2: {  // .swait1
         uint8_t d = static_cast<uint8_t>(p[d1 + 1]);
         if (d == 0)
-          d = static_cast<uint8_t>((w.nrndnum & 0x3f) | 0x10);
+          d = static_cast<uint8_t>((HiByte(w.nrndnum) & 0x3f) | 0x10);
         SetHiByte(ob.tmp3[i], d);
         return;
       }
@@ -3760,7 +3762,7 @@ void Nr36Bat(EnemyWorld& w, int i) {
     w.batsOn = true;
     ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8);
     ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - 0x14);
-    SetHiByte(ob.tmp3[i], static_cast<uint8_t>(w.nrndnum & 3));
+    SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(w.nrndnum) & 3));
     SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
     return;
   }
@@ -3828,7 +3830,7 @@ void RfSet(EnemyWorld& w, int i) {
   ob.stat1[s] = 0x0040;
   ob.stat2[s] = 0x0380;
   ob.ram[s] = 0;
-  Get1stFrm(w, i);
+  Get1stFrm(w, s);
   ob.type[s] = static_cast<uint8_t>(ActorType::Rockfall);
   ob.types[s] = static_cast<uint16_t>(ActorType::Rockfall);
 }
@@ -4017,12 +4019,12 @@ void Nr52Cflame(EnemyWorld& w, int i) {
                                : static_cast<int8_t>(w.chopNrg) <= 56 - 36;
     if (!trig) return;
     SetLoBit(ob.stat[i], obstat_a::Null, false);
-    GetFrm(w, i, w.nrndnum & 1);
+    GetFrm(w, i, HiByte(w.nrndnum) & 1);
     return;
   }
   SetLoByte(ob.tmp1[i], static_cast<uint8_t>((LoByte(ob.tmp1[i]) + 1) & 3));
   if (LoByte(ob.tmp1[i]) != 0) return;
-  GetFrm(w, i, w.nrndnum & 1);
+  GetFrm(w, i, HiByte(w.nrndnum) & 1);
 }
 
 // nr53: chopper glass shatter. Falls, accelerating
@@ -7800,7 +7802,7 @@ void SetDs2(EnemyWorld& w, int i, int arcWordBase) {
   ob.higo[s] = 4;
   ob.ram[s] = ob.ram[i];
   NmeDetEndD0(w, s);
-  Get1stFrm(w, i);
+  Get1stFrm(w, s);
 }
 
 // ---- nr25: strongman ----

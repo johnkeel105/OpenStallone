@@ -1001,17 +1001,18 @@ uint8_t PadReadRaw(EnemyWorld&, int port) {
   return gPadBits[port & 1];
 }
 void WaitFrame(EnemyWorld&) { PumpFrame(); }
-bool FrameDelay(EnemyWorld&, int frames) {
+bool FrameDelay(EnemyWorld& w, int frames) {
   // frame_delay (MAIN.S): dbra runs frames+1 waits and
-  // exits the frame Start is pressed.
+  // exits the frame Start is pressed. Tests joy1, which
+  // vblank does not refresh from the live pad in demo mode.
   for (int i = 0; i <= frames; ++i) {
     PumpFrame();
-    if ((gPadBits[0] & 0x80) != 0) return true;
+    if ((w.joy1 & 0x80) != 0) return true;
   }
   return false;
 }
 void FrameDelay2(EnemyWorld&, int frames) {
-  for (int i = 0; i < frames; ++i) PumpFrame();
+  for (int i = 0; i <= frames; ++i) PumpFrame();  // dbra
 }
 
 // (The front-end screen hooks — FluffScreen / ContinueScreen
@@ -1357,7 +1358,7 @@ const char* FluffText(EnemyWorld&, int textId) {
   return s.c_str();
 }
 const char* CreditText(EnemyWorld&, int index) {
-  if (index < 0 || index > 64) return nullptr;
+  if (index < 0) return nullptr;  // ROM null entry terminates
   const uint32_t addr = gRom.Read32(kAddrCreditVect + 4 * index);
   if (addr == 0 || addr >= gRom.Data().size()) return nullptr;
   const uint8_t* p = RomPtr(addr);

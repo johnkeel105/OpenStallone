@@ -259,3 +259,40 @@ mismatches; fixed:
 - Spin-kick stop bypassed the deferred stop_sfx1 slot.
 - Attract-demo start reset music state and restarted the
   title song; the demo path now leaves it playing.
+
+## P-40 — third source audit sweep (2026-11-29)
+
+A third sweep, including a regression audit of P-38/P-39,
+confirmed 15 further mismatches; fixed:
+
+- P-39's paused fades were wrong: the dma_delay path
+  branches past fade_routs/cycles, so pause freezes them
+  (P-39 block removed).
+- Travers bullet speed byte: the original writes slot 0's
+  stat2 hi byte (original bug), not the bullet's; the
+  port now reproduces the slot-0 write and Travers
+  bullets keep their faster x-speed.
+- Level Select always started at level 0 (StartGame reset
+  cheat_levnum after the menu set it).
+- Credits scroll stopped at entry 65 of 131.
+- Options page-2 FULL toggle was unreachable (page-1
+  difficulty handler had no page gate).
+- Demo exits: Start exit now zeroes demo_dex, exhaustion
+  increments unmasked and full-restarts after the fourth
+  demo with logos restored; both exits wait out the fade.
+  FullRestart clears demoMode/demoDex (my_restart clears
+  work RAM).
+- Continue accept tested the live pad; frame_delay tests
+  joy1, unrefreshed in demo mode.
+- Level Select name left a stale tail; five-second holds
+  ran one frame short (dbra); title/level menus applied
+  both directions same-frame.
+- StopSong dropped negative ids; stdwrite emits the low
+  byte.
+- Rockfall dispatch was dead (kActorRout[40] nullptr):
+  rockfalls never moved or collided. enemytest now
+  asserts movement and hit value.
+- Get1stFrm framed the caller instead of the new object
+  at three spawn sites.
+- nrndnum byte reads used the low byte; 68k byte access
+  reads the high byte.

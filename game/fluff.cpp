@@ -205,7 +205,7 @@ void SetFluffRegs(EnemyWorld& w) {
 // frame_delay2 whose holds ignore Start. Used for the
 // logo/legal loading screens so Enter skips them.
 void SkippableDelay(EnemyWorld& w, int frames) {
-  for (int f = 0; f < frames; ++f) {
+  for (int f = 0; f <= frames; ++f) {  // dbra: frames+1 waits
     WaitFrame(w);
     if ((w.dJoy1 & (1 << kJoyStart)) != 0) return;
   }
@@ -419,6 +419,7 @@ void PrntLevelSelectPage(EnemyWorld& w, int sel, int level) {
   const char* shortName = kMainLevelShort[MainLevelOf(level) - 1];
   int q = 3;
   while (*shortName && q < 19) name[q++] = *shortName++;
+  while (q < 19) name[q++] = ' ';  // clear any stale tail
   name[q] = '\0';
   Printer(w, 18, 9, static_cast<uint16_t>(kTitOffset + kCp2), name);
 }
@@ -577,7 +578,7 @@ TitleExit Intro(EnemyWorld& w) {
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
-      if (optSelect == 0) {
+      if (optPage == 0 && optSelect == 0) {
         if ((w.dJoy1 & (1 << kJoyLeft)) != 0) {  // .left
           w.demoTimeout = 10 * kHz5060;
           w.difficulty = w.difficulty == 0
@@ -631,7 +632,7 @@ TitleExit Intro(EnemyWorld& w) {
           levChoice = levChoice == 0 ? 14 : levChoice - 1;
           w.demoTimeout = 10 * kHz5060;
         }
-        if ((w.dJoy1 & (1 << kJoyRight)) != 0) {
+        else if ((w.dJoy1 & (1 << kJoyRight)) != 0) {
           levChoice = levChoice == 14 ? 0 : levChoice + 1;
           w.demoTimeout = 10 * kHz5060;
         }
@@ -646,7 +647,7 @@ TitleExit Intro(EnemyWorld& w) {
                                              : w.titSelect - 1);
       w.demoTimeout = 10 * kHz5060;
     }
-    if ((w.dJoy1 & (1 << kJoyDown)) != 0) {
+    else if ((w.dJoy1 & (1 << kJoyDown)) != 0) {
       w.titSelect = static_cast<uint8_t>(w.titSelect == 2
                                              ? 0
                                              : w.titSelect + 1);
