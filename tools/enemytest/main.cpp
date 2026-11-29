@@ -525,6 +525,30 @@ int main() {
     // record 0 (object 1's id nibble is 0): homez latched.
     assert(w25.nme[0].Byte(nme_rec::kHomeZ) == 0xff);
   }
+  // Difficulty health tiers: health above the original
+  // 56 must survive damage that would kill on Normal, and
+  // lethal damage still kills.
+  {
+    EnemyWorld w3;
+    SetOn(w3, 0, ActorType::Player);
+    w3.plr = 0;
+    w3.plrEnergy = 168;
+    w3.plrNrg = 168;
+    SubPlrNrg(w3, 57);  // lethal on Normal (56)
+    assert(w3.plrEnergy == 111);
+    assert(!HiBit(w3.ob.stat[0], obstat::Dead));
+    SubPlrNrg(w3, 200);
+    assert(w3.plrEnergy == 0);
+    assert(HiBit(w3.ob.stat[0], obstat::Dead));
+    EnemyWorld w4;
+    SetOn(w4, 0, ActorType::Player);
+    w4.plr = 0;
+    w4.plrEnergy = 56;
+    w4.plrNrg = 56;
+    SubPlrNrg(w4, 57);
+    assert(w4.plrEnergy == 0);
+    assert(HiBit(w4.ob.stat[0], obstat::Dead));
+  }
   std::printf("enemy smoke test: ALL PASS\n");
   return 0;
 }
