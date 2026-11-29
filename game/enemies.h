@@ -465,7 +465,8 @@ struct EnemyWorld {
   const uint16_t* fadePalette = nullptr;
   // Working palette: pal_v copies land here (game_palette), the
   // cyclers rotate it, set_palette derives pal1 from it.
-  uint16_t gamePalette[64]{};
+  uint16_t gamePalette[64]{};  // game_palette: fade source buffer
+  uint16_t pal1[64]{};  // pal1: live CRAM buffer blitted each vblank
   // Scroll/fx state.
   uint8_t fullScroll = 0;    // full_scroll
   uint8_t fluffFlag = 0;     // fluff_flag

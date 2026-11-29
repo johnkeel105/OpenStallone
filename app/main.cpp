@@ -230,14 +230,14 @@ std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
 EnemyWorld* gWorldPtr = nullptr;  // owned by main()
 
 void Present() {
-  // Palettes: pal1 (w.gamePalette) is the live CRAM buffer.
+  // Palettes: pal1 is the live CRAM buffer blitted each vblank.
   // fade_routs writes the scaled fade palette into it on
   // every step (see FadeRouts), and the game writes it
   // directly for palette cycling and boss swaps, so the
   // upload is a plain copy.
   EnemyWorld& w = *gWorldPtr;
   for (int bank = 0; bank < 4; ++bank)
-    gFx.SetPalette(bank, w.gamePalette + bank * 16);
+    gFx.SetPalette(bank, w.pal1 + bank * 16);
 
   // Scroll (sampling offsets). In game the display scrolls are
   // pix_x/y and pix_xb/yb. While the front end owns the screen
@@ -335,6 +335,21 @@ void Present() {
 bool WriteBmp(const char* path, const uint8_t* rgba, int width,
               int height);
 
+// Rebuild the playback stream on the default device. Used
+// when the device changes under us (headphones, driver
+// reset, device switch): SDL keeps the old stream bound to
+// a dead device and Puts keep succeeding into silence.
+void ReopenAudioStream() {
+  if (gAudioStream) SDL_DestroyAudioStream(gAudioStream);
+  SDL_AudioSpec spec{};
+  spec.format = SDL_AUDIO_S16;
+  spec.channels = 2;
+  spec.freq = openstallone::audio::YM2612::kNativeRate;
+  gAudioStream = SDL_OpenAudioDeviceStream(
+      SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+  if (gAudioStream) SDL_ResumeAudioStreamDevice(gAudioStream);
+}
+
 void PollInput() {
   if (gHeadless) {
     // Scripted attract-mode run: press Start once the title
@@ -346,6 +361,10 @@ void PollInput() {
   SDL_Event ev;
   while (SDL_PollEvent(&ev)) {
     if (ev.type == SDL_EVENT_QUIT) gQuit = true;
+    if ((ev.type == SDL_EVENT_AUDIO_DEVICE_ADDED ||
+         ev.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) &&
+        !ev.adevice.recording)
+      ReopenAudioStream();
     if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE)
       gQuit = true;
     if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F) {
@@ -414,6 +433,11 @@ void PumpFrame() {
         static int lastQueued = -1;
         static int stuckSamples = 0;
         if ((gPumpFrames % 60) == 0) {
+          if (SDL_GetAudioStreamDevice(gAudioStream) == 0) {
+            ReopenAudioStream();
+          } else if (SDL_AudioStreamDevicePaused(gAudioStream)) {
+            SDL_ResumeAudioStreamDevice(gAudioStream);
+          }
           const int queued = SDL_GetAudioStreamQueued(gAudioStream);
           const int halfSecond =
               openstallone::audio::YM2612::kNativeRate * 2;
@@ -426,16 +450,7 @@ void PumpFrame() {
             // regrowth past half a second counts as stuck
             // again.
             if (++stuckSamples >= 2) {
-              SDL_DestroyAudioStream(gAudioStream);
-              SDL_AudioSpec spec{};
-              spec.format = SDL_AUDIO_S16;
-              spec.channels = 2;
-              spec.freq = openstallone::audio::YM2612::kNativeRate;
-              gAudioStream = SDL_OpenAudioDeviceStream(
-                  SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
-                  nullptr);
-              if (gAudioStream)
-                SDL_ResumeAudioStreamDevice(gAudioStream);
+              ReopenAudioStream();
               stuckSamples = 0;
               lastQueued = -1;
             } else {
@@ -461,15 +476,7 @@ void PumpFrame() {
           // The device stream died (device change, driver
           // reset): rebuild it so sound recovers instead of
           // staying silent for the rest of the session.
-          SDL_DestroyAudioStream(gAudioStream);
-          SDL_AudioSpec spec{};
-          spec.format = SDL_AUDIO_S16;
-          spec.channels = 2;
-          spec.freq = openstallone::audio::YM2612::kNativeRate;
-          gAudioStream = SDL_OpenAudioDeviceStream(
-              SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
-              nullptr);
-          if (gAudioStream) SDL_ResumeAudioStreamDevice(gAudioStream);
+          ReopenAudioStream();
         }
       }
     }
@@ -568,32 +575,17 @@ void FadeRouts(EnemyWorld& w) {
     return;
   }
   // fade_routs writes the scaled fade_palette into pal1 (the
-  // live CRAM buffer, w.gamePalette) on every call while a
-  // fade is armed — 32 words while frame_flg is set, else 64
-  // (MAIN.S:2156) — including the completing call. Present()
-  // uploads pal1 as-is, so banks the fader does not touch keep
-  // their previous contents (the fluff frame machine relies
-  // on this: frame_palette copies the faded banks into the
-  // top half for the old picture's crossfade).
-  // fade_palette is its own buffer on hardware; the port's
-  // fadePalette sometimes aliases pal1 itself (StartGame's
-  // fade-in), where writing the scaled values back would
-  // re-scale them every step and collapse the palette to
-  // black. Snapshot the source when a fade arms and scale
-  // from the snapshot in that case.
-  static uint16_t fadeSnap[64];
-  static const uint16_t* fadeSnapSrc = nullptr;
-  const bool fadeArmed = w.blackinFlg || w.blackoutFlg || w.whiteinFlg ||
-                         w.whiteoutFlg;
-  if (fadeArmed && w.fadePalette != nullptr &&
-      (!fadeWasArmed || w.fadePalette != fadeSnapSrc))
-    for (int i = 0; i < 64; ++i) fadeSnap[i] = w.fadePalette[i];
-  fadeSnapSrc = w.fadePalette;
-  fadeWasArmed = fadeArmed;
+  // live CRAM buffer) on every call while a fade is armed --
+  // 32 words while frame_flg is set, else 64 (MAIN.S:2156) --
+  // including the completing call. pal1 is separate from
+  // game_palette (the fade source setup_palette reloads), so
+  // a resurrect setup never flashes the full palette before
+  // the fade-in's first write, and banks the fader does not
+  // touch keep their previous contents (the fluff frame
+  // machine relies on this for its crossfades).
   auto writePal1 = [&]() {
     if (w.fadePalette == nullptr) return;
-    const uint16_t* src =
-        w.fadePalette == w.gamePalette ? fadeSnap : w.fadePalette;
+    const uint16_t* src = w.fadePalette;
     const int count = w.frameFlg != 0 ? 32 : 64;
     for (int i = 0; i < count; ++i) {
       const uint16_t c = src[i];
@@ -603,7 +595,7 @@ void FadeRouts(EnemyWorld& w) {
       n0 = std::clamp(n0, 0, 0xE);
       n1 = std::clamp(n1, 0, 0xE);
       n2 = std::clamp(n2, 0, 0xE);
-      w.gamePalette[i] =
+      w.pal1[i] =
           static_cast<uint16_t>(n0 | (n1 << 4) | (n2 << 8));
     }
   };
@@ -892,11 +884,11 @@ void PrntAmmoc(EnemyWorld&) {
 }
 void SetKynettePalette(EnemyWorld& w) {
   for (int i = 0; i < 16; ++i)
-    w.gamePalette[48 + i] = gRom.Read16(kAddrKynPal + 2 * i);
+    w.pal1[48 + i] = gRom.Read16(kAddrKynPal + 2 * i);
 }
 void SetChopPalette(EnemyWorld& w, bool flash) {
   const uint16_t* pal = flash ? kChopPalF : kChopPal;
-  for (int i = 0; i < 16; ++i) w.gamePalette[16 + i] = pal[i];
+  for (int i = 0; i < 16; ++i) w.pal1[16 + i] = pal[i];
 }
 
 // ---- fluff.cpp hooks: planes, uploads, data ----
@@ -932,12 +924,12 @@ void CopyPal1ToPal3(EnemyWorld& w) {
   // copied into words 32-63 (banks 2-3), so the old picture
   // stamped in cp3 keeps the faded colours while the new one
   // fades up in cp1.
-  for (int i = 0; i < 32; ++i) w.gamePalette[32 + i] = w.gamePalette[i];
+  for (int i = 0; i < 32; ++i) w.pal1[32 + i] = w.pal1[i];
 }
 void FluffWritePalette(EnemyWorld& w, int firstColor,
                        const uint16_t* words, int count) {
   for (int i = 0; i < count && firstColor + i < 64; ++i)
-    w.gamePalette[firstColor + i] = words[i];
+    w.pal1[firstColor + i] = words[i];
 }
 void FluffUploadAsset(EnemyWorld& w, int assetId) {
   if (assetId == kFluffAssetFrameChr) {
