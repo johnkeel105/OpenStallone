@@ -903,8 +903,14 @@ void StopMusic(int id) {
   AudioLog(line);
   gPlayer.StopSong(id);
 }
-void GemsStopAll(EnemyWorld&) {
+void GemsStopAll(EnemyWorld& w) {
   AudioLog("music stop all");
+  // Stop-all means nothing is playing any more, so the
+  // dispatcher's last_music must not keep claiming the
+  // stopped song is current — otherwise a pending request
+  // for the same song (fluff 1 re-requesting fluff_m after
+  // its stop-all) compares equal and never restarts.
+  w.lastMusic = -1;
   gPlayer.StopAll();
 }
 void GemsPauseAll(EnemyWorld&) {
