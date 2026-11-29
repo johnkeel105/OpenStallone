@@ -61,6 +61,7 @@ class YM2612 {
     uint32_t phase = 0;            // 20-bit phase accumulator
     int32_t phaseInc = 0;
     int32_t egLevel = 1023;        // attenuation 0..1023 (+SSG range)
+    float egFrac = 0.0f;           // fractional EG increment carry
     int egState = 4;               // 0 atk 1 dec 2 sus 3 rel 4 off
     bool key = false;
     int32_t outPrev[2] = {0, 0};   // feedback history (op1)

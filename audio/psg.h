@@ -16,6 +16,7 @@ class PSG {
   void Write(uint8_t value);
   // Render one mono sample at 53,267 Hz.
   int16_t Generate();
+  int16_t GenerateStep();
 
  private:
   int latch_ = 0;             // latched register (0-7)

@@ -12,7 +12,7 @@ namespace {
 struct Tables {
   float sin[1024];        // full-cycle sine
   float amp[2048];        // att (EG units) -> linear amplitude
-  int egInc[64];          // rate -> level inc per sample (1/256 fp)
+  float egInc[64];          // rate -> level inc per sample (1/256 fp)
   int atkNum[64];         // rate -> attack fraction (1/65536 fp)
   uint32_t lfoInc[8];     // LFO rate -> phase inc per sample
   Tables() {
@@ -26,14 +26,14 @@ struct Tables {
     // traverse about 4x faster than decays at the same rate.
     for (int r = 0; r < 64; ++r) {
       const double t = 0.007 * std::pow(2.0, (62 - r) / 4.0);
-      egInc[r] = static_cast<int>(1024.0 * 256.0 / (t * 53267.0));
+      egInc[r] = static_cast<float>(1024.0 * 256.0 / (t * 53267.0));
       const double ta = t / 4.0;
       const double p = 1.0 - std::exp(-6.9 / (ta * 53267.0));
       atkNum[r] = static_cast<int>(p * 65536.0);
     }
     // Documented LFO frequencies (Hz).
-    const double hz[8] = {0.008, 0.019, 0.043, 0.077,
-                          0.343, 0.985, 2.426, 5.382};
+    const double hz[8] = {3.98, 5.56, 6.02, 6.37,
+                          6.88, 9.63, 48.1, 72.2};
     for (int i = 0; i < 8; ++i)
       lfoInc[i] = static_cast<uint32_t>(hz[i] * 4294967296.0 / 53267.0);
   }
@@ -46,14 +46,30 @@ const Tables& T() {
 // Register operator select: address bits 3-2 pick operators in
 // the order 1,3,2,4.
 constexpr int kOpMap[4] = {0, 2, 1, 3};
-// Sustain level in EG units (SL=15 is the documented 496).
+// Sustain level in EG units (SL=15 is 992: decays to
+// silence, per ymfm's 5-bit sustain expansion).
 constexpr int kSlLevel[16] = {0,   32,  64,  96,  128, 160, 192, 224,
-                              256, 288, 320, 352, 384, 416, 448, 496};
+                              256, 288, 320, 352, 384, 416, 448, 992};
 // AMS depth in EG units; PMS depth in phase units.
 constexpr int kAmsDepth[4] = {0, 15, 63, 126};
 constexpr int kPmsDepth[8] = {0, 34, 68, 136, 272, 544, 1088, 2176};
-// Detune steps (phase-inc units at block 0, scaled by block).
-constexpr int kDtStep[4] = {0, 4, 9, 19};
+// Detune adjustment in fnum units by keycode (ymfm's
+// verified table).
+constexpr uint8_t kDtTable[32][4] = {
+    {0,0,1,2},{0,0,1,2},{0,0,1,2},{0,0,1,2},
+    {0,1,2,2},{0,1,2,3},{0,1,2,3},{0,1,2,3},
+    {0,1,2,4},{0,1,3,4},{0,1,3,4},{0,1,3,5},
+    {0,2,4,5},{0,2,4,6},{0,2,4,6},{0,2,5,7},
+    {0,2,5,8},{0,3,6,8},{0,3,6,9},{0,3,7,10},
+    {0,4,8,11},{0,4,8,12},{0,4,9,13},{0,5,10,14},
+    {0,5,11,16},{0,6,12,17},{0,6,13,19},{0,7,14,20},
+    {0,8,16,22},{0,8,16,22},{0,8,16,22},{0,8,16,22}};
+
+int KeycodeOf(int block, int fnum) {
+  const int blockFreq = (block << 11) | fnum;
+  return (((blockFreq >> 10) & 0xF) << 1) |
+         ((0xfe80 >> ((blockFreq >> 7) & 0xF)) & 1);
+}
 
 }  // namespace
 
@@ -100,13 +116,13 @@ void YM2612::Write(int port, uint8_t value) {
 }
 
 void YM2612::Operator::RecalcInc(int block, int fnum, int /*keycode*/) {
-  int32_t inc = (fnum << block) >> 1;
+  const int sign = (dt & 4) ? -1 : 1;
+  const int dtAdj = sign * kDtTable[KeycodeOf(block, fnum)][dt & 3];
+  int32_t inc = ((fnum + dtAdj) << block) >> 1;
   if (mult == 0)
     inc >>= 1;
   else
     inc *= mult;
-  const int sign = (dt & 4) ? -1 : 1;
-  inc += sign * kDtStep[dt & 3] * (block > 0 ? (1 << (block - 1)) : 1);
   phaseInc = inc;
 }
 
@@ -282,7 +298,7 @@ void YM2612::WriteReg(int part, int reg, uint8_t v) {
 
 void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
   const auto& t = T();
-  const int rsOff = op.rs ? (keycode >> (2 - op.rs)) : 0;
+  const int rsOff = keycode >> (op.rs ^ 3);
   const int levelFp = op.egLevel;
   switch (op.egState) {
     case 0: {  // attack (exponential approach to 0)
@@ -299,7 +315,10 @@ void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
     }
     case 1: {  // decay -> sustain level (or SSG cycle end)
       const int r = std::min(63, 2 * op.dr + rsOff);
-      op.egLevel = levelFp + t.egInc[r];
+      op.egFrac += t.egInc[r];
+      const int add = static_cast<int>(op.egFrac);
+      op.egFrac -= static_cast<float>(add);
+      op.egLevel = levelFp + add;
       const bool ssg = (op.ssgEg & 8) != 0;
       const int target = ssg ? (1023 << 8) : (kSlLevel[op.sl] << 8);
       if (op.egLevel >= target) {
@@ -322,12 +341,18 @@ void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
     case 2: {  // sustain
       if (op.ssgEg & 8) break;  // SSG holds its pinned level
       const int r = std::min(63, 2 * op.sr + rsOff);
-      op.egLevel = std::min(1023 << 8, levelFp + t.egInc[r]);
+      op.egFrac += t.egInc[r];
+      const int add = static_cast<int>(op.egFrac);
+      op.egFrac -= static_cast<float>(add);
+      op.egLevel = std::min(1023 << 8, levelFp + add);
       break;
     }
     case 3: {  // release
-      const int r = std::min(63, 2 * op.rr + 1 + rsOff);
-      op.egLevel = levelFp + t.egInc[r];
+      const int r = std::min(63, 4 * op.rr + 2 + rsOff);
+      op.egFrac += t.egInc[r];
+      const int add = static_cast<int>(op.egFrac);
+      op.egFrac -= static_cast<float>(add);
+      op.egLevel = levelFp + add;
       if (op.egLevel >= (1023 << 8)) {
         op.egLevel = 1023 << 8;
         op.egState = 4;
@@ -345,24 +370,30 @@ int32_t YM2612::OpOutput(Channel& ch, int opIdx, int32_t phaseMod) {
   const bool special = (&ch == &ch_[2]) && ch3Mode_ != 0;
   const int fnum = (special && opIdx > 0) ? ch.fnum3[opIdx] : ch.fnum;
   const int block = (special && opIdx > 0) ? ch.block3[opIdx] : ch.block;
-  const int keycode = (block << 2) | ((fnum >> 9) & 3);
+  const int keycode = KeycodeOf(block, fnum);
   EgAdvance(ch, op, keycode);
-  op.phase = (op.phase + static_cast<uint32_t>(op.phaseInc)) & 0xFFFFF;
-  // LFO pitch modulation for this channel.
-  int32_t pm = 0;
+  // LFO pitch modulation scales the phase increment
+  // (hardware PM acts on fnum), depth in cents by PMS.
+  int32_t inc = op.phaseInc;
   if (lfoOn_ && ch.pms) {
     const uint32_t lp = static_cast<uint32_t>(lfoPhase_);
     const int tri = lp < 0x80000000u
                         ? static_cast<int>(lp >> 23)
                         : 255 - static_cast<int>((lp - 0x80000000u) >> 23);
-    pm = ((tri - 128) * kPmsDepth[ch.pms]) >> 7;
+    static const int kPmsCents[8] = {0, 3, 7, 10, 14, 20, 40, 80};
+    const float frac = (tri - 128) / 128.0f * kPmsCents[ch.pms] * 0.000578f;
+    inc += static_cast<int32_t>(inc * frac);
   }
+  op.phase = (op.phase + static_cast<uint32_t>(inc)) & 0xFFFFF;
   const uint32_t ph =
-      (op.phase + static_cast<uint32_t>(phaseMod + pm)) & 0xFFFFF;
+      (op.phase + static_cast<uint32_t>(phaseMod)) & 0xFFFFF;
   int att = (op.egLevel >> 8) + op.tl * 8;
   if (lfoOn_ && op.am && ch.ams) {
-    const int saw = static_cast<int>(static_cast<uint32_t>(lfoPhase_) >> 24);
-    att += (saw * kAmsDepth[ch.ams]) >> 8;
+    const uint32_t lp = static_cast<uint32_t>(lfoPhase_);
+    const int tri = lp < 0x80000000u
+                        ? static_cast<int>(lp >> 24)
+                        : 255 - static_cast<int>((lp - 0x80000000u) >> 24);
+    att += (tri * kAmsDepth[ch.ams]) >> 8;
   }
   if (att > 2047) att = 2047;
   const float s = T().sin[(ph >> 10) & 0x3FF];
@@ -401,55 +432,55 @@ void YM2612::Generate(int16_t& left, int16_t& right) {
       const int32_t fbPhase =
           ch.fb == 0
               ? 0
-              : (((op1.outPrev[0] + op1.outPrev[1]) >> 1) << 6) >>
+              : (((op1.outPrev[0] + op1.outPrev[1]) >> 1) << 9) >>
                     (8 - std::min(7, static_cast<int>(ch.fb)));
       int32_t o1, o2, o3, o4;
       switch (ch.alg) {
         case 0:
           o1 = OpOutput(ch, 0, fbPhase);
-          o2 = OpOutput(ch, 1, o1 << 6);
-          o3 = OpOutput(ch, 2, o2 << 6);
-          o4 = OpOutput(ch, 3, o3 << 6);
+          o2 = OpOutput(ch, 1, o1 << 9);
+          o3 = OpOutput(ch, 2, o2 << 9);
+          o4 = OpOutput(ch, 3, o3 << 9);
           out = o4;
           break;
         case 1:
           o1 = OpOutput(ch, 0, fbPhase);
           o2 = OpOutput(ch, 1, 0);
-          o3 = OpOutput(ch, 2, (o1 + o2) << 6);
-          o4 = OpOutput(ch, 3, o3 << 6);
+          o3 = OpOutput(ch, 2, (o1 + o2) << 9);
+          o4 = OpOutput(ch, 3, o3 << 9);
           out = o4;
           break;
         case 2:
           o1 = OpOutput(ch, 0, fbPhase);
           o2 = OpOutput(ch, 1, 0);
-          o3 = OpOutput(ch, 2, o1 << 6);
-          o4 = OpOutput(ch, 3, (o2 + o3) << 6);
+          o3 = OpOutput(ch, 2, o2 << 9);
+          o4 = OpOutput(ch, 3, (o1 + o3) << 9);
           out = o4;
           break;
         case 3:
           o1 = OpOutput(ch, 0, fbPhase);
-          o2 = OpOutput(ch, 1, o1 << 6);
+          o2 = OpOutput(ch, 1, o1 << 9);
           o3 = OpOutput(ch, 2, 0);
-          o4 = OpOutput(ch, 3, (o2 + o3) << 6);
+          o4 = OpOutput(ch, 3, (o2 + o3) << 9);
           out = o4;
           break;
         case 4:
           o1 = OpOutput(ch, 0, fbPhase);
-          o2 = OpOutput(ch, 1, o1 << 6);
+          o2 = OpOutput(ch, 1, o1 << 9);
           o3 = OpOutput(ch, 2, 0);
-          o4 = OpOutput(ch, 3, o3 << 6);
+          o4 = OpOutput(ch, 3, o3 << 9);
           out = o2 + o4;
           break;
         case 5:
           o1 = OpOutput(ch, 0, fbPhase);
-          o2 = OpOutput(ch, 1, o1 << 6);
-          o3 = OpOutput(ch, 2, o1 << 6);
-          o4 = OpOutput(ch, 3, o1 << 6);
+          o2 = OpOutput(ch, 1, o1 << 9);
+          o3 = OpOutput(ch, 2, o1 << 9);
+          o4 = OpOutput(ch, 3, o1 << 9);
           out = o2 + o3 + o4;
           break;
         case 6:
           o1 = OpOutput(ch, 0, fbPhase);
-          o2 = OpOutput(ch, 1, o1 << 6);
+          o2 = OpOutput(ch, 1, o1 << 9);
           o3 = OpOutput(ch, 2, 0);
           o4 = OpOutput(ch, 3, 0);
           out = o2 + o3 + o4;

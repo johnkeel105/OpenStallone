@@ -29,7 +29,7 @@ bool GemsPlayer::Init(std::span<const uint8_t> rom) {
   rom_ = rom.data();
   romSize_ = rom.size();
   std::memset(ram_, 0, sizeof(ram_));
-  std::memcpy(ram_, rom.data() + kGemsBlock + 20, drvLen);
+  std::memcpy(ram_, rom.data() + kGemsBlock + 20, drvLen + 1);  // dbra
   YmReset();
   psg_.Reset();
   bankReg_ = 0;
@@ -127,9 +127,9 @@ void GemsPlayer::Render(int16_t* out, int frames) {
       // One heartbeat tick per video frame: 59.94 Hz =
       // 60 * 1000/1001, i.e. one tick per 53,267 * 1001 / 60,000
       // samples. The latch holds until the Z80 accepts it.
-      tickAcc_ += 60000;
-      if (tickAcc_ >= 53320267) {
-        tickAcc_ -= 53320267;
+      tickAcc_ += 599227;
+      if (tickAcc_ >= 532670000) {
+        tickAcc_ -= 532670000;
         tickPending_ = true;
       }
       z80_.SetIrq(tickPending_);
@@ -137,12 +137,32 @@ void GemsPlayer::Render(int16_t* out, int frames) {
       z80Acc_ += 3579545;
       const int cycles = z80Acc_ / YM2612::kNativeRate;
       z80Acc_ %= YM2612::kNativeRate;
-      z80_.Run(cycles);
+      if (cycles > 0) {
+        // Carry instruction overshoot as debt: discarding
+        // it ran the Z80 ~4-8% fast (DAC samples sharp).
+        const int ran = z80_.Run(cycles);
+        z80Acc_ -= (ran - cycles) * YM2612::kNativeRate;
+      }
     }
     int16_t l, r;
     YmGenerate(l, r);
     const int32_t p = psg_.Generate() / 2;
     int32_t ol = l + p, orr = r + p;
+    // DC-blocking high-pass (~8 Hz): the YM DAC idle
+    // offset (+756) never reaches speakers on hardware.
+    {
+      const float in[2] = {static_cast<float>(ol),
+                           static_cast<float>(orr)};
+      int32_t filtered[2];
+      for (int ch = 0; ch < 2; ++ch) {
+        const float y = in[ch] - dcPrevIn_[ch] + 0.99906f * dcPrevOut_[ch];
+        dcPrevIn_[ch] = in[ch];
+        dcPrevOut_[ch] = y;
+        filtered[ch] = static_cast<int32_t>(y);
+      }
+      ol = filtered[0];
+      orr = filtered[1];
+    }
     if (ol > 32767) ol = 32767;
     if (ol < -32768) ol = -32768;
     if (orr > 32767) orr = 32767;
