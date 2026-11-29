@@ -323,8 +323,9 @@ void PrntStart(EnemyWorld& w) {
 // menu's second line opens this page instead of cycling the
 // lives count in place. It is drawn with the same printer,
 // tile font and highlight palettes as the title lines, so it
-// reads as part of the original menu. Rows: LIVES (the
-// original 3/5/7 difficulty cycle), SOUND (port setting),
+// reads as part of the original menu. Rows: DIFFICULTY
+// (HARD/MEDIUM/EASY — the original difficulty byte, which
+// sets lives 3/5/7 and continues 5/3/1), SOUND (port setting),
 // BACK. Up/down move, left/right change, Start on BACK (or
 // B anywhere) returns to the title lines.
 // ----------------------------------------------------------------
@@ -350,10 +351,10 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect) {
     return static_cast<uint16_t>(kTitOffset +
                                  (optSelect == row ? kCp3 : kCp2));
   };
-  const int txt = w.difficulty == 0   ? kTxtLives3
-                  : w.difficulty == 1 ? kTxtLives5
-                                      : kTxtLives7;
-  Printer(w, 14, 9, base(0), FluffText(w, txt));
+  const char* diff = w.difficulty == 0   ? "   DIFF HARD"
+                     : w.difficulty == 1 ? "   DIFF MEDIUM"
+                                         : "   DIFF EASY";
+  Printer(w, 14, 9, base(0), diff);
   Printer(w, 16, 9, base(1), w.soundOn ? "   SOUND ON" : "   SOUND OFF");
   Printer(w, 18, 9, base(2), "   BACK");
 }
