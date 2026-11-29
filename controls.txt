@@ -1,0 +1,13 @@
+# OpenStallone controls. One action per line:
+# name = Key, Key   (SDL key names, # = comment)
+# Delete this file to use the engine defaults.
+up = Up, W
+down = Down, S
+left = Left, A
+right = Right, D
+a = X
+b = Z
+c = C
+start = Return
+fullscreen = F
+quit = Escape

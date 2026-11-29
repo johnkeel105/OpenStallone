@@ -27,9 +27,10 @@
 //   OpenStallone [rom.md] [--wide] [--ym-core=ymfm|cleanroom]
 //                [--headless N [--dump f.bmp]]
 //
-// Controls (Genesis pad on the keyboard):
-//   Arrows  d-pad      X = A button   Z = B button   C = C
-//   Enter   Start      Esc = quit     F = fullscreen
+// Controls (Genesis pad on the keyboard) load from
+// controls.txt beside the executable; defaults:
+//   Arrows/WASD d-pad  X = A  Z = B  C = C
+//   Enter Start  Esc quit  F fullscreen
 
 #include <SDL3/SDL.h>
 
@@ -376,6 +377,102 @@ void ReopenAudioStream() {
   if (gAudioStream) SDL_ResumeAudioStreamDevice(gAudioStream);
 }
 
+
+// Keyboard controls, loaded from controls.txt beside the
+// executable (or the working directory). Format: one
+// "name = Key, Key" line per action; # starts a comment.
+// Key names are SDL scancode names (Up, W, Z, Return,
+// Space, F11, Escape...). Missing file or lines keep the
+// engine defaults.
+struct Controls {
+  std::vector<SDL_Scancode> up{SDL_SCANCODE_UP, SDL_SCANCODE_W};
+  std::vector<SDL_Scancode> down{SDL_SCANCODE_DOWN, SDL_SCANCODE_S};
+  std::vector<SDL_Scancode> left{SDL_SCANCODE_LEFT, SDL_SCANCODE_A};
+  std::vector<SDL_Scancode> right{SDL_SCANCODE_RIGHT, SDL_SCANCODE_D};
+  std::vector<SDL_Scancode> a{SDL_SCANCODE_X};
+  std::vector<SDL_Scancode> b{SDL_SCANCODE_Z};
+  std::vector<SDL_Scancode> c{SDL_SCANCODE_C};
+  std::vector<SDL_Scancode> start{SDL_SCANCODE_RETURN};
+  std::vector<SDL_Scancode> fullscreen{SDL_SCANCODE_F};
+  std::vector<SDL_Scancode> quit{SDL_SCANCODE_ESCAPE};
+};
+Controls gControls;
+
+std::string Trim(const std::string& v) {
+  const size_t b = v.find_first_not_of(" \t\r\n");
+  if (b == std::string::npos) return "";
+  const size_t e = v.find_last_not_of(" \t\r\n");
+  return v.substr(b, e - b + 1);
+}
+
+void LoadControls() {
+  std::string path;
+  if (std::filesystem::exists("controls.txt")) {
+    path = "controls.txt";
+  } else if (const char* base = SDL_GetBasePath()) {
+    path = std::string(base) + "controls.txt";
+  }
+  std::string text;
+  if (!path.empty()) {
+    if (FILE* f = std::fopen(path.c_str(), "rb")) {
+      char buf[4096];
+      size_t n;
+      while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
+        text.append(buf, n);
+      std::fclose(f);
+    }
+  }
+  if (text.empty()) return;  // no file: engine defaults
+  size_t pos = 0;
+  while (pos < text.size()) {
+    const size_t nl = text.find('\n', pos);
+    std::string line = Trim(text.substr(
+        pos, nl == std::string::npos ? std::string::npos : nl - pos));
+    pos = nl == std::string::npos ? text.size() : nl + 1;
+    if (line.empty() || line[0] == '#') continue;
+    const size_t eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    const std::string name = Trim(line.substr(0, eq));
+    std::vector<SDL_Scancode>* target = nullptr;
+    if (name == "up") target = &gControls.up;
+    else if (name == "down") target = &gControls.down;
+    else if (name == "left") target = &gControls.left;
+    else if (name == "right") target = &gControls.right;
+    else if (name == "a") target = &gControls.a;
+    else if (name == "b") target = &gControls.b;
+    else if (name == "c") target = &gControls.c;
+    else if (name == "start") target = &gControls.start;
+    else if (name == "fullscreen") target = &gControls.fullscreen;
+    else if (name == "quit") target = &gControls.quit;
+    if (!target) continue;
+    std::vector<SDL_Scancode> keys;
+    const std::string rest = line.substr(eq + 1);
+    size_t kp = 0;
+    while (kp < rest.size()) {
+      const size_t comma = rest.find(',', kp);
+      const std::string keyName = Trim(rest.substr(
+          kp, comma == std::string::npos ? std::string::npos
+                                          : comma - kp));
+      kp = comma == std::string::npos ? rest.size() : comma + 1;
+      if (keyName.empty()) continue;
+      const SDL_Scancode sc = SDL_GetScancodeFromName(keyName.c_str());
+      if (sc != SDL_SCANCODE_UNKNOWN) keys.push_back(sc);
+    }
+    if (!keys.empty()) *target = keys;
+  }
+}
+
+bool AnyDown(const bool* keys, const std::vector<SDL_Scancode>& list) {
+  for (SDL_Scancode sc : list)
+    if (keys[sc]) return true;
+  return false;
+}
+bool AnyPressed(SDL_Scancode sc, const std::vector<SDL_Scancode>& list) {
+  for (SDL_Scancode k : list)
+    if (k == sc) return true;
+  return false;
+}
+
 void PollInput() {
   if (gHeadless) {
     // Scripted attract-mode run: press Start once the title
@@ -391,24 +488,30 @@ void PollInput() {
          ev.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) &&
         !ev.adevice.recording)
       ReopenAudioStream();
-    if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE)
+    if (ev.type == SDL_EVENT_KEY_DOWN &&
+        AnyPressed(ev.key.scancode, gControls.quit))
       gQuit = true;
-    if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F) {
-      const bool fs = (SDL_GetWindowFlags(gWindow) &
-                       SDL_WINDOW_FULLSCREEN) != 0;
-      SDL_SetWindowFullscreen(gWindow, !fs);
+    if (ev.type == SDL_EVENT_KEY_DOWN &&
+        AnyPressed(ev.key.scancode, gControls.fullscreen)) {
+      if (gWorldPtr) gWorldPtr->fullscreenOpt = !gWorldPtr->fullscreenOpt;
     }
+  }
+  if (gWindow && gWorldPtr) {
+    const bool fs =
+        (SDL_GetWindowFlags(gWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (fs != gWorldPtr->fullscreenOpt)
+      SDL_SetWindowFullscreen(gWindow, gWorldPtr->fullscreenOpt);
   }
   const bool* keys = SDL_GetKeyboardState(nullptr);
   uint8_t bits = 0;
-  if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) bits |= 0x01;
-  if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) bits |= 0x02;
-  if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) bits |= 0x04;
-  if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) bits |= 0x08;
-  if (keys[SDL_SCANCODE_Z]) bits |= 0x10;      // B
-  if (keys[SDL_SCANCODE_C]) bits |= 0x20;      // C
-  if (keys[SDL_SCANCODE_X]) bits |= 0x40;      // A
-  if (keys[SDL_SCANCODE_RETURN]) bits |= 0x80; // Start
+  if (AnyDown(keys, gControls.up)) bits |= 0x01;
+  if (AnyDown(keys, gControls.down)) bits |= 0x02;
+  if (AnyDown(keys, gControls.left)) bits |= 0x04;
+  if (AnyDown(keys, gControls.right)) bits |= 0x08;
+  if (AnyDown(keys, gControls.b)) bits |= 0x10;
+  if (AnyDown(keys, gControls.c)) bits |= 0x20;
+  if (AnyDown(keys, gControls.a)) bits |= 0x40;
+  if (AnyDown(keys, gControls.start)) bits |= 0x80;
   gPadBits[0] = bits;
   gPadBits[1] = 0;
 }
@@ -1322,6 +1425,7 @@ int main(int argc, char** argv) {
     const bool classic = gFx.DisplayWidth() == 256;
     const int windowW = gFx.DisplayWidth() * scale;
     const int windowH = classic ? windowW * 3 / 4 : 224 * scale;
+    LoadControls();
     gWindow = SDL_CreateWindow("OpenStallone", windowW, windowH, 0);
     gSdlRenderer = SDL_CreateRenderer(gWindow, nullptr);
     // Present on the display's refresh so 60 Hz motion does
