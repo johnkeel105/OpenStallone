@@ -201,6 +201,16 @@ void SetFluffRegs(EnemyWorld& w) {
 // through SEGALOGO_CYCLE (two frames per step, offsets $28
 // down to 0), hold, fade out.
 // ----------------------------------------------------------------
+// Front-end hold that Start (Enter) can cut short, unlike
+// frame_delay2 whose holds ignore Start. Used for the
+// logo/legal loading screens so Enter skips them.
+void SkippableDelay(EnemyWorld& w, int frames) {
+  for (int f = 0; f < frames; ++f) {
+    WaitFrame(w);
+    if ((w.dJoy1 & (1 << kJoyStart)) != 0) return;
+  }
+}
+
 void DoSegaLogo(EnemyWorld& w) {
   FluffUploadAsset(w, kFluffAssetSegaChr);
   WindowBlock(w, kPlaneA, WorkScrnA(w, 12, 10),
@@ -213,12 +223,13 @@ void DoSegaLogo(EnemyWorld& w) {
   const uint16_t* cycle = FluffBlockData(w, kFluffDataSegaCycle);
   for (int d7 = 0x28; d7 >= 0; d7 -= 2) {
     WaitFrame(w);
+    if ((w.dJoy1 & (1 << kJoyStart)) != 0) break;
     WaitFrame(w);
     // pal1+4: colours 2..12 of the live palette.
     FluffWritePalette(w, 2, cycle + d7 / 2, 11);
   }
 
-  FrameDelay2(w, 5 * kHz5060);
+  SkippableDelay(w, 5 * kHz5060);
   DarkFader(w);
   WaitFade(w);
 }
@@ -236,7 +247,7 @@ void DoSonyLogo(EnemyWorld& w) {
   LiteFader(w, FluffPaletteData(w, kFluffPalSonyLogo));
   WaitFade(w);
 
-  FrameDelay2(w, 5 * kHz5060);
+  SkippableDelay(w, 5 * kHz5060);
   DarkFader(w);
   WaitFade(w);
 }
@@ -297,7 +308,7 @@ void DoLegals(EnemyWorld& w) {
   LiteFader(w, FluffPaletteData(w, kFluffPalLegal));
   WaitFade(w);
 
-  FrameDelay2(w, 5 * kHz5060);
+  SkippableDelay(w, 5 * kHz5060);
   DarkFader(w);
   WaitFade(w);
 }
