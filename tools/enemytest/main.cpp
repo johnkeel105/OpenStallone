@@ -15,7 +15,6 @@ void openstallone::PlayMusic(int) {}
 void openstallone::PlrAnim(EnemyWorld&, int) {}
 void openstallone::SetKynettePalette(EnemyWorld&) {}
 void openstallone::SetChopPalette(EnemyWorld&, bool) {}
-void openstallone::PrntAmmoc(EnemyWorld&) {}
 void openstallone::BlitEdge(EnemyWorld&, const uint16_t*, bool, uint16_t, uint16_t) {}
 void openstallone::PanelWrite(EnemyWorld&, int, uint16_t) {}
 void openstallone::UploadFaceTiles(EnemyWorld&, int) {}

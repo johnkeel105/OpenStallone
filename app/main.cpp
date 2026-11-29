@@ -992,12 +992,13 @@ uint8_t PadReadRaw(EnemyWorld&, int port) {
 }
 void WaitFrame(EnemyWorld&) { PumpFrame(); }
 bool FrameDelay(EnemyWorld&, int frames) {
-  bool start = false;
-  for (int i = 0; i < frames; ++i) {
+  // frame_delay (MAIN.S): dbra runs frames+1 waits and
+  // exits the frame Start is pressed.
+  for (int i = 0; i <= frames; ++i) {
     PumpFrame();
-    if ((gPadBits[0] & 0x80) != 0) start = true;
+    if ((gPadBits[0] & 0x80) != 0) return true;
   }
-  return start;
+  return false;
 }
 void FrameDelay2(EnemyWorld&, int frames) {
   for (int i = 0; i < frames; ++i) PumpFrame();
@@ -1259,10 +1260,6 @@ void PlrAnim(EnemyWorld& w, int frame) {
                             w.pSprtArea,
                             static_cast<size_t>(wc * dc * 32)});
   w.animPlrFlag = 0xff;  // st.b anim_plr_flag (GAME.S plr_anim)
-}
-void PrntAmmoc(EnemyWorld&) {
-  // The panel ammo readout is drawn by the panel pass in
-  // this build's hook set; nothing extra to upload.
 }
 void SetKynettePalette(EnemyWorld& w) {
   for (int i = 0; i < 16; ++i)

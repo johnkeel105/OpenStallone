@@ -161,7 +161,7 @@ void AddScore(EnemyWorld& w, int32_t value) {
   }
   w.lives++;
   w.xtraCnt++;
-  PlaySfx(kSfxExtraMan);
+  SetSfx(w, kSfxExtraMan);
 }
 
 void AddNmeScore(EnemyWorld& w, int i) {
@@ -651,6 +651,7 @@ void NmeAnimater(EnemyWorld& w, int i) {
     }
     if (frame == -1) {  // an_nend
       SetLoByte(ob.tmp7[i], 0xff);
+      w.newNmeFrm = false;  // tas no: no new frame this tick
       w.noFlag |= 0x80;  // tas no
       return;
     }
@@ -733,7 +734,7 @@ void RflFire(EnemyWorld& w, int i) {
   SetHiByte(ob.tmp3[i], 6);
   const int b = GetFreeOb(w);
   if (b < 0) return;
-  PlaySfx(kSfxGunD);
+  SetSfx(w, kSfxGunD);
   const int dir = ob.tmp2[i];
   ob.type[b] = static_cast<uint8_t>(ActorType::Bullet2);
   ob.stat[b] = 0x1140;  // On|Flown, stat_a 0x40
@@ -1213,18 +1214,18 @@ void UziClr(EnemyWorld& w, int i) {
 }
 void SetUziHitlo(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 2);
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   SetNmeAnim2(w, i, kAnim_uzi_hitlo_anm, kAnimDel_uzi_hitlo_del);
 }
 void SetUziHithi(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 2);
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   SetNmeAnim2(w, i, kAnim_uzi_hithi_anm, kAnimDel_uzi_hithi_del);
 }
 void SetUziKoko(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 3);
   SetHiByte(w.ob.tmp2[i], 0);
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   SetNmeAnim2(w, i, kAnim_uzi_koko_anm, kAnimDel_uzi_koko_del);
 }
 void SetUziFire(EnemyWorld& w, int i) {
@@ -1244,7 +1245,7 @@ void SetUziDead(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_uzi_dead_anm, kAnimDel_uzi_dead_del);
   SetGun(w, w.ob.xpos[i], w.ob.ypos[i]);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void UziHurt(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -1340,10 +1341,12 @@ void SetUziBullet(EnemyWorld& w, int i) {
   ob.stat2[b] = s2;
   SetHiByte(ob.tmp1[b], 0x38);
   ob.tmp2[b] = 0;
+  if (ob.type[i] == static_cast<uint8_t>(ActorType::Travers)) {
+    SetHiByte(ob.stat2[b], 0x30);  // ob_stat2 hi byte (NMES.S set_uzi_bullet)
+  }
   if (ob.type[i] == static_cast<uint8_t>(ActorType::Travers) &&
       (t2 & 1) == 0) {
-    SetHiByte(ob.stat2[i], 0x30);
-    SetLoBit(ob.stat2[b], 0, true);
+    SetHiBit(ob.stat2[b], 0, true);  // y-speed bit in hi byte
     if (t2 == 2) {
       ob.tmp2[b] = 2;
     } else {
@@ -1360,7 +1363,7 @@ void SetUziBullet(EnemyWorld& w, int i) {
   ob.wido[b] = 8;
   ob.higo[b] = 2;
   ob.tmp8[b] = ob.tmp8[i];
-  PlaySfx(kSfxMachineGun);
+  SetSfx(w, kSfxMachineGun);
 }
 
 // nr19: uzi gunman. A state machine on tmp1's low byte
@@ -1488,45 +1491,45 @@ void KhkSetHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del) {
 }
 void SetKhkHitlo(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 1);
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   KhkSetHit(w, i, kAnim_khk_hitlo_anm, kAnimDel_khk_hitlo_del);
 }
 void SetKhkHithi(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 1);
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   KhkSetHit(w, i, kAnim_khk_hithi_anm, kAnimDel_khk_hithi_del);
 }
 void SetKhkKolo(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 2);
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   SetHiByte(w.ob.tmp2[i], 0);
   KhkSetHit(w, i, kAnim_khk_kolo_anm, kAnimDel_khk_kolo_del);
 }
 void SetKhkKohi(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 2);
-  PlaySfx(kSfxStrongHead);
+  SetSfx(w, kSfxStrongHead);
   SetHiByte(w.ob.tmp2[i], 0);
   KhkSetHit(w, i, kAnim_khk_kohi_anm, kAnimDel_khk_kohi_del);
 }
 void SetKhkDead(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 3);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
   KhkSetHit(w, i, kAnim_uzi_dead_anm, kAnimDel_uzi_dead_del);
 }
 void SetKhkPnch(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 4);
-  PlaySfx(kSfxKhkPunch);
+  SetSfx(w, kSfxKhkPunch);
   KhkSetHit(w, i, kAnim_khk_pnch_anm, kAnimDel_khk_pnch_del);
 }
 void SetKhkKick(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 5);
-  PlaySfx(kSfxKhkLoKick);
+  SetSfx(w, kSfxKhkLoKick);
   KhkSetHit(w, i, kAnim_khk_kick_anm, kAnimDel_khk_kick_del);
 }
 void SetKhkRndh(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 6);
-  PlaySfx(kSfxKhkHiKick);
+  SetSfx(w, kSfxKhkHiKick);
   KhkSetHit(w, i, kAnim_khk_rndh_anm, kAnimDel_khk_rndh_del);
 }
 void KhkHurt(EnemyWorld& w, int i) {
@@ -1756,7 +1759,7 @@ constexpr int kKfuJumpc = 1, kKfuKicklc = 2, kKfuPunchc = 3,
 
 void SetKfuHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
                int sfx) {
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   SetNmeAnim2(w, i, anm, del);
   SetLoByte(w.ob.tmp1[i], kKfuHitc);
   NmeDetEndD0(w, i);
@@ -1764,7 +1767,7 @@ void SetKfuHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
 }
 void SetKfuKo(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
               int sfx) {
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   SetNmeAnim2(w, i, anm, del);
   SetLoByte(w.ob.tmp1[i], kKfuKoc);
   SetHiByte(w.ob.tmp2[i], 0);
@@ -1781,7 +1784,7 @@ void SetKfuDead(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKfuDeadc);
   NmeDetEndD0(w, i);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void SetKfuGetup(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_getu_anm, kAnimDel_kfu_getu_del);
@@ -1794,19 +1797,19 @@ void SetKfuJump(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKfuJumpc);
   MakeFace(w, i);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxKfuJump);
+  SetSfx(w, kSfxKfuJump);
 }
 void SetKfuKickl(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_kckl_anm, kAnimDel_kfu_kckl_del);
   SetLoByte(w.ob.tmp1[i], kKfuKicklc);
   MakeFace(w, i);
-  PlaySfx(kSfxKfuLoKick);
+  SetSfx(w, kSfxKfuLoKick);
 }
 void SetKfuKickh(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_kckh_anm, kAnimDel_kfu_kckh_del);
   SetLoByte(w.ob.tmp1[i], kKfuKickhc);
   MakeFace(w, i);
-  PlaySfx(kSfxKfuHiKick);
+  SetSfx(w, kSfxKfuHiKick);
 }
 void SetKfuPunch(EnemyWorld& w, int i) {
   // Alternates right/left punch animations on tmp1's high byte.
@@ -1817,7 +1820,7 @@ void SetKfuPunch(EnemyWorld& w, int i) {
     SetNmeAnim2(w, i, kAnim_kfu_prte_anm, kAnimDel_kfu_prte_del);
   SetLoByte(w.ob.tmp1[i], kKfuPunchc);
   MakeFace(w, i);
-  PlaySfx(kSfxKfuPunch);
+  SetSfx(w, kSfxKfuPunch);
 }
 void SetKfuCrouch(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_crch_anm, kAnimDel_kfu_crch_del);
@@ -1829,8 +1832,8 @@ void SetKfuBckflip(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_back_anm, kAnimDel_kfu_back_del);
   SetLoByte(w.ob.tmp1[i], kKfuBflipc);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxKfuBackf);
-  PlaySfx(kSfxKfuBackf);  // the source plays it twice:
+  SetSfx(w, kSfxKfuBackf);
+  SetSfx(w, kSfxKfuBackf);  // the source plays it twice:
                           // `sfx backflip_s` + `sfx
                           // kfu_backf_sfx`, both = 37
                           // (BUGS.md P-07)
@@ -1839,13 +1842,13 @@ void SetKfuGroin(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_cpch_anm, kAnimDel_kfu_cpch_del);
   SetLoByte(w.ob.tmp1[i], kKfuGroinc);
   MakeFace(w, i);
-  PlaySfx(kSfxKfuGroin);
+  SetSfx(w, kSfxKfuGroin);
 }
 void SetKfuSweep(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_swep_anm, kAnimDel_kfu_swep_del);
   SetLoByte(w.ob.tmp1[i], kKfuSweepc);
   MakeFace(w, i);
-  PlaySfx(kSfxKfuSweep);
+  SetSfx(w, kSfxKfuSweep);
 }
 void SetKfuSommer(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_some_anm, kAnimDel_kfu_some_del);
@@ -1857,7 +1860,7 @@ void SetKfuJkick(EnemyWorld& w, int i) {
   SetNmeAnim2(w, i, kAnim_kfu_jkck_anm, kAnimDel_kfu_jkck_del);
   SetLoByte(w.ob.tmp1[i], kKfuJkickc);
   MakeFace(w, i);
-  PlaySfx(kSfxKfuJumpk);
+  SetSfx(w, kSfxKfuJumpk);
 }
 // kfu_hurt_c: airborne states are knocked down by any hit.
 bool KfuHurtC(const EnemyWorld& w, int i) {
@@ -2165,7 +2168,7 @@ namespace {
 void SetKnfHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
                int sfx, bool ko) {
   SetLoByte(w.ob.tmp1[i], ko ? 2 : 1);
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   if (ko) SetHiByte(w.ob.tmp2[i], 0);
   SetNmeAnim2(w, i, anm, del);
   NmeDetEndD0(w, i);
@@ -2173,7 +2176,7 @@ void SetKnfHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
 void SetKnfDead15(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], 3);
   SetNmeAnim2(w, i, kAnim_knf_dead_anm, kAnimDel_knf_dead_del);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void KnfHurt15(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -2197,7 +2200,7 @@ void KnfDumbAct(EnemyWorld& w, int i) {
   if (LoByte(ob.tmp3[i]) != 0) {
     KnfAnim(w, i);
     if (HiByte(ob.tmp7[i]) == 6 && LoByte(ob.tmp7[i]) == 3) {
-      PlaySfx(kSfxKnfThrow);
+      SetSfx(w, kSfxKnfThrow);
       SetKnfknf(w, i);
     }
     if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) SetLoByte(ob.tmp3[i], 0);
@@ -2230,6 +2233,13 @@ void KnfDumbAct(EnemyWorld& w, int i) {
   else
     SetNmeAnim2(w, i, kAnim_knf_kthrw_anm, kAnimDel_knf_kthrw_del);
   SetLoByte(ob.tmp3[i], 0xff);
+  // Falls into .anm the same frame (NMES.S knf throw setup).
+  KnfAnim(w, i);
+  if (HiByte(ob.tmp7[i]) == 6 && LoByte(ob.tmp7[i]) == 3) {
+    SetSfx(w, kSfxKnfThrow);
+    SetKnfknf(w, i);
+  }
+  if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) SetLoByte(ob.tmp3[i], 0);
 }
 void KnfHitC15(EnemyWorld& w, int i) {
   KnfAnim(w, i);
@@ -2301,7 +2311,7 @@ void SetKnfs1(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del) {
 }
 void SetKnfsHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
                 int sfx) {
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   SetNmeAnim2(w, i, anm, del);
   SetLoByte(w.ob.tmp1[i], kKnfsHitc);
   NmeDetEndD0(w, i);
@@ -2309,7 +2319,7 @@ void SetKnfsHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
 }
 void SetKnfsKo(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
                int sfx) {
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   SetNmeAnim2(w, i, anm, del);
   SetLoByte(w.ob.tmp1[i], kKnfsKoc);
   SetHiByte(w.ob.tmp2[i], 0);
@@ -2320,7 +2330,7 @@ void SetKnfsDead(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKnfsDeadc);
   NmeDetEndD0(w, i);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void SetKnfsFall(EnemyWorld& w, int i) {
   NmeDataFor(w, i).SetWord(nme_rec::kKfuDex, 0);
@@ -2335,17 +2345,17 @@ void SetKnfsGetup(EnemyWorld& w, int i) {
 void SetKnfsJump(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKnfsJumpc);
   w.ob.tmp2[i] = 0;
-  PlaySfx(kSfxKnfJump);
+  SetSfx(w, kSfxKnfJump);
   SetKnfs1(w, i, kAnim_knfs_jump_anm, kAnimDel_knfs_jump_del);
 }
 void SetKnfsJumpk(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKnfsJumpkc);
-  PlaySfx(kSfxKnfJumpk);
+  SetSfx(w, kSfxKnfJumpk);
   SetKnfs1(w, i, kAnim_knfs_jumpk_anm, kAnimDel_knfs_jumpk_del);
 }
 void SetKnfsSlash(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kKnfsSlashc);
-  PlaySfx(kSfxKnfSlash);
+  SetSfx(w, kSfxKnfSlash);
   SetKnfs1(w, i, kAnim_knfs_slash_anm, kAnimDel_knfs_slash_del);
 }
 void SetKnfsThrow(EnemyWorld& w, int i) {
@@ -2356,7 +2366,7 @@ void SetKnfsThrow(EnemyWorld& w, int i) {
   SetHiByte(w.ob.tmp3[i], static_cast<uint8_t>(HiByte(w.ob.tmp3[i]) ^ 2));
   const bool stand = HiByte(w.ob.tmp3[i]) == 0;
   SetLoByte(w.ob.tmp1[i], kKnfsThrowc);
-  PlaySfx(kSfxKnfThrow);
+  SetSfx(w, kSfxKnfThrow);
   if (stand)
     SetKnfs1(w, i, kAnim_knf_sthrw_anm, kAnimDel_knf_sthrw_del);
   else
@@ -2365,7 +2375,7 @@ void SetKnfsThrow(EnemyWorld& w, int i) {
 void SetKnfsBlock(EnemyWorld& w, int i) {
   SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
   SetLoByte(w.ob.tmp1[i], kKnfsBlockc);
-  PlaySfx(kSfxKnfBlock);
+  SetSfx(w, kSfxKnfBlock);
   SetKnfs1(w, i, kAnim_knfs_blok_anm, kAnimDel_knfs_blok_del);
 }
 bool KnfsHurtC(const EnemyWorld& w, int i) {
@@ -2393,14 +2403,11 @@ bool KnfsSeqDone(const EnemyWorld& w, int i) {
   return static_cast<int8_t>(LoByte(w.ob.tmp7[i])) < 0;
 }
 void KnfsStand(EnemyWorld& w, int i) {
-  if (w.ob.frm[i] == 0) {
-    MakeFace(w, i);
-    NmeDetEndD0(w, i);
-    return;
-  }
-  KnfAnim2(w, i, kAnim_knf_stnd_anm);
-  if (!w.chopFreak && w.chopFlg && w.newNmeFrm && LoByte(w.ob.tmp7[i]) == 3)
-    RfSet(w, i);
+  // .stand (NMES.S): stand frame if needed, then always
+  // make_face + nme_detendd0.
+  if (w.ob.frm[i] != 0) KnfAnim2(w, i, kAnim_knf_stnd_anm);
+  MakeFace(w, i);
+  NmeDetEndD0(w, i);
 }
 }  // namespace
 
@@ -2476,7 +2483,7 @@ void Nr21Knifeman2(EnemyWorld& w, int i) {
       }
       KfuXmove(w, i, 2);
       KnfAnim(w, i);
-      NmeDetBase(w, i, 0, -0x40, 0x30, 0x28, 0x30, -14);
+      NmeDetBase(w, i, 0x30, 0, -0x40, 0x30, 0x28, -17);  // dbox 0,-$40,$30,$28 d3=$30 ndt_14
       return;
     case kKnfsHitc:
       KnfAnim(w, i);
@@ -2586,7 +2593,7 @@ void Nr21Knifeman2(EnemyWorld& w, int i) {
     SetKnfsBlock(w, i);
     return;
   }
-  KnfsStand(w, i);
+  // Unmatched joy: original ends with bra nm_nxt (no stand).
 }
 
 namespace {
@@ -2719,7 +2726,7 @@ bool DynThrow(EnemyWorld& w, int i) {
   }
   DynAnim(w, i);
   if (HiByte(ob.tmp7[i]) == 0 && LoByte(ob.tmp7[i]) == 4) {
-    PlaySfx(kSfxDynThrow);
+    SetSfx(w, kSfxDynThrow);
     SetDynstk(w, i);
   }
   if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) {
@@ -2730,7 +2737,7 @@ bool DynThrow(EnemyWorld& w, int i) {
 }
 void SetDynHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
                int sfx, bool ko) {
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   SetLoByte(w.ob.tmp3[i], ko ? 2 : 1);
   SetNmeAnim2(w, i, anm, del);
   if (ko) SetHiByte(w.ob.tmp2[i], 0);
@@ -2740,7 +2747,7 @@ void SetDynDead(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp3[i], 3);
   SetNmeAnim2(w, i, kAnim_kfu_dead_anm, kAnimDel_kfu_dead_del);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void DynHurt(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -2855,7 +2862,7 @@ void SetExplode(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
   const int s = GetFreeOb(w);
   if (s < 0) return;
-  PlaySfx(kSfxExplosion2);
+  SetSfx(w, kSfxExplosion2);
   ob.types[s] = static_cast<uint16_t>(ActorType::Explosion);
   ob.type[s] = static_cast<uint8_t>(ActorType::Explosion);
   ob.stat[s] = 0x0182;
@@ -2883,7 +2890,7 @@ void SetExplode(EnemyWorld& w, int i) {
   ob.wido[s] = 8;
   ob.higo[s] = 8;
   ob.ram[s] = static_cast<uint16_t>(ob.ram[i] + 0xa00);  // dyn_len
-  NmeDetBase(w, s, 0, -0x18, -0x20, 0x30, 0x40, -12);
+  NmeDetBase(w, s, 0, -0x18, -0x20, 0x30, 0x40, -15);  // ndt_12 explosion
 }
 
 namespace {
@@ -2901,14 +2908,14 @@ void RokAnim2(EnemyWorld& w, int i, const int16_t* anm) {
 void SetRokHit(EnemyWorld& w, int i, const int16_t* anm, const uint8_t* del,
                int sfx, bool ko) {
   SetHiByte(w.ob.tmp1[i], ko ? 2 : 1);
-  PlaySfx(sfx);
+  SetSfx(w, sfx);
   if (ko) SetHiByte(w.ob.tmp2[i], 0);
   SetNmeAnim2(w, i, anm, del);
 }
 void SetRokDead(EnemyWorld& w, int i) {
   SetHiByte(w.ob.tmp1[i], 3);
   SetNmeAnim2(w, i, kAnim_rok_dead_anm, kAnimDel_rok_dead_del);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void RokHurt(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -3001,7 +3008,7 @@ void Nr16Rockman(EnemyWorld& w, int i) {
   if (LoByte(ob.tmp3[i]) != 0) {
     RokAnim(w, i);
     if (HiByte(ob.tmp7[i]) == 0 && LoByte(ob.tmp7[i]) == 3) {
-      PlaySfx(kSfxStrThrow);
+      SetSfx(w, kSfxStrThrow);
       SetBigrock(w, i);
     }
     if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) SetLoByte(ob.tmp3[i], 0);
@@ -3030,6 +3037,13 @@ void Nr16Rockman(EnemyWorld& w, int i) {
   }
   SetNmeAnim2(w, i, kAnim_rok_thrw_anm, kAnimDel_rok_thrw_del);
   SetLoByte(ob.tmp3[i], 0xff);
+  // Falls into .throw the same frame (NMES.S rok setup).
+  RokAnim(w, i);
+  if (HiByte(ob.tmp7[i]) == 0 && LoByte(ob.tmp7[i]) == 3) {
+    SetSfx(w, kSfxStrThrow);
+    SetBigrock(w, i);
+  }
+  if (static_cast<int8_t>(LoByte(ob.tmp7[i])) < 0) SetLoByte(ob.tmp3[i], 0);
 }
 
 namespace {
@@ -3082,11 +3096,11 @@ void Nr17Rock(EnemyWorld& w, int i) {
     SetHiBit(ob.stat[i], obstat::Set, true);
     ob.tmp6[i] = 0x09ff;
     NmeDetEndD0(w, i);
-    return;
+    // Falls into .ok the same frame (NMES.S nr17 setup).
   }
   const int phase = LoByte(ob.tmp6[i]);
   if (phase == 3) {
-    NmeDetBase(w, i, 0, -0x10, -0x18, 0x20, 0x18, -13);
+    NmeDetBase(w, i, 0, -0x10, -0x18, 0x20, 0x18, -16);  // ndt_13 rock
     Arca(w, i);
     RockTst(w, i);
     return;
@@ -3124,7 +3138,7 @@ void Nr17Rock(EnemyWorld& w, int i) {
     SetRokarc(w, i);
     frmIdx = 1;
   } else if (np == 3) {
-    NmeDetBase(w, i, 0, -0x10, -0x18, 0x20, 0x18, -13);
+    NmeDetBase(w, i, 0, -0x10, -0x18, 0x20, 0x18, -16);  // ndt_13 rock
     Arca(w, i);
     RockTst(w, i);
     return;
@@ -3178,11 +3192,13 @@ void Nr24Campfire(EnemyWorld& w, int i) {
       w.campfireOn = 0xff;
       w.campfireY = static_cast<int16_t>(ob.ypos[i] + 9);
       if (WhichSide(w, i)) {
-        w.campfireX = static_cast<int16_t>(ob.xpos[i] - 0x20);
-        w.campfireLr = 0;
-      } else {
+        // Player right of the fire: target right side, lr set
+        // (NMES.S campfire: which_side yes falls through).
         w.campfireX = static_cast<int16_t>(ob.xpos[i] + 0x20);
         w.campfireLr = 0xff;
+      } else {
+        w.campfireX = static_cast<int16_t>(ob.xpos[i] - 0x20);
+        w.campfireLr = 0;
       }
       w.campfireUpdn = 0;
       if (!GetAbovBelo(w, i)) w.campfireUpdn = 0xff;
@@ -3246,7 +3262,7 @@ void Nr22Avalanche(EnemyWorld& w, int i) {
     w.pixYB = static_cast<int16_t>(0xfff8);
     w.avaAx = 0;
     w.avaBx = 0;
-    PlaySfx(58);  // avalanche_s
+    SetSfx(w, 58);  // avalanche_s
     return;
   }
   if (w.pixYB < static_cast<int16_t>(0xfc80 - 0x100)) {
@@ -3254,7 +3270,7 @@ void Nr22Avalanche(EnemyWorld& w, int i) {
     return;
   }
   SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(ob.tmp3[i]) + 1));
-  while (w.avaBx - 0x10 - w.avaAx >= 0) AvaMove(w, i);
+  while (w.avaBx - 0x10 - w.avaAx < 0) AvaMove(w, i);  // .lbak: bpl exits
   w.avaPos = static_cast<int16_t>(w.avaBx - w.avaAx);
   w.avaX = ob.xpos[i];
   w.avaY = ob.ypos[i];
@@ -3296,7 +3312,7 @@ void Nr23Avahead(EnemyWorld& w, int i) {
                                            {0x16c, 0x5c},
                                            {0x178, 0x64}};
   Objects& ob = w.ob;
-  NmeDetBase(w, i, 0, -0x40, -0x30, 0x40, 0x40, -15);
+  NmeDetBase(w, i, 0, -0x40, -0x30, 0x40, 0x40, -18);  // ndt_15 avalanche head
   const int idx = HiByte(ob.tmp1[i]);
   ob.xpos[i] = static_cast<int16_t>(w.avaX - kXYMod[idx][0] + 0x18c);
   ob.ypos[i] = static_cast<int16_t>(w.avaY - kXYMod[idx][1] + 0xec);
@@ -3540,7 +3556,7 @@ void SetSplash(EnemyWorld& w, int i, int count) {
   ob.tmp1[s] = 0;
   SetHiByte(ob.tmp2[s], static_cast<uint8_t>(count));
   GetFrm(w, s, 0);
-  PlaySfx(31);  // watersplash_s
+  SetSfx(w, 31);  // watersplash_s
 }
 
 namespace {
@@ -3697,7 +3713,7 @@ void Nr35Batgen(EnemyWorld& w, int i) {
     // Spawn the bat.
     const int s = GetFreeOb(w);
     if (s >= 0) {
-      PlaySfx(44);  // batsright_s
+      SetSfx(w, 44);  // batsright_s
       const int feet = kBatgenY[w.nrndnum & 3];
       ob.feet[s] = static_cast<int16_t>(feet);
       ob.ypos[s] = static_cast<int16_t>(feet - 0x24);
@@ -3730,8 +3746,8 @@ void Nr36Bat(EnemyWorld& w, int i) {
     SetNmeAnim2(w, i, kAnim_bat_anm, kAnimDel_bat_del);
     if (w.pixX < 0x34a0) return;
     if (GetVaria(w, i) == 0) {
-      PlayMusic(8);  // boss_m
-      PlaySfx(45);   // batsleft_s
+      w.musicNumber = 8;  // boss_m (music macro: dispatcher starts it)
+      SetSfx(w, 45);   // batsleft_s
     }
     w.batsOn = true;
     ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8);
@@ -3745,7 +3761,7 @@ void Nr36Bat(EnemyWorld& w, int i) {
     return;
   }
   int d2 = 2;
-  if (ob.xpos[i] - w.mapXP < 0x80 + 28 * 8) {
+  if (ob.xpos[i] - w.mapXP >= 0x80 + 28 * 8) {  // blt skips the adjust
     d2 = 1;
     if (w.jumpFlg) d2 += 1;
     d2 += 1;
@@ -3771,7 +3787,7 @@ void Nr37Stalag(EnemyWorld& w, int i) {
   }
   if (HiByte(ob.tmp1[i]) == 0) {
     if (!GetProxX(w, i, 0x28)) return;
-    PlaySfx(64);
+    SetSfx(w, 64);
     SetHiByte(ob.tmp1[i], 0xff);
     SetLoByte(ob.tmp1[i], 0);
     TurnObOff(w, i);
@@ -3848,7 +3864,7 @@ void Nr39Rockfall(EnemyWorld& w, int i) {
     SetHiBit(ob.stat[i], obstat::Set, true);
     ob.tmp3[i] = 0;
     GetFrm(w, i, 0);
-    PlaySfx(57);  // rockslide_s
+    SetSfx(w, 57);  // rockslide_s
     return;
   }
   MoveObY(w, i);
@@ -3871,7 +3887,7 @@ void Nr41Plank(EnemyWorld& w, int i) {
     return;
   }
   if (ob.liftPath[i] == 12 && !HiBit(ob.stat[i], obstat::Set)) {
-    PlaySfx(47);  // woodbreak_s
+    SetSfx(w, 47);  // woodbreak_s
     GetFrm(w, i, w.levnum == 4 ? 1 : 3);
   }
   Nr2Lift(w, i);
@@ -3894,7 +3910,7 @@ void Nr42Ledge(EnemyWorld& w, int i) {
   }
   if (w.ledgeFallFlg != 0) {
     w.ledgeFallFlg = 0;
-    PlaySfx(50);  // ledgecrack_s
+    SetSfx(w, 50);  // ledgecrack_s
   }
   Nr2Lift(w, i);
 }
@@ -3973,7 +3989,7 @@ void Nr51Cdamage(EnemyWorld& w, int i) {
   SetLoBit(ob.stat[i], obstat_a::Null, false);
   GetFrm(w, i, v);
   SetShatter(w, i);
-  PlaySfx(49);  // glassbreak_s
+  SetSfx(w, 49);  // glassbreak_s
 }
 
 // nr52: chopper flame. Ignites at energy thresholds by
@@ -4027,7 +4043,7 @@ inline constexpr int8_t kChopAi1[] = {0, 2, 3, 1, 4, 6, 0, 5, -128};
 inline constexpr int8_t kChopAi2[] = {7, 0, 7, 0, 7, 8, -128};
 inline constexpr int8_t kChopAi3[] = {7, 7, 7, 8, -128};
 // nme_list (CAIDATA.S): the generate cycle's enemy types.
-inline constexpr int8_t kNmeList[] = {27, 25, 2, 19, -1};  // judo, strongman, kfu, uziman
+inline constexpr int8_t kNmeList[] = {28, 26, 2, 19, -1};  // judo, strongman, kfu, uziman (a_judo=28, a_strongman=26)
 
 void Chopi(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -4273,7 +4289,7 @@ bool N40Homer(EnemyWorld& w, int i, int tx, int ty) {
   }
   w.pixXB = static_cast<int16_t>(w.pixXB + static_cast<int8_t>(HiByte(ob.tmp6[i])));
   w.pixYB = static_cast<int16_t>(w.pixYB + static_cast<int8_t>(LoByte(ob.tmp6[i])));
-  return w.homecdir == w.homefdir;
+  return w.homecdir != w.homefdir;  // arrived when direction flipped (NMES.S .fin)
 }
 
 // trig_a_nme: spawn a generated enemy for the chopper
@@ -4412,7 +4428,7 @@ void Nr40Chopper(EnemyWorld& w, int i) {
     else if (ph == kCWait) {
       if (w.plr >= 0 && ob.ypos[w.plr] < static_cast<int16_t>((0x30 * 8) + 0x80))
         return;
-      PlaySfx(36);  // hele_s
+      SetSfx(w, 36);  // hele_s
       w.chopPhase = kCInit;
       w.chopHd = 3;
       w.maxn61oxs = 4;
@@ -5133,7 +5149,7 @@ int MainC(EnemyWorld& w) {
           w.bullSpd = 3;
           w.gabeAction |= kGabeBull;
           PlrAnim(w, kBulldozerFrm);
-          PlaySfx(17);  // bulldozer_s
+          SetSfx(w, 17);  // bulldozer_s
           return 0;
         }
       }
@@ -5604,7 +5620,7 @@ void MakeJump(EnemyWorld& w) {
   w.feetYP1T = w.feetYP1;
   w.gabeAction |= kGabeJump;
   FindCarrier(w);
-  PlaySfx(w.runFlg ? 20 : 18);  // superjump_s / gjump_s
+  SetSfx(w, w.runFlg ? 20 : 18);  // superjump_s / gjump_s
   w.tectHoh = w.undPlr[22] == 0x1f;  // und_bot+2 == special_1
 }
 
@@ -5617,7 +5633,7 @@ void Jump(EnemyWorld& w) { JumpBody(w, w.runFlg != 0); }
 bool Jatt(EnemyWorld& w) {
   if (static_cast<int8_t>(w.attackFlg) == -1) return false;
   if (!TstDButtonB(w)) return false;
-  PlaySfx(19);  // gjumpkick_s
+  SetSfx(w, 19);  // gjumpkick_s
   SetPTect(w, w.plr, 2 * 12, 0x24, 2, 4);
   w.attackFlg = 0xff;
   w.disabTect = false;
@@ -5652,7 +5668,7 @@ void StopFall(EnemyWorld& w) {
   w.keelFlg = 4;
   NmeDetEndD0(w, i);  // plrdet_end
   SetLoBit(ob.stat[i], obstat_a::Shadow, true);
-  PlaySfx(21);  // jumpland_s
+  SetSfx(w, 21);  // jumpland_s
   if (!w.runFlg)
     Standard(w);
   else
@@ -5873,7 +5889,7 @@ bool SubPlrNrg(EnemyWorld& w, int dmg) {
     SetHiBit(ob.stat[w.plr], obstat::Dead, true);
     w.plrEnergy = 0;
     w.plrNrg = 0;
-    PlaySfx(kSfxDieYell);
+    SetSfx(w, kSfxDieYell);
     return true;
   }
   w.plrEnergy = static_cast<int16_t>(w.plrEnergy - d);
@@ -6007,7 +6023,7 @@ void SetPunch(EnemyWorld& w) {
   if (!w.plrPunching) {
     w.jabCnt = 0;
     w.attackFlg = 1;  // .j1
-    PlaySfx(9);
+    SetSfx(w, 9);
   } else {
     w.plrPunching = 0;
     const bool flip = HiBit(ob.stat[i], obstat::XFlip);
@@ -6018,16 +6034,16 @@ void SetPunch(EnemyWorld& w) {
       w.jabCnt = static_cast<uint8_t>((w.jabCnt + 1) & 3);
       if (w.jabCnt == 0) {
         w.attackFlg = 1;  // .j1
-        PlaySfx(9);
+        SetSfx(w, 9);
       } else if (w.jabCnt == 1) {
         w.attackFlg = 3;  // .j2 (cross mapping is swapped, as shipped)
-        PlaySfx(9);
+        SetSfx(w, 9);
       } else if (w.jabCnt == 2) {
         w.attackFlg = 2;  // .j3
-        PlaySfx(10);
+        SetSfx(w, 10);
       } else {
         w.attackFlg = 4;  // .j4
-        PlaySfx(11);
+        SetSfx(w, 11);
       }
     }
   }
@@ -6060,17 +6076,17 @@ void SetKick(EnemyWorld& w) {
     if (w.powerKick >= kKpow1 + 1) {
       w.attackFlg = 10;  // .str
       w.punchkickCnt = 0;
-      PlaySfx(kSfxSpinKick);
+      SetSfx(w, kSfxSpinKick);
       ClrKick(w);
     }
     return;  // still charging (or spun, via clr_kick)
   }
   // .1
   w.attackFlg = 8;
-  PlaySfx(kSfxBodyKick);
+  SetSfx(w, kSfxBodyKick);
   if (w.kickCnt) {
     w.attackFlg = static_cast<uint8_t>(w.attackFlg + 1);  // 9: head kick
-    PlaySfx(kSfxHeadKick);
+    SetSfx(w, kSfxHeadKick);
   }
   ClrKick(w);  // .clr
 }
@@ -6096,7 +6112,7 @@ bool SetSuprkick(EnemyWorld& w) {
   w.punchkickCnt = 0;
   w.gabeAction = 0;
   w.gabeAction |= kCbGabeSuper;
-  PlaySfx(kSfxSuperKick);
+  SetSfx(w, kSfxSuperKick);
   SetPTect(w, w.plr, (2 * 12) + 4, 0x20, 8, 4);
   return true;
 }
@@ -6318,7 +6334,7 @@ void Pickup(EnemyWorld& w) {
     // .yes: collect it (stat2 is deliberately left alone).
     ob.stat[s] = 0;
     ob.stat1[s] = 0;
-    PlaySfx(kSfxPickup);
+    SetSfx(w, kSfxPickup);
     if (w.pickupType == static_cast<int>(ActorType::GunPickup)) {
       w.gotGun = 0xff;
       w.gunFlg = 0xff;
@@ -6442,7 +6458,7 @@ void DoGun2(EnemyWorld& w) {
 void SetBullet(EnemyWorld& w) {
   Objects& ob = w.ob;
   const int i = w.plr;
-  PlaySfx(kSfxMachineGun);
+  SetSfx(w, kSfxMachineGun);
   const int s = GetFreeOb(w);
   if (s < 0) return;
   ob.frm[s] = 0;
@@ -6551,7 +6567,7 @@ void DoKnife2(EnemyWorld& w) {
     return;
   }
   if (!w.climbDel && (w.climbDex == 1 || w.climbDex == 3))
-    PlaySfx(kSfxKnifeSlash);
+    SetSfx(w, kSfxKnifeSlash);
   if (w.climbDex >= 2 && w.climbDex <= 4) {
     w.attackFlg = static_cast<uint8_t>(-2);
     GetDetBase(w, w.plr, 0x34, 6, -0x3c, 0x34, 0x20);
@@ -6608,7 +6624,7 @@ void SetKnf(EnemyWorld& w) {
 // weap_sfx (GAME.S:582): the shared weapon swing sound.
 void WeapSfx(EnemyWorld& w) {
   (void)w;
-  PlaySfx(19);  // sfx 19
+  SetSfx(w, 19);  // sfx 19
 }
 
 // ---- Ground movement and in-air steering (GAME.S) ----
@@ -7533,7 +7549,7 @@ bool SubPlrNrgD1(EnemyWorld& w, int dmg) {
   if (dmg >= w.plrNrg) {
     SetHiBit(ob.stat[w.plr], obstat::Dead, true);
     w.plrEnergy = 0;
-    PlaySfx(kSfxDieYell);
+    SetSfx(w, kSfxDieYell);
     return true;
   }
   w.plrEnergy = static_cast<int16_t>(w.plrEnergy - dmg);
@@ -7804,19 +7820,19 @@ void SStrKo(EnemyWorld& w, int i, const int16_t* anm,
   Gc2(w);
 }
 void SetStrHitlo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   SStrHit(w, i, kAnim_rok_hitlo_anm, kAnimDel_rok_hitlo_del);
 }
 void SetStrHithi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   SStrHit(w, i, kAnim_rok_hithi_anm, kAnimDel_rok_hithi_del);
 }
 void SetStrKolo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   SStrKo(w, i, kAnim_rok_kolo_anm, kAnimDel_rok_kolo_del);
 }
 void SetStrKohi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongHead);
+  SetSfx(w, kSfxStrongHead);
   SStrKo(w, i, kAnim_rok_kohi_anm, kAnimDel_rok_kohi_del);
 }
 void SetStrFall(EnemyWorld& w, int i) {
@@ -7830,7 +7846,7 @@ void SetStrDead(EnemyWorld& w, int i) {
   NmeDetEndD0(w, i);
   Gc2(w);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 // str_hurt_c: only the dive is uninterruptible.
 bool StrHurtC(const EnemyWorld& w, int i) {
@@ -7918,7 +7934,7 @@ void StrDive(EnemyWorld& w, int i) {
     KfuXmove(w, i, 2);
   }
   // dbox -$18,-$40,$40,$20 / d3=$10 / ndt_16
-  NmeDetBase(w, i, 0x10, -0x18, -0x40, 0x40, 0x20, -16);
+  NmeDetBase(w, i, 0x10, -0x18, -0x40, 0x40, 0x20, -19);  // ndt_16 strongman dive
 }
 void StrSwing(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -7955,7 +7971,7 @@ void StrCharge(EnemyWorld& w, int i) {
   bool fin = w.nmeWbail;
   if (!fin) {
     // dbox -$10,-$48,$10,$38 / d3=0 / ndt_30
-    NmeDetBase(w, i, 0, -0x10, -0x48, 0x10, 0x38, -30);
+    NmeDetBase(w, i, 0, -0x10, -0x48, 0x10, 0x38, -33);  // ndt_30 strongman charge
     const int sx = ob.xpos[i] - w.mapXP;
     if (HiBit(ob.stat[i], obstat::XFlip))
       fin = sx <= 0x92;
@@ -7990,7 +8006,7 @@ void SetStrBreak(EnemyWorld& w, int i) {
     StrStand(w, i);
     return;
   }
-  PlaySfx(kSfxStgBreak);
+  SetSfx(w, kSfxStgBreak);
   ob.tmp2[i] = 0;
   SetHiByte(ob.tmp1[i], 0);
   w.throwFlg = 0xff;
@@ -8008,7 +8024,7 @@ void SetStrSwing(EnemyWorld& w, int i) {
   MakeFace(w, i);
   DeclareType(w, i);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxStgSwing);
+  SetSfx(w, kSfxStgSwing);
   StrSwing(w, i);
 }
 void SetStrDive(EnemyWorld& w, int i) {
@@ -8020,7 +8036,7 @@ void SetStrDive(EnemyWorld& w, int i) {
   MakeFace(w, i);
   DeclareType(w, i);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxStgDive);
+  SetSfx(w, kSfxStgDive);
   StrDive(w, i);
 }
 void SetStrCharge(EnemyWorld& w, int i) {
@@ -8032,7 +8048,7 @@ void SetStrCharge(EnemyWorld& w, int i) {
   DeclareType(w, i);
   NmeDetEndD0(w, i);
   SetHiByte(ob.tmp3[i], 0x40);
-  PlaySfx(kSfxStgChrg);
+  SetSfx(w, kSfxStgChrg);
   StrCharge(w, i);
 }
 void SetStrBlock(EnemyWorld& w, int i) {
@@ -8041,7 +8057,7 @@ void SetStrBlock(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kStrBlockc);
   MakeFace(w, i);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxStgBlok);
+  SetSfx(w, kSfxStgBlok);
 }
 // s_str_ai: the shared driver (delay / chk_joy / walk /
 // control), with the strongman's post-walk declare_type.
@@ -8208,21 +8224,21 @@ void SBoxHit(EnemyWorld& w, int i, const int16_t* anm,
   Gc2(w);
 }
 void SetBoxHitlo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   SBoxHit(w, i, kAnim_box_hitlo_anm, kAnimDel_box_hitlo_del);
 }
 void SetBoxHithi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   SBoxHit(w, i, kAnim_box_hithi_anm, kAnimDel_box_hithi_del);
 }
 void SetBoxKolo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   // The source branches into the STRONGMAN's ko tail here
   // (bra s_str_ko) — state 6 is box_koc too, so it lines up.
   SStrKo(w, i, kAnim_box_kolo_anm, kAnimDel_box_kolo_del);
 }
 void SetBoxKohi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongHead);
+  SetSfx(w, kSfxStrongHead);
   // s_box_ko + s_box1: the anim2 runs TWICE (the tail reloads
   // it), unlike kolo's single pass through s_str_ko.
   SetNmeAnim2(w, i, kAnim_box_kohi_anm, kAnimDel_box_kohi_del);
@@ -8237,7 +8253,7 @@ void SetBoxDead(EnemyWorld& w, int i) {
   NmeDetEndD0(w, i);
   Gc2(w);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void BoxHurt(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -8298,19 +8314,19 @@ void SetBoxHeadb(EnemyWorld& w, int i) {
     BoxStand(w, i);
     return;
   }
-  PlaySfx(kSfxHeadbutt);
+  SetSfx(w, kSfxHeadbutt);
   SetLoByte(w.ob.tmp1[i], kBoxHeadbc);
   w.throwFlg = 0xff;
   SetNmeAnim2(w, i, kAnim_box_headb_anm, kAnimDel_box_headb_del);
   MakeFace(w, i);
   NmeDetEndD0(w, i);
   EqualFeet(w, i);
-  PlaySfx(kSfxBoxHeadb);
+  SetSfx(w, kSfxBoxHeadb);
   BoxHeadbutt(w, i);
 }
 void SetBoxPunch(EnemyWorld& w, int i) {
   const int ph = HiByte(w.ob.tmp1[i]);  // combo stage 0..3
-  PlaySfx(kBoxPnchSfx[ph]);
+  SetSfx(w, kBoxPnchSfx[ph]);
   SetLoByte(w.ob.tmp1[i], kBoxPunchc);
   w.plrBeenHit = 0;
   SBox1(w, i, kBoxPnchAnm[ph], kBoxPnchDel[ph]);
@@ -8350,7 +8366,7 @@ void BoxPunch(EnemyWorld& w, int i) {
 }
 void SetBoxCombo(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kBoxComboc);
-  PlaySfx(kSfxBoxCombo);
+  SetSfx(w, kSfxBoxCombo);
   SBox1(w, i, kAnim_box_cmbo_anm, kAnimDel_box_cmbo_del);
 }
 void BoxCombo(EnemyWorld& w, int i) {
@@ -8365,7 +8381,7 @@ void BoxCombo(EnemyWorld& w, int i) {
 void SetBoxBlock(EnemyWorld& w, int i) {
   SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
   SetLoByte(w.ob.tmp1[i], kBoxBlockc);
-  PlaySfx(kSfxBoxBlok);
+  SetSfx(w, kSfxBoxBlok);
   SBox1(w, i, kAnim_box_blok_anm, kAnimDel_box_blok_del);
 }
 void BoxBlock(EnemyWorld& w, int i) {
@@ -8529,11 +8545,11 @@ void SJudHit(EnemyWorld& w, int i, const int16_t* anm,
   Gc2(w);
 }
 void SetJudHitlo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   SJudHit(w, i, kAnim_jud_hitlo_anm, kAnimDel_jud_hitlo_del);
 }
 void SetJudHithi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   SJudHit(w, i, kAnim_jud_hithi_anm, kAnimDel_jud_hithi_del);
 }
 // s_jud_ko + s_jud1: the anim2 runs twice, as in the source.
@@ -8546,11 +8562,11 @@ void SJudKo(EnemyWorld& w, int i, const int16_t* anm,
   SJud1(w, i, anm, del);
 }
 void SetJudKolo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   SJudKo(w, i, kAnim_jud_kolo_anm, kAnimDel_jud_kolo_del, kJudKoc);
 }
 void SetJudKohi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongHead);
+  SetSfx(w, kSfxStrongHead);
   SJudKo(w, i, kAnim_jud_kohi_anm, kAnimDel_jud_kohi_del, kJudKoc);
 }
 void SetJudDead(EnemyWorld& w, int i) {
@@ -8559,7 +8575,7 @@ void SetJudDead(EnemyWorld& w, int i) {
   NmeDetEndD0(w, i);
   Gc2(w);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 void JudHurt(EnemyWorld& w, int i) {
   Objects& ob = w.ob;
@@ -8619,7 +8635,7 @@ void SetJudOver(EnemyWorld& w, int i) {
     JudStand(w, i);
     return;
   }
-  PlaySfx(kSfxOverhead);
+  SetSfx(w, kSfxOverhead);
   SetLoByte(w.ob.tmp1[i], kJudOverc);
   w.throwFlg = 0xff;
   SetNmeAnim2(w, i, kAnim_jud_over_anm, kAnimDel_jud_over_del);
@@ -8646,7 +8662,7 @@ void SetJudSpin(EnemyWorld& w, int i) {
     JudStand(w, i);
     return;
   }
-  PlaySfx(kSfxSpinThrow);
+  SetSfx(w, kSfxSpinThrow);
   SetLoByte(ob.tmp1[i], kJudSpinc);
   w.throwFlg = 0xff;
   SetNmeAnim2(w, i, kAnim_jud_spin_anm, kAnimDel_jud_spin_del);
@@ -8662,7 +8678,7 @@ void SetJudSpin(EnemyWorld& w, int i) {
 void SetJudBlock(EnemyWorld& w, int i) {
   SetLoBit(w.ob.stat1[i], obstat1_a::Blocked, true);
   SetLoByte(w.ob.tmp1[i], kJudBlockc);
-  PlaySfx(kSfxJudBlok);
+  SetSfx(w, kSfxJudBlok);
   SJud1(w, i, kAnim_jud_blok_anm, kAnimDel_jud_blok_del);
 }
 void JudBlock(EnemyWorld& w, int i) {
@@ -8810,19 +8826,19 @@ void SQuaHit(EnemyWorld& w, int i, const int16_t* anm,
   MakeFace(w, i);
 }
 void SetQuaHitlo1(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   SQuaHit(w, i, kAnim_qua_hitl1_anm, kAnimDel_qua_hitl1_del);
 }
 void SetQuaHitlo2(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   SQuaHit(w, i, kAnim_qua_hitl2_anm, kAnimDel_qua_hitl2_del);
 }
 void SetQuaHithi1(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   SQuaHit(w, i, kAnim_qua_hith1_anm, kAnimDel_qua_hith1_del);
 }
 void SetQuaHithi2(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongHead);
+  SetSfx(w, kSfxStrongHead);
   SQuaHit(w, i, kAnim_qua_hith2_anm, kAnimDel_qua_hith2_del);
 }
 // s_qua_ko + s_qua1: the anim2 runs twice, as in the source.
@@ -8863,17 +8879,17 @@ void QuaHurt(EnemyWorld& w, int i) {
 }
 void SetQuaSlash(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kQuaSlashc);
-  PlaySfx(kSfxQuaSlash);
+  SetSfx(w, kSfxQuaSlash);
   SQua1(w, i, kAnim_qua_slsh_anm, kAnimDel_qua_slsh_del);
 }
 void SetQuaForwrd(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kQuaForwrdc);
-  PlaySfx(kSfxQuaFrwrd);
+  SetSfx(w, kSfxQuaFrwrd);
   SQua1(w, i, kAnim_qua_stab_anm, kAnimDel_qua_stab_del);
 }
 void SetQuaBakwrd(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kQuaBakwrdc);
-  PlaySfx(kSfxQuaBkwrd);
+  SetSfx(w, kSfxQuaBkwrd);
   SQua1(w, i, kAnim_qua_stab_anm, kAnimDel_qua_stab_del);
 }
 void SetQuaJump(EnemyWorld& w, int i) {
@@ -8882,7 +8898,7 @@ void SetQuaJump(EnemyWorld& w, int i) {
   SetHiByte(ob.tmp1[i], 0);
   SetLoByte(ob.tmp1[i], kQuaJumpc);
   w.quaSlshFlg = 0;
-  PlaySfx(kSfxQuaJump);
+  SetSfx(w, kSfxQuaJump);
   SQua1(w, i, kAnim_qua_jump_anm, kAnimDel_qua_jump_del);
 }
 void QuaHit(EnemyWorld& w, int i) {
@@ -8942,10 +8958,10 @@ void QuaJump(EnemyWorld& w, int i) {
   if (LoByte(ob.tmp7[i]) == 5) {
     if (w.quaSlshFlg == 0) {
       w.quaSlshFlg = 0xff;
-      PlaySfx(kSfxQuaJumps);
+      SetSfx(w, kSfxQuaJumps);
     }
     // dbox 0,-$60,$26,$38 / d3=$26 / ndt_23
-    NmeDetBase(w, i, 0x26, 0, -0x60, 0x26, 0x38, -23);
+    NmeDetBase(w, i, 0x26, 0, -0x60, 0x26, 0x38, -26);  // ndt_23 qualen jump slash
   } else {
     NmeDetEndD0(w, i);
   }
@@ -8953,7 +8969,7 @@ void QuaJump(EnemyWorld& w, int i) {
 void QuaSlash(EnemyWorld& w, int i) {
   QuaAnim(w, i);
   if (w.newNmeFrm && LoByte(w.ob.tmp7[i]) == 6)
-    PlaySfx(kSfxQuaSlash1);
+    SetSfx(w, kSfxQuaSlash1);
   if (SeqDone(w, i)) NmeClr(w, i);
 }
 void QuaForwrd(EnemyWorld& w, int i) {
@@ -9125,7 +9141,7 @@ void STraHit(EnemyWorld& w, int i, const int16_t* anm,
   MakeFace(w, i);
 }
 void SetTraHitlo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightBody);
+  SetSfx(w, kSfxLightBody);
   // ORIGINAL BUG, preserved: set_tra_hitlo branches into
   // judo's s_jud_hit, which writes state code 4 (jud_hitc).
   // For travers that is tra_kickc, so a light body hit makes
@@ -9135,7 +9151,7 @@ void SetTraHitlo(EnemyWorld& w, int i) {
   SJudHit(w, i, kAnim_tra_hitlo_anm, kAnimDel_tra_hitlo_del);
 }
 void SetTraHithi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxLightHead);
+  SetSfx(w, kSfxLightHead);
   STraHit(w, i, kAnim_tra_hithi_anm, kAnimDel_tra_hithi_del);
 }
 // s_tra_ko + s_jud1: the anim2 runs twice, as in the source.
@@ -9147,15 +9163,15 @@ void STraKo(EnemyWorld& w, int i, const int16_t* anm,
   SJud1(w, i, anm, del);
 }
 void SetTraKodm(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   STraKo(w, i, kAnim_tra_kodm_anm, kAnimDel_tra_kodm_del);
 }
 void SetTraKolo(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongBody);
+  SetSfx(w, kSfxStrongBody);
   STraKo(w, i, kAnim_tra_kolo_anm, kAnimDel_tra_kolo_del);
 }
 void SetTraKohi(EnemyWorld& w, int i) {
-  PlaySfx(kSfxStrongHead);
+  SetSfx(w, kSfxStrongHead);
   STraKo(w, i, kAnim_tra_kohi_anm, kAnimDel_tra_kohi_del);
 }
 void SetTraDead(EnemyWorld& w, int i) {
@@ -9163,7 +9179,7 @@ void SetTraDead(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kTraDeadc);
   NmeDetEndD0(w, i);
   SetNmeInv(w, i);
-  PlaySfx(kSfxHitGround);
+  SetSfx(w, kSfxHitGround);
 }
 // tra_hurt_c: only the jump is uninterruptible.
 bool TraHurtC(const EnemyWorld& w, int i) {
@@ -9265,7 +9281,7 @@ void SetTraBlock(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kTraBlockc);
   MakeFace(w, i);
   NmeDetEndD0(w, i);
-  PlaySfx(kSfxTraBlok);
+  SetSfx(w, kSfxTraBlok);
 }
 void TraHeadb(EnemyWorld& w, int i) {
   TraAnim(w, i);
@@ -9290,12 +9306,12 @@ void SetTraHeadb(EnemyWorld& w, int i) {
   MakeFace(w, i);
   NmeDetEndD0(w, i);
   EqualFeet(w, i);
-  PlaySfx(kSfxTraButt);
+  SetSfx(w, kSfxTraButt);
   TraHeadb(w, i);
 }
 void SetTraPunch(EnemyWorld& w, int i) {
   SetLoByte(w.ob.tmp1[i], kTraPunchc);
-  PlaySfx(kSfxTraPunch);
+  SetSfx(w, kSfxTraPunch);
   STra1(w, i, kAnim_tra_pnch_anm, kAnimDel_tra_pnch_del);
 }
 void SetTraKick(EnemyWorld& w, int i) {
@@ -9305,7 +9321,7 @@ void SetTraKick(EnemyWorld& w, int i) {
   // handler below is only reached via the state-4 write in
   // SetTraHitlo.
   SetLoByte(w.ob.tmp1[i], kTraPunchc);
-  PlaySfx(kSfxTraKick);
+  SetSfx(w, kSfxTraKick);
   STra1(w, i, kAnim_tra_kick_anm, kAnimDel_tra_kick_del);
 }
 void SetTraJump(EnemyWorld& w, int i) {
@@ -9313,7 +9329,7 @@ void SetTraJump(EnemyWorld& w, int i) {
   ob.tmp2[i] = 0;
   SetHiByte(ob.tmp3[i], 0);
   SetLoByte(ob.tmp1[i], kTraJumpc);
-  PlaySfx(kSfxTraJump);
+  SetSfx(w, kSfxTraJump);
   STra1(w, i, kAnim_tra_jump_anm, kAnimDel_tra_jump_del);
 }
 void TraJump(EnemyWorld& w, int i) {
@@ -9329,7 +9345,7 @@ void TraJump(EnemyWorld& w, int i) {
   KfuXmove(w, i, 2);
   if (LoByte(ob.tmp7[i]) == 3) {
     // dbox 0,-$2c,$2e,$20 / d3=$2e / ndt_26
-    NmeDetBase(w, i, 0x2e, 0, -0x2c, 0x2e, 0x20, -26);
+    NmeDetBase(w, i, 0x2e, 0, -0x2c, 0x2e, 0x20, -29);  // ndt_26 travers jump kick
   } else {
     NmeDetEndD0(w, i);
   }
@@ -9479,7 +9495,7 @@ void Nr29Travers(EnemyWorld& w, int i) {
     w.nmePanState = 1;
     w.nmeNumber = 3;
     w.bossOn = true;
-    PlayMusic(kMusicBoss);
+    w.musicNumber = kMusicBoss;  // music macro: dispatcher starts it
     return;
   }
   // The varia is re-read into tmp1's high byte every frame.
@@ -9499,6 +9515,10 @@ void Nr29Travers(EnemyWorld& w, int i) {
     case kTraDeadc: TraDead(w, i); return;
     case kTraFallc: TraFall(w, i); return;
     default:
+      if (w.onLaddFlg) {  // s_tra_ai tests the ladder before dumb/smart
+        TraStand(w, i);
+        return;
+      }
       if (HiByte(ob.tmp1[i]) == 0)
         TraDumb(w, i);
       else
@@ -9598,7 +9618,7 @@ void Nr47Strngboss(EnemyWorld& w, int i) {
     w.nmeNumber = 0;
     w.bossPhase = 0;
     w.bossOn = true;
-    PlayMusic(kMusicBoss);
+    w.musicNumber = kMusicBoss;  // music macro: dispatcher starts it
     return;
   }
   BossPhaseGate(w, i, kAiCont_AI_CONTSTRNGMAN);
@@ -9631,7 +9651,7 @@ void Nr48Kfuboss(EnemyWorld& w, int i) {
     w.nmeNumber = 1;
     w.bossPhase = 0;
     w.bossOn = true;
-    PlayMusic(kMusicBoss);
+    w.musicNumber = kMusicBoss;  // music macro: dispatcher starts it
     if (w.kynetteFlg == 0) {
       w.kynetteFlg = 0xff;
       SetKynettePalette(w);  // kyn_pal -> pal4, once ever
@@ -9669,7 +9689,7 @@ void Nr49Boxboss(EnemyWorld& w, int i) {
       w.nmeNumber = 2;
       w.bossPhase = 0;
       w.bossOn = true;
-      PlayMusic(kMusicBoss);
+      w.musicNumber = kMusicBoss;  // music macro: dispatcher starts it
     }
     BoxAnim2(w, i, kAnim_box_stnd_anm);
     return;
@@ -10033,7 +10053,7 @@ bool TstWater(EnemyWorld& w) {
 bool TstObsticle(EnemyWorld& w) {
   if (w.jumpFlg || w.fallFlg) return false;
   if (UndBot2(w) != kAttrLogRock) return false;
-  PlaySfx(32);  // tripover_s
+  SetSfx(w, 32);  // tripover_s
   w.logRockFlg = 0xff;
   SetPlrWham(w);
   SubPlrNrgD1(w, kMaxNrg / 3);  // obsticle_hit
@@ -10577,7 +10597,7 @@ bool Dnrg(EnemyWorld& w, int i, int dmgByte) {
     d7 = static_cast<uint8_t>(d7 >> 1);
   // super_punch equ 0: no super-punch scaling in the ship.
   if (d7 >= ob.nrg[i]) {
-    PlaySfx(kSfxDieYell);
+    SetSfx(w, kSfxDieYell);
     SetHiBit(ob.stat[i], obstat::Dead, true);
     ob.nrg[i] = 0;
     TurnObOff(w, i);
@@ -10600,7 +10620,7 @@ bool Dnrg(EnemyWorld& w, int i, int dmgByte) {
 // sub_nme_nrg (DETECT.S): price the player's current attack
 // (attack_flg) against enemy i. The super-kick test (11)
 // runs BEFORE the blocked test. Damage by attack: super
-// kick 16, jump kick (-1) 8, knife slash (-2) 8, bulldozer
+// kick 16, jump kick (-1) 8, knife slash (-2) 10, bulldozer
 // (-3) 8, jabs (<4) 3, super punch (4) 8, backhand (5) 8,
 // kick lo (8) 4, kick hi (9) 8, roundhouse (10) 8. Anything
 // else — and a blocked enemy — returns "no" (no damage).
@@ -10613,7 +10633,7 @@ bool SubNmeNrg(EnemyWorld& w, int i) {
   if (atk == -1)
     dmg = 8;  // jump kick
   else if (atk == -2)
-    dmg = 8;  // knife slash
+    dmg = 10;  // knife slash (DETECT.S .knife_slash)
   else if (atk == -3)
     dmg = 8;  // bulldozer
   else if (atk < 4)
@@ -12180,7 +12200,7 @@ wham2:
         return hurtTail(false);  // bra .nd
       }
       if (!TstLand(w)) goto bak;  // not landed: keep bouncing
-      PlaySfx(kSfxHitGround);
+      SetSfx(w, kSfxHitGround);
       ob.ypos[i] = static_cast<int16_t>(feet);
       PlrAnim(w, kWhamFrm + 4);
       SetLoByte(t5, static_cast<uint8_t>(LoByte(t5) + 1));
@@ -12431,7 +12451,7 @@ void Mj2(EnemyWorld& w) {
   w.feetYP1T = w.feetYP1;
   w.gabeAction |= kGabeJump;
   FindCarrier(w);
-  PlaySfx(w.runFlg ? 20 : 18);  // superjump_s / gjump_s
+  SetSfx(w, w.runFlg ? 20 : 18);  // superjump_s / gjump_s
   w.tectHoh = w.undPlr[22] == 0x1f;  // und_bot+2 == special_1
   Jump(w);  // mj2 falls into jump: one step, same call
 }

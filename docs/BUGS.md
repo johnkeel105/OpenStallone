@@ -158,3 +158,53 @@ Three kinds:
   fights keep their face. Verified in a demo capture:
   level-1 panel corner is blank. enemytest ALL PASS,
   romtest ok.
+
+## P-38 — source audit round (2026-11-29)
+
+Tyler asked for a hunt for more scripting/translation errors
+against the Shrigley source. Three audit slices (68k
+semantics, enemy/boss routines, flow/panel/triggers) were
+verified line-by-line against the original instructions;
+confirmed mismatches fixed:
+
+- Campfire target side inverted (which_side polarity).
+- Boss music bypassed the dispatcher (PlayMusic direct);
+  boss spawns now set music_number like the music macro,
+  so last_music stays truthful across deaths.
+- SFX bypassed the original three-slot set_sfx queue;
+  all game SFX now queue and drain at vblank.
+- Gun "shot" panel readout never printed (PrntAmmoc stub).
+- frame_delay ran one frame short and ignored early Start.
+- Boss panel meter tail drew stale energy instead of empty.
+- Walk-cycle state (walk_del/walk_dex/run_dex) survived
+  tidy_vars.
+- Pause text missed its trailing glyph cell.
+- Chopper generate list used boxer/campfire type ids
+  (27/25) instead of judo/strongman (28/26).
+- Hit-value family: ndt_N equates are -(N+3); the port had
+  passed -N for explosion, rock, avalanche head, strongman
+  dive/charge, Qualen jump slash, Travers jump kick, and
+  the knifeman-2 jump kick (whose dbox was also scrambled).
+- Chopper homing arrival test inverted (homecdir/homefdir).
+- Travers uzi bullet speed bit set in the wrong stat2 byte.
+- Dumb Travers bypassed the ladder stand gate.
+- Knifeman-1/rockman throw setups and the rock setup now
+  fall through same-frame like the original.
+- Animater an_nend left new_nme_frm set (kung-fu backflip
+  exited a frame late).
+- Knifeman-2 stand: facing/detection now always run, the
+  spurious rockfall check is gone, unmatched AI joy does
+  nothing like the original.
+- Bat speed adjust applied in the wrong x region.
+- Avalanche catch-up loop condition inverted (bpl exit).
+- Knife slash damage 8 instead of 10.
+- CByte printed leading zeros the original suppresses.
+
+Deferred: dynamite z-speed reads past its 16-byte table in
+the original for large separations (garbage code bytes);
+the port clamps to the table end instead.
+
+Verified clean in the audit: all anim/delay tables,
+frmdat tables, score table, trigger walk, fades, panel
+rotation, continue/credits flow, st.b flag targets, and
+the signed-branch categories outside the avalanche loop.
