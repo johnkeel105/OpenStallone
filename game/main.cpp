@@ -645,6 +645,9 @@ void TidyVars(EnemyWorld& w) {
   w.walkingUp = 0;
   w.walkingDn = 0;
   w.walked = 0;
+  w.walkDel = 0;
+  w.walkDex = 0;
+  w.runDex = 0;
   w.standCnt = 0;
   w.runFlg = 0;
   w.runDel = 0;
@@ -1059,7 +1062,8 @@ void Pause(EnemyWorld& w) {
   if ((w.dJoy1 & (1 << kJoyStart)) == 0) return;
   w.dmaDelay = static_cast<uint8_t>(w.dmaDelay ^ 1);
   if (w.dmaDelay != 0) {
-    Ptxt(w, kPanDbase + 48 + 64 - 24, "paused");
+    static const char kPaused[] = {'p', 'a', 'u', 's', 'e', 'd', 1, 0};
+    Ptxt(w, kPanDbase + 48 + 64 - 24, kPaused);  // paus_txt: trailing glyph cell
     for (int s = kMaxObjects - 1; s >= 0; --s) {
       if (!HiBit(w.ob.stat[s], obstat::On)) continue;
       switch (static_cast<ActorType>(w.ob.type[s])) {

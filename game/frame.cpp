@@ -857,6 +857,7 @@ void CByte(EnemyWorld& w, int cell, int value, int skip) {
   static constexpr int kBbase[3] = {100, 10, 1};
   uint8_t rest = static_cast<uint8_t>(value);
   int d4 = skip;
+  bool printed = false;  // d3
   for (int k = 0; k < 3; ++k) {
     int digit = 0;
     while (true) {
@@ -865,10 +866,18 @@ void CByte(EnemyWorld& w, int cell, int value, int skip) {
       rest = r;
       ++digit;
     }
-    if (d4 != 0) {
-      --d4;  // suppressed position: no write at all
-    } else {
-      PanelWrite(w, cell, static_cast<uint16_t>(kP029Base + digit));
+    // c_byte: a zero digit prints only once a digit has
+    // printed (d3); leading zeros never write, even after
+    // the skip count runs out.
+    if (digit != 0 || printed) {
+      if (d4 != 0) {
+        --d4;
+      } else {
+        PanelWrite(w, cell, static_cast<uint16_t>(kP029Base + digit));
+        printed = true;
+      }
+    } else if (d4 != 0) {
+      --d4;
     }
     ++cell;
   }
@@ -985,6 +994,13 @@ void PrntGabex(EnemyWorld& w) {
   Ptxt(w, kPanDbase + 48 + 64 - 24, kGabe);
 }
 
+// prnt_ammoc (GAME.S:1126): print the ammo string at the same
+// name position while a gun is held ("shot" + glyphs, GAME.S:4450).
+void PrntAmmoc(EnemyWorld& w) {
+  static const char kAmmo[] = {'s', 'h', 'o', 't', 1, '|', '}', 0};
+  Ptxt(w, kPanDbase + 48 + 64 - 24, kAmmo);
+}
+
 // set_nme_pan (GAME.S:4455): the boss face panel. Driven by the
 // signed nmePanState byte: negative wipes the panel with the blank
 // face block; positive draws face + name + meter for the new boss.
@@ -1009,7 +1025,7 @@ void SetNmePan(EnemyWorld& w) {
     PrintBlock(w, w.faceBlockB, 3, 4, bias, kPanDbase + 40);
   }
   PrintName(w, kPanDbase + 48 + 64);
-  DrawMeter(w, w.nmeNrg, (128 + 48) / 2);  // dnmem2 tail (cell 88)
+  DrawMeter(w, 0, (128 + 48) / 2);  // dnmem2 tail: d0 zeroed (empty meter)
 }
 
 // =====================================================================
