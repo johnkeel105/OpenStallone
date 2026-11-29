@@ -208,3 +208,54 @@ Verified clean in the audit: all anim/delay tables,
 frmdat tables, score table, trigger walk, fades, panel
 rotation, continue/credits flow, st.b flag targets, and
 the signed-branch categories outside the avalanche loop.
+
+## P-39 — second source audit round (2026-11-29)
+
+A second audit pass over player/detection, rendering/panel,
+level/trigger/camera, and audio/data confirmed 22 further
+mismatches; fixed:
+
+- Full-stop tests used rhlf/lhlf attributes where the
+  original tests thlf_stopur/thlf_stopul.
+- Obstacle trip wrote slot 9's XHit inverted; set_plr_wham
+  leaves d1 = plr, so the player's XHit is written iff
+  XFlip.
+- Plr2NmeBody's slot-15 stat mask had no original
+  counterpart (get_plr_bodyxy re-aims d1 at the player);
+  its z-band fallthrough into stopplrup was missing.
+- Sprite-sprite collision loops ran ascending; the
+  original scans slots 15 -> 0 in all four routines.
+  Prj2NmeHit returned after the first projectile hit
+  instead of continuing the outer loop.
+- MakeJump never applied the same-call jump step
+  (make_jump falls into jump); teeter/fall entries also
+  skipped the scrolly2 decision, now tail 3.
+- StandardInput lacked the latched ava_flg2 forced right
+  walk.
+- CByte: P-38 overcorrected. .5's blank write and branch
+  are commented out, so a zero digit falls into .prn and
+  writes once skip is exhausted (ammo 05, last life 0).
+- ColCycle dir-0 rotation ran forward; the original's
+  .backward saves first and shifts left. TstCycles used
+  >= where the original's bgt is strict.
+- Present ignored fx4's packed B scroll: ServScrlAbX now
+  always stores pix_x_copy, the game branch scrolls from
+  the packed copies, and Fx5 packs its quotient.
+- Trigger walk ran off the end of the list: both loaders
+  dropped the pal/typ == -1 terminator the walk ends on.
+  Resurrect's TrigAll is now the original trig_all shape
+  (ot_cnt $FF, g_trig_area, lock-bypassing tobs2) with
+  the checkpoint cursor reset after it.
+- Player control ran after all enemies; nr1 now runs
+  Control + ScrollTail + ServiceScroll at the player
+  slot inside RunEnemyFrame.
+- Beating the final level fell into LevelSetup(15); the
+  ending now returns FullRestart after credits.
+- Map buffers were exact-size; mapA is padded to the
+  original's 39,424 cleared bytes so edge/detect reads
+  past the map return 0.
+- Paused frames skipped fade/cycle processing; the
+  dma_delay path now runs them.
+- Spin-kick stop bypassed the deferred stop_sfx1 slot.
+- Attract-demo start reset music state and restarted the
+  title song; the demo path now leaves it playing.

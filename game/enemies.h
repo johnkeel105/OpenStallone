@@ -1285,6 +1285,7 @@ void CreditsScreen(EnemyWorld& w);
 void Shadows(EnemyWorld& w);
 // TRIGGER.S trig_all (nmi4's trigger re-arm).
 void TrigAll(EnemyWorld& w);
+void Tobs2(EnemyWorld& w);
 // Level data/render supply (loader + Blast16 own the data).
 void SetCharsetA(EnemyWorld& w);
 void SetCharsetB(EnemyWorld& w);
@@ -1455,7 +1456,7 @@ void Sc2(EnemyWorld& w);
 void Phmov2a(EnemyWorld& w, int spd);
 
 // Scroll camera. Control returns a tail selector (0 = scrolly,
-// 2 = scrolly2); ScrollTail consumes it.
+// 2 = scrolly2, 3 = no scroll decision); ScrollTail consumes it.
 void ScrollTail(EnemyWorld& w, int tail);
 void Scrolly2(EnemyWorld& w);
 void MvRte(EnemyWorld& w);

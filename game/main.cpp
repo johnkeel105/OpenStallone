@@ -235,6 +235,9 @@ void BootDefaults(EnemyWorld& w) {
 // mode the button config is saved and forced to the defaults first
 // (MAIN.S:98-105), exactly as the original does before the demo runs.
 void StartGame(EnemyWorld& w) {
+  // The demo path never re-runs skipper/begin: the title song
+  // keeps playing and the music state is left alone.
+  if (!w.demoMode) {
   // skipper state (MAIN.S:36-46).
   w.sfxNumber1 = -1;
   w.sfxNumber2 = -1;
@@ -251,6 +254,7 @@ void StartGame(EnemyWorld& w) {
   // (gated on it in v_blank) is live.
   w.segasonyFlg = 0;
   GemsStopAll(w);
+  }
   if (w.demoMode) {
     w.sButtonA = w.buttonA;
     w.sButtonB = w.buttonB;
@@ -1250,6 +1254,15 @@ MainFlow ChangeLevel(EnemyWorld& w) {
   FadeRouts(w);
   if (!w.fadedFlg) return MainFlow::Normal;  // stay in phase 2
   FluffDispatch(w);
+  if (w.newLevel == 15) {
+    // fluff 8 -> credits -> jmp my_restart; no level 15 setup.
+    w.segasonyFlg = 0xFF;
+    w.skipLogos = 0;
+    w.musicNumber = 0;
+    w.lastMusic = -1;
+    GemsStopAll(w);
+    return MainFlow::FullRestart;
+  }
   LevelSetup(w);
   return MainFlow::Normal;
 }
@@ -1305,7 +1318,12 @@ MainFlow Resurrect(EnemyWorld& w) {
   w.lockUp = lockU;
   w.lockDown = lockD;
   w.otSet = 0xFF;
-  TrigAll(w);   // hook: trig_all (TRIGGER.S, unported)
+  TrigAll(w);
+  // .4 tail: cursors back to the checkpoint copies.
+  w.otTab = w.cotTab;
+  w.otdTab = w.cotdTab;
+  w.obNumber = w.cobNumber;
+  w.otReset = 0xFF;
   SetScrlA(w);  // hook
   ExtSetup(w);
   PrntGabex(w);
@@ -1375,18 +1393,19 @@ MainFlow MainStep(EnemyWorld& w) {
     w.linker = 1;
     Animater(w);
     Sanimater(w);
+    FadeRouts(w);  // dma_delay path still runs fades/cycles
+    if (w.fadedFlg) {
+      TstCycles(w);
+      ColCycle(w);
+      ColAnim(w);
+    }
     Kluge1(w);
     Kluge2(w);
     return MainFlow::Normal;
   }
   const MainFlow flow = PlayRecordDemo(w);
   if (flow != MainFlow::Normal) return flow;
-  RunEnemyFrame(w);
-  const int tail = Control(w);
-  ScrollTail(w, tail);
-  // nr1 (NMES.S): control is followed by service_scroll, which
-  // consumes the scroll-request flags ScrollTail just set.
-  ServiceScroll(w);
+  RunEnemyFrame(w);  // nr1 control runs at the player slot inside
   SortObs(w);
   Shadows(w);
   w.sprind = 0;
@@ -1644,10 +1663,10 @@ namespace {
 // longword when full_scroll is set, else fill the 208-entry
 // per-line table.
 void ServScrlAbX(EnemyWorld& w, uint32_t d0) {
-  if (w.fullScroll != 0) {
-    w.pixXCopy = static_cast<int32_t>(d0);
-    return;
-  }
+  // The per-line fill starts at pix_x_copy itself, so the
+  // packed copy always holds d0.
+  w.pixXCopy = static_cast<int32_t>(d0);
+  if (w.fullScroll != 0) return;
   for (int i = 0; i < 208; ++i) w.scrlBTabX[i] = static_cast<int32_t>(d0);
 }
 
@@ -1703,17 +1722,15 @@ void Fx4(EnemyWorld& w) {
 }
 
 // fx5 (MAIN.S:2928): x half parallax; y is pix_y/24 (divu — the
-// quotient becomes pix_y_b; the packed copy's low word ends up the
-// REMAINDER, overwritten into place by the swap dance).
+// quotient becomes pix_y_b and the packed copy's low word).
 void Fx5(EnemyWorld& w) {
   const uint16_t px = static_cast<uint16_t>(w.pixX);
   w.pixXB = static_cast<int16_t>(px >> 1);
   ServScrlAbX(w, (static_cast<uint32_t>(px) << 16) | (px >> 1));
   const uint32_t py = static_cast<uint16_t>(w.pixY);
   const uint16_t quot = static_cast<uint16_t>(py / 24);
-  const uint16_t rem = static_cast<uint16_t>(py % 24);
   w.pixYB = static_cast<int16_t>(quot);
-  ServScrlAbY(w, (py << 16) | rem);
+  ServScrlAbY(w, (py << 16) | quot);
 }
 
 // fx6 (MAIN.S:2945, level 7.1): fixed offsets — B sits at
@@ -1780,12 +1797,12 @@ void SpeshFx(EnemyWorld& w) {
 void TstCycles(EnemyWorld& w) {
   if (w.levnum != 3) return;
   int band = -1;  // -1: below the lowest threshold, cyc_num kept
-  if (w.pixX >= 0x3B60) band = 0;
-  else if (w.pixX >= 0x38A0) band = 1;
-  else if (w.pixX >= 0x3640) band = 2;
-  else if (w.pixX >= 0x3400) band = 3;
-  else if (w.pixX >= 0x2A80) band = 4;
-  else if (w.pixX >= 0x2800) band = 5;
+  if (w.pixX > 0x3B60) band = 0;  // bgt: strict
+  else if (w.pixX > 0x38A0) band = 1;
+  else if (w.pixX > 0x3640) band = 2;
+  else if (w.pixX > 0x3400) band = 3;
+  else if (w.pixX > 0x2A80) band = 4;
+  else if (w.pixX > 0x2800) band = 5;
   if (band < 0) return;  // QUIRK: cyc_num left stale, no recolour
   w.cycNum = static_cast<uint8_t>((band % 2 == 0) ? 2 : 1);
   if (band == w.lastRcol) return;
@@ -1810,16 +1827,16 @@ void ColCycle(EnemyWorld& w) {
   const int base = kCycPalBank[n] * 16;
   const int first = kCyc1st[n];
   const int last = kCyc2nd[n];
-  if (kCycDir[n] == 0) {
-    const uint16_t save = w.pal1[base + last];
-    for (int i = last; i > first; --i)
-      w.pal1[base + i] = w.pal1[base + i - 1];
-    w.pal1[base + first] = save;
-  } else {
+  if (kCycDir[n] == 0) {  // .backward: first -> last
     const uint16_t save = w.pal1[base + first];
     for (int i = first; i < last; ++i)
       w.pal1[base + i] = w.pal1[base + i + 1];
     w.pal1[base + last] = save;
+  } else {  // .forward: last -> first
+    const uint16_t save = w.pal1[base + last];
+    for (int i = last; i > first; --i)
+      w.pal1[base + i] = w.pal1[base + i - 1];
+    w.pal1[base + first] = save;
   }
 }
 

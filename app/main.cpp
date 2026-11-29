@@ -299,8 +299,12 @@ void Present() {
     // the camera moves right), while vertical scroll is added.
     // Blast16 takes sampling offsets, so the horizontal values
     // are negated here.
-    gFx.SetScroll(Plane::A, -w.pixX, w.pixY);
-    gFx.SetScroll(Plane::B, -w.pixXB, w.pixYB);
+    // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
+    // words carry pix+pix_b, which pixXB/pixYB alone miss.
+    gFx.SetScroll(Plane::A, -static_cast<int16_t>(w.pixXCopy >> 16),
+                  static_cast<int16_t>(w.pixYCopy >> 16));
+    gFx.SetScroll(Plane::B, -static_cast<int16_t>(w.pixXCopy & 0xFFFF),
+                  static_cast<int16_t>(w.pixYCopy & 0xFFFF));
   }
 
   // HUD window plane.
@@ -810,6 +814,9 @@ bool LoadLevelPack(int level) {
       dat.tmp2a = b[11]; dat.tmp3 = b[12]; dat.tmp3a = b[13];
       gLevel.spawn.dats.push_back(dat);
     }
+    // The walk ends on the pal/typ == -1 terminator.
+    gLevel.spawn.defs.push_back(os::TriggerDef{-1, 0xff, 0, 0, 0, 0});
+    gLevel.spawn.dats.push_back(os::TriggerDat{});
     off += count * 14;
     const uint32_t detSize = u32(off);
     off += 4;
@@ -867,6 +874,9 @@ LevelCache& LoadLevel(int level) {
       gLevel.palettes[i] = gRom.Read16(palAddr + 2 * i);
     std::memcpy(gLevel.paletteBytes.data(), RomPtr(palAddr), 128);
   }
+  // map_buff is 39,424 cleared bytes in the original; pad so
+  // edge/detect reads past the map return 0.
+  if (gLevel.mapA.size() < 39424) gLevel.mapA.resize(39424, 0);
   // Spawn/collision tables (detect size from the block sets).
   size_t maxOff = 0;
   for (size_t i = 0; i + 1 < gLevel.mapA.size(); i += 2)
@@ -1009,8 +1019,12 @@ void FrameDelay2(EnemyWorld&, int frames) {
 
 // ---- triggers ----
 void TrigAll(EnemyWorld& w) {
-  TrigObs(w);
-  ObsOff(w);
+  // trig_all: ot_cnt = $FF around a lock-bypassing walk.
+  const uint8_t savedOtCnt = w.otCnt;
+  w.otCnt = 0xFF;
+  GTrigArea(w);
+  Tobs2(w);
+  w.otCnt = savedOtCnt;
 }
 
 // ---- level data & uploads ----
