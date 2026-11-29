@@ -468,7 +468,10 @@ void PumpFrame() {
           }
         }
       }
-      if (gAudioStream &&
+      // Options page sound toggle: render-and-discard keeps
+      // the GEMS driver's state advancing exactly as when on.
+      const bool soundOn = !gWorldPtr || gWorldPtr->soundOn;
+      if (soundOn && gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
               openstallone::audio::YM2612::kNativeRate * 4) {
         if (!SDL_PutAudioStreamData(gAudioStream, buf.data(),
