@@ -125,3 +125,18 @@ Three kinds:
 - P-33: Tyler's test.24 round ("sound still didn't start at main screen", audio log showing a healthy consuming device, "not sure the options save"). (1) Title music gate: begin raises segasony_flg (MAIN.S:50) so the vblank dispatch stays off through the logos, and the title routine clears it after the fade-in (FLUFF.S:40) — the port never raised it, so the title song dispatched on the first logo frame instead of at the main screen. BootDefaults now mirrors skipper+begin (dispatch gated, music state reset), demo ends set skip_logos like MAIN.S's .ac (attract returns go straight to the title), and the full-restart path re-gates like my_restart. The audio log also records music start/stop events and a per-second rendered RMS/peak line, so a silent run separates "driver rendered silence" from "device consumed non-silent samples". (2) Options persistence: the options page values lived only in memory and reset every launch (BootDefaults forces difficulty 0). They now save to openstallone.ini beside the exe the moment a value changes and reload at startup.
 - P-34: Tyler's test.25 log photo ("when it stopped on L1"): at frame 6583 "music stop all", then rendered RMS pinned at 756 (the driver's silent DC level) with music=6 pending=6 until the level song dispatched at 7154. Root cause: the second story screen's stop-all killed fluff_m, but last_music still claimed song 6 was current, so the dispatcher's equal-check swallowed the re-request and the whole second story screen ran silent. GemsStopAll now resets last_music to -1 (nothing is playing after a stop-all), so the pending song restarts; verified headless — the second fluff stop-all is now followed immediately by "music start 6". The longplay's story music runs through both screens the same way.
 - P-35: Tyler's test.25 round: "Gabe still doesn't get up properly after being knocked down" and "I would allow enter to skip menus when loading as well". (1) Getup: wham3 handed control back standing the frame the downed counter ran out, so Gabe popped from prone to standing. A knockdown (not a death) now rises through the crouch frame for a few frames with the invincibility flicker running, like the enemies' getup anims; the death path is unchanged. (2) Enter skips loading menus: the SEGA/Sony/legal holds used frame_delay2, which ignores Start; they now use a skippable hold that Start (Enter) cuts short, and the Sega palette cycle breaks on Start too. Story screens already exited on Start.
+
+## P-36 — Gabe vanished before falling after a ladder hit (2026-11-29)
+
+- Tyler, on test.26: "when he gets hit when climbing he
+  disappears before falling". The ladder-hit path sets
+  invincible = 64, and the invincibility strobe toggled the
+  sprite invisible every other frame through the whole
+  dangle phase (the flail anim before the fall), so Gabe
+  read as gone before he dropped.
+- Fix (`game/enemies.cpp`, `Control`): while `ladderFall`
+  is -1 (the dangle), the sprite is held solid instead of
+  strobing; the invincibility timer still runs, and the
+  normal strobe resumes once the fall commits. Verified
+  with the Control probe: Null stays clear through the
+  dangle frames. enemytest ALL PASS, romtest ok.
