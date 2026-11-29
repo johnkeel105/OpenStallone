@@ -159,7 +159,8 @@ SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gTexture = nullptr;
 bool gHeadless = false;
-bool gAudioLog = false;
+bool gAudioLog = true;  // on by default while the Windows
+                        // audio dropout is being hunted
 bool gForceDemo = false;
 std::string gCaptureDir;
 int gCaptureEvery = 0;
@@ -322,15 +323,15 @@ void Present() {
   // Invincibility flicker: the original toggles the player's
   // Null bit every frame, which on a CRT read as a translucent
   // blur; on a sample-and-hold display it reads as the player
-  // (and his punches) vanishing on alternate frames. Render
-  // the opposite flicker phase as well and average the two,
-  // which restores the blur. The sprite list is rebuilt with
+  // (and his punches) vanishing on alternate frames. Tyler's
+  // call (2026-11-29): Gabe dies and respawns like the other
+  // guys — solid, the way knocked-out enemies lie and get
+  // back up. So when the flicker phase would hide him, render
+  // the visible phase instead; the sprite list is rebuilt with
   // the Null bit flipped, then restored so the game state and
   // the framebuffer dumps keep the true phase.
-  std::vector<uint8_t> blended;
-  if (w.invincible > 0 && w.plr >= 0 && w.fluffFlag == 0) {
-    const size_t bytes = static_cast<size_t>(width) * 224 * 4;
-    blended.assign(frame, frame + bytes);
+  if (w.invincible > 0 && w.plr >= 0 && w.fluffFlag == 0 &&
+      (w.ob.stat[w.plr] & (1 << 7)) != 0) {
     auto flipNull = [&]() {
       auto& stat = w.ob.stat[w.plr];
       stat = static_cast<uint16_t>(stat ^ (1 << 7));
@@ -344,13 +345,14 @@ void Present() {
     };
     flipNull();
     gFx.Render();
-    const uint8_t* other = gFx.FrameData();
-    for (size_t i = 0; i < bytes; ++i)
-      blended[i] = static_cast<uint8_t>(
-          (static_cast<int>(blended[i]) + other[i]) / 2);
+    frame = gFx.FrameData();
+    SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
+    SDL_RenderClear(gSdlRenderer);
+    SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
+    SDL_RenderPresent(gSdlRenderer);
     flipNull();
     gFx.Render();
-    frame = blended.data();
+    return;
   }
   SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
   SDL_RenderClear(gSdlRenderer);
