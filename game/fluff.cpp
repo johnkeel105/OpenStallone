@@ -347,11 +347,19 @@ void ClearMenuRow(EnemyWorld& w, int row) {
           "                ");
 }
 
-void PrntOptionsPage(EnemyWorld& w, int optSelect) {
+void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
   auto base = [&](int row) {
     return static_cast<uint16_t>(kTitOffset +
                                  (optSelect == row ? kCp3 : kCp2));
   };
+  if (optPage == 1) {
+    Printer(w, 14, 9, base(0),
+            w.fullscreenOpt ? "   FULL ON      " : "   FULL OFF     ");
+    Printer(w, 16, 9, base(1),
+            w.skipLogosOpt ? "   LOGOS SKIP   " : "   LOGOS SHOW   ");
+    Printer(w, 18, 9, base(2), "   BACK         ");
+    return;
+  }
   // Padded to the row width: Printer writes only the
   // string's length, so a shorter value would leave the
   // previous value's tail behind.
@@ -360,7 +368,7 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect) {
                                          : "   DIFF STORY   ";
   Printer(w, 14, 9, base(0), diff);
   Printer(w, 16, 9, base(1), w.soundOn ? "   SOUND ON     " : "   SOUND OFF    ");
-  Printer(w, 18, 9, base(2), "   BACK");
+  Printer(w, 18, 9, base(2), "   MORE         ");
 }
 
 void ClearOptionsPage(EnemyWorld& w) {
@@ -421,7 +429,7 @@ void PrntLevelSelectPage(EnemyWorld& w, int sel, int level) {
 // ----------------------------------------------------------------
 TitleExit Intro(EnemyWorld& w) {
   SetFluffRegs(w);
-  if (w.skipLogos == 0) {
+  if (w.skipLogos == 0 && !w.skipLogosOpt) {
     DoSegaLogo(w);
     DoSonyLogo(w);
     ClrScrlA(w);
@@ -455,13 +463,14 @@ TitleExit Intro(EnemyWorld& w) {
   w.demoTimeout = w.forceDemo ? 1 : 10 * kHz5060;
   bool inOptions = false;
   int optSelect = 0;
+  int optPage = 0;
   bool inLevelSelect = false;
   int levSel = 0;     // 0 = LEVEL, 1 = BACK
   int levChoice = 0;  // start level 0-14
   for (;;) {
     WaitFrame(w);
     if (inOptions) {
-      PrntOptionsPage(w, optSelect);
+      PrntOptionsPage(w, optSelect, optPage);
     } else if (inLevelSelect) {
       PrntLevelSelectPage(w, levSel, levChoice);
     } else {
@@ -472,9 +481,15 @@ TitleExit Intro(EnemyWorld& w) {
 
     if ((w.dJoy1 & (1 << kJoyStart)) != 0) {  // .start
       if (inOptions) {
-        if (optSelect == 2) {  // BACK
-          inOptions = false;
-          ClearOptionsPage(w);
+        if (optSelect == 2) {
+          if (optPage == 0) {  // MORE -> second page
+            optPage = 1;
+            optSelect = 0;
+          } else {  // BACK
+            inOptions = false;
+            optPage = 0;
+            ClearOptionsPage(w);
+          }
           w.demoTimeout = 10 * kHz5060;
         }
         continue;
@@ -531,8 +546,13 @@ TitleExit Intro(EnemyWorld& w) {
 
     if (inOptions) {
       if ((w.dJoy1 & (1 << kJoyButB)) != 0) {
-        inOptions = false;
-        ClearOptionsPage(w);
+        if (optPage == 1) {
+          optPage = 0;
+          optSelect = 2;
+        } else {
+          inOptions = false;
+          ClearOptionsPage(w);
+        }
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
@@ -562,9 +582,21 @@ TitleExit Intro(EnemyWorld& w) {
           continue;
         }
       }
-      if (optSelect == 1 &&
+      if (optPage == 0 && optSelect == 1 &&
           (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
         w.soundOn = !w.soundOn;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (optPage == 1 && optSelect == 0 &&
+          (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
+        w.fullscreenOpt = !w.fullscreenOpt;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (optPage == 1 && optSelect == 1 &&
+          (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
+        w.skipLogosOpt = !w.skipLogosOpt;
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
