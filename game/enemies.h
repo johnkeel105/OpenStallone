@@ -416,6 +416,9 @@ struct EnemyWorld {
   // Start/demo state. difficulty/continues/cheat_levnum live in
   // the top RAM block (NOT in either tidy clear range).
   uint8_t difficulty = 0;    // difficulty (options byte)
+  bool soundOn = true;       // port options page: sound on/off
+                             // (no original counterpart; the
+                             // shell silences output when off)
   uint8_t continues = 0;     // continues
   int16_t cheatLevnum = 0;   // cheat_levnum (start level)
   bool demoMode = false;     // demo_mode

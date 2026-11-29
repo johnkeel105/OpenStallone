@@ -327,6 +327,46 @@ void PrntOpts(EnemyWorld& w) {
 }
 
 // ----------------------------------------------------------------
+// Port options page (no original counterpart): the title
+// menu's second line opens this page instead of cycling the
+// lives count in place. It is drawn with the same printer,
+// tile font and highlight palettes as the title lines, so it
+// reads as part of the original menu. Rows: LIVES (the
+// original 3/5/7 difficulty cycle), SOUND (port setting),
+// BACK. Up/down move, left/right change, Start on BACK (or
+// B anywhere) returns to the title lines.
+// ----------------------------------------------------------------
+void PrntOptionsLine(EnemyWorld& w) {
+  const uint16_t base = static_cast<uint16_t>(
+      kTitOffset + (w.titSelect != 0 ? kCp3 : kCp2));
+  Printer(w, 16, 9, base, "  OPTIONS");
+}
+
+void ClearMenuRow(EnemyWorld& w, int row) {
+  Printer(w, row, 9, static_cast<uint16_t>(kTitOffset + kCp2),
+          "                ");
+}
+
+void PrntOptionsPage(EnemyWorld& w, int optSelect) {
+  auto base = [&](int row) {
+    return static_cast<uint16_t>(kTitOffset +
+                                 (optSelect == row ? kCp3 : kCp2));
+  };
+  const int txt = w.difficulty == 0   ? kTxtLives3
+                  : w.difficulty == 1 ? kTxtLives5
+                                      : kTxtLives7;
+  Printer(w, 14, 9, base(0), FluffText(w, txt));
+  Printer(w, 16, 9, base(1), w.soundOn ? "   SOUND ON" : "   SOUND OFF");
+  Printer(w, 18, 9, base(2), "   BACK");
+}
+
+void ClearOptionsPage(EnemyWorld& w) {
+  ClearMenuRow(w, 14);
+  ClearMenuRow(w, 16);
+  ClearMenuRow(w, 18);
+}
+
+// ----------------------------------------------------------------
 // intro + titles (FLUFF.S): the boot front-end. With logos
 // enabled (logos_yn, and skip_logos clear) the Sega and Sony
 // logos run, the title art is drawn and the legals shown —
@@ -374,12 +414,26 @@ TitleExit Intro(EnemyWorld& w) {
   w.demoMode = false;
 
   w.demoTimeout = 10 * kHz5060;
+  bool inOptions = false;
+  int optSelect = 0;
   for (;;) {
     WaitFrame(w);
-    PrntStart(w);
-    PrntOpts(w);
+    if (inOptions) {
+      PrntOptionsPage(w, optSelect);
+    } else {
+      PrntStart(w);
+      PrntOptionsLine(w);
+    }
 
     if ((w.dJoy1 & (1 << kJoyStart)) != 0) {  // .start
+      if (inOptions) {
+        if (optSelect == 2) {  // BACK
+          inOptions = false;
+          ClearOptionsPage(w);
+          w.demoTimeout = 10 * kHz5060;
+        }
+        continue;
+      }
       if (w.titSelect == 0) {
         SetLives(w);
         DarkFader(w);
@@ -387,7 +441,13 @@ TitleExit Intro(EnemyWorld& w) {
         w.fluffFlag = 0;
         return TitleExit::Start;
       }
-      continue;  // Start on the LIVES line: back to .loop
+      // Start on the OPTIONS line: open the options page.
+      inOptions = true;
+      optSelect = 0;
+      ClearMenuRow(w, 14);
+      ClearMenuRow(w, 16);
+      w.demoTimeout = 10 * kHz5060;
+      continue;
     }
 
     if (--w.demoTimeout == 0) {  // .demo
@@ -403,21 +463,46 @@ TitleExit Intro(EnemyWorld& w) {
       return TitleExit::Demo;
     }
 
-    if (w.titSelect != 0) {
-      if ((w.dJoy1 & (1 << kJoyLeft)) != 0) {  // .left
+    if (inOptions) {
+      if ((w.dJoy1 & (1 << kJoyButB)) != 0) {
+        inOptions = false;
+        ClearOptionsPage(w);
         w.demoTimeout = 10 * kHz5060;
-        w.difficulty = w.difficulty == 0
-                           ? 2
-                           : static_cast<uint8_t>(w.difficulty - 1);
         continue;
       }
-      if ((w.dJoy1 & (1 << kJoyRight)) != 0) {  // .right
+      if ((w.dJoy1 & (1 << kJoyUp)) != 0) {
+        optSelect = optSelect == 0 ? 2 : optSelect - 1;
         w.demoTimeout = 10 * kHz5060;
-        w.difficulty = w.difficulty == 2
-                           ? 0
-                           : static_cast<uint8_t>(w.difficulty + 1);
         continue;
       }
+      if ((w.dJoy1 & (1 << kJoyDown)) != 0) {
+        optSelect = optSelect == 2 ? 0 : optSelect + 1;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (optSelect == 0) {
+        if ((w.dJoy1 & (1 << kJoyLeft)) != 0) {  // .left
+          w.demoTimeout = 10 * kHz5060;
+          w.difficulty = w.difficulty == 0
+                             ? 2
+                             : static_cast<uint8_t>(w.difficulty - 1);
+          continue;
+        }
+        if ((w.dJoy1 & (1 << kJoyRight)) != 0) {  // .right
+          w.demoTimeout = 10 * kHz5060;
+          w.difficulty = w.difficulty == 2
+                             ? 0
+                             : static_cast<uint8_t>(w.difficulty + 1);
+          continue;
+        }
+      }
+      if (optSelect == 1 &&
+          (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
+        w.soundOn = !w.soundOn;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      continue;
     }
 
     // .o1 / .nxt: up or down toggles the selection.
