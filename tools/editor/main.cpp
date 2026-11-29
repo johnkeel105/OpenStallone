@@ -656,8 +656,14 @@ void Render(Editor& e) {
   }
   if (e.startMode) {
     char sb[128];
-    std::snprintf(sb, sizeof(sb), "start %d,%d  music %d (,/. cycle)",
-                  e.data.start[0], e.data.start[1], e.data.music);
+    const char* song = e.data.music == 1   ? "Action 1"
+                       : e.data.music == 2 ? "Climb"
+                       : e.data.music == 5 ? "Action 2"
+                       : e.data.music == 7 ? "Cave"
+                       : e.data.music == 8 ? "Boss"
+                                           : "ROM default";
+    std::snprintf(sb, sizeof(sb), "start %d,%d  song: %s (,/. cycle)",
+                  e.data.start[0], e.data.start[1], song);
     DrawText(e, 84, kTopY + 48, sb);
   }
 
@@ -1181,14 +1187,16 @@ int main(int argc, char** argv) {
           PutBE16(p, w);
           e.data.dirty = true;
         }
-        if (e.startMode && k == SDLK_COMMA) {
+        if (e.startMode && (k == SDLK_COMMA || k == SDLK_PERIOD)) {
+          // Level songs: ROM default, Action 1, Climb,
+          // Action 2, Cave, Boss (lev_mus ids).
+          static constexpr int kSongs[6] = {-1, 1, 2, 5, 7, 8};
+          int idx = 0;
+          for (int i = 0; i < 6; ++i)
+            if (kSongs[i] == e.data.music) idx = i;
+          idx = (idx + (k == SDLK_PERIOD ? 1 : 5)) % 6;
           e.PushUndo();
-          e.data.music = e.data.music <= -1 ? 8 : e.data.music - 1;
-          e.data.dirty = true;
-        }
-        if (e.startMode && k == SDLK_PERIOD) {
-          e.PushUndo();
-          e.data.music = e.data.music >= 8 ? -1 : e.data.music + 1;
+          e.data.music = kSongs[idx];
           e.data.dirty = true;
         }
         if (k == SDLK_DELETE && e.enemyMode) {
