@@ -170,7 +170,7 @@ void AddNmeScore(EnemyWorld& w, int i) {
 
 void BossClr(EnemyWorld& w) {
   w.bossOn = false;
-  w.nmePanState = 1;
+  w.nmePanState = -1;  // st.b new_nme_pan = wipe (NMES.S boss_clr)
 }
 
 void ChangeLev(EnemyWorld& w) {

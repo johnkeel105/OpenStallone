@@ -1205,7 +1205,7 @@ void LevelSetup(EnemyWorld& w) {
   w.sprind = 0;
   w.linker = 1;
   Animater(w);
-  w.nmePanState = 1;  // st.b new_nme_pan (wipe state in the fold)
+  w.nmePanState = -1;  // st.b new_nme_pan = wipe state (MAIN.S:529)
   SetLevel(w);
   SaveRest(w);
   PrntGabex(w);
