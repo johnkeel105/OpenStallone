@@ -513,7 +513,7 @@ void FlushDma(std::vector<TileDma>& list) {
 }
 
 // Editor override pack (levelNN.oslevel, written by
-// OpenStalloneEditor): when present beside the working
+// OSE): when present beside the working
 // directory, its art replaces the ROM's for that level.
 // Spawn/collision tables still come from the ROM.
 bool LoadLevelPack(int level) {

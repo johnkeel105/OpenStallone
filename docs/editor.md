@@ -1,6 +1,6 @@
-# OpenStallone level editor
+# OSE - Open Stallone Editor
 
-`OpenStalloneEditor` edits a level's art by select-and-paint,
+`OSE` edits a level's art by select-and-paint,
 the way the levels are built: a level is a grid of 16x16
 blocks, each block is four 8x8 tiles, and each tile is the
 Genesis native format (8x8 pixels at 4bpp, 32 bytes, pixels
@@ -8,7 +8,7 @@ indexing one of four 16-colour palette banks).
 
 Run it beside your ROM:
 
-    OpenStalloneEditor "Cliffhanger (USA).md" [--level=N]
+    OSE "Cliffhanger (USA).md" [--level=N]
 
 - The palette lists every block of the active plane (plane A
   foreground / plane B background; keys 1/2 or Tab). Click a
@@ -33,7 +33,7 @@ Run it beside your ROM:
   folder to play your edit. Ctrl+R resets the level from
   the ROM. Delete the pack to go back to the stock level.
 
-`OpenStalloneEditor --selftest <rom>` loads level 0, paints,
+`OSE --selftest <rom>` loads level 0, paints,
 saves, reloads, and verifies the pack round-trips.
 
 ## Full level authoring (pack v3)

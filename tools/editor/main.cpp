@@ -1,4 +1,4 @@
-// OpenStallone level editor.
+// OSE - Open Stallone Editor.
 //
 // Select-and-paint editing of a level's art: every 16x16
 // block (2x2 tiles) and every 8x8 tile of both scroll
@@ -1045,12 +1045,12 @@ int main(int argc, char** argv) {
   Editor e;
   e.romPath = romPath;
   if (!e.rom.Load(romPath)) {
-    std::fprintf(stderr, "OpenStalloneEditor: cannot load ROM '%s'\n",
+    std::fprintf(stderr, "OSE: cannot load ROM '%s'\n",
                  romPath.c_str());
     return 1;
   }
   if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
-  e.win = SDL_CreateWindow("OpenStallone Level Editor", kWinW, kWinH, 0);
+  e.win = SDL_CreateWindow("OSE - Open Stallone Editor", kWinW, kWinH, 0);
   e.ren = SDL_CreateRenderer(e.win, nullptr);
   if (!e.win || !e.ren) return 1;
   LoadLevel(e, startLevel);
