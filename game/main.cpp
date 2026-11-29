@@ -1749,9 +1749,9 @@ void TstCycles(EnemyWorld& w) {
   w.cycNum = static_cast<uint8_t>((band % 2 == 0) ? 2 : 1);
   if (band == w.lastRcol) return;
   w.lastRcol = static_cast<int16_t>(band);
-  w.gamePalette[13] = 0x0A40;
-  w.gamePalette[14] = 0x0C60;
-  w.gamePalette[15] = 0x0E80;
+  w.pal1[13] = 0x0A40;
+  w.pal1[14] = 0x0C60;
+  w.pal1[15] = 0x0E80;
 }
 
 // col_cycle (MAIN.S:3285): rotate the cyc_num palette range by one
@@ -1770,15 +1770,15 @@ void ColCycle(EnemyWorld& w) {
   const int first = kCyc1st[n];
   const int last = kCyc2nd[n];
   if (kCycDir[n] == 0) {
-    const uint16_t save = w.gamePalette[base + last];
+    const uint16_t save = w.pal1[base + last];
     for (int i = last; i > first; --i)
-      w.gamePalette[base + i] = w.gamePalette[base + i - 1];
-    w.gamePalette[base + first] = save;
+      w.pal1[base + i] = w.pal1[base + i - 1];
+    w.pal1[base + first] = save;
   } else {
-    const uint16_t save = w.gamePalette[base + first];
+    const uint16_t save = w.pal1[base + first];
     for (int i = first; i < last; ++i)
-      w.gamePalette[base + i] = w.gamePalette[base + i + 1];
-    w.gamePalette[base + last] = save;
+      w.pal1[base + i] = w.pal1[base + i + 1];
+    w.pal1[base + last] = save;
   }
 }
 
@@ -1807,7 +1807,7 @@ void ColAnim(EnemyWorld& w) {
       w.canDex[s] = 0;
       continue;
     }
-    w.gamePalette[kCanPalBank[s] * 16 + kCanCol[s]] =
+    w.pal1[kCanPalBank[s] * 16 + kCanCol[s]] =
         static_cast<uint16_t>(value << 1);
     w.canDex[s] = static_cast<uint8_t>(dex + 1);
   }
