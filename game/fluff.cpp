@@ -317,15 +317,6 @@ void PrntStart(EnemyWorld& w) {
   Printer(w, 14, 9, base, FluffText(w, kTxtStartGame));
 }
 
-void PrntOpts(EnemyWorld& w) {
-  const int txt = w.difficulty == 0   ? kTxtLives3
-                  : w.difficulty == 1 ? kTxtLives5
-                                      : kTxtLives7;
-  const uint16_t base = static_cast<uint16_t>(
-      kTitOffset + (w.titSelect != 0 ? kCp3 : kCp2));
-  Printer(w, 16, 9, base, FluffText(w, txt));
-}
-
 // ----------------------------------------------------------------
 // Port options page (no original counterpart): the title
 // menu's second line opens this page instead of cycling the
@@ -400,7 +391,7 @@ TitleExit Intro(EnemyWorld& w) {
   w.musicNumber = kTitleM;  // music title_m
   w.titSelect = 0;
   PrntStart(w);
-  PrntOpts(w);
+  PrntOptionsLine(w);
 
   w.cycNum = 3;
   w.service = 0xFF;
