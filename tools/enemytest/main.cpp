@@ -46,6 +46,8 @@ void openstallone::SetCharsetB(EnemyWorld&) {}
 void openstallone::SetScrlA(EnemyWorld&) {}
 void openstallone::SetScrlB(EnemyWorld&) {}
 void openstallone::LoadLevelTables(EnemyWorld&) {}
+bool openstallone::PackStartOverride(int, int16_t*) { return false; }
+int openstallone::PackMusicOverride(int) { return -1; }
 const uint16_t* openstallone::LevelPaletteData(EnemyWorld&) { return nullptr; }
 const uint16_t* openstallone::PanelLayout(EnemyWorld&) { return nullptr; }
 void openstallone::UploadPanelTiles(EnemyWorld&) {}

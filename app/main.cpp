@@ -175,6 +175,12 @@ struct LevelCache {
   std::vector<uint8_t> dynDatStore;
   std::vector<int16_t> dynPalStore;
   std::vector<os::DynSpriteSet> dynSets;
+  // Editor pack v3 overrides.
+  bool packDims = false;
+  int packWide = 0, packDeep = 0;
+  bool packHasStart = false;
+  int16_t packStart[6]{};
+  int packMusic = -1;
 };
 LevelCache gLevel;
 int gLevelNum = -1;
@@ -576,6 +582,21 @@ bool LoadLevelPack(int level) {
     if (off + detSize > all.size()) return false;
     gLevel.spawn.detectTab.assign(all.begin() + off,
                                   all.begin() + off + detSize);
+    off += detSize;
+  }
+  gLevel.packDims = true;
+  gLevel.packWide = static_cast<int>(u32(12));
+  gLevel.packDeep = static_cast<int>(u32(16));
+  if (u32(4) >= 3 && off + 4 + 12 + 2 <= all.size()) {
+    auto i16 = [&](size_t o) {
+      return static_cast<int16_t>(static_cast<uint16_t>(
+          all[o] | (all[o + 1] << 8)));
+    };
+    gLevel.packHasStart = u32(off) != 0;
+    off += 4;
+    for (int i = 0; i < 6; ++i) gLevel.packStart[i] = i16(off + 2 * i);
+    off += 12;
+    gLevel.packMusic = i16(off);
   }
   std::printf("OpenStallone: level %d art override from %s\n", level,
               path);
@@ -739,6 +760,18 @@ void LoadLevelTables(EnemyWorld& w) {
   w.blockBuffA = lv.blkA.data();
   const LevelDims dims = ReadLevelDims(gRom, w.levnum);
   w.mapWideBytes = dims.mapRowBytes;
+  if (lv.packDims) {
+    // Editor-resized map: dims and scroll limits follow the
+    // pack (limit formulas from CLIFHANG.S rlim/blim macros).
+    w.mapWideBytes = static_cast<int16_t>(lv.packWide * 2);
+    w.mapDeep = static_cast<int16_t>(lv.packDeep * 2);
+    w.lftLim = 0;
+    w.topLim = 0;
+    w.rteLim = static_cast<int16_t>(
+        std::max(0, ((lv.packWide * 2 + 4 - 40) * 8) - 16));
+    w.botLim = static_cast<int16_t>(
+        std::max(0, ((lv.packDeep * 2 - 28) * 8) + 4));
+  }
   w.detectTab = lv.spawn.detectTab.data();
   w.trigList = lv.spawn.defs.data();
   w.trigDat = lv.spawn.dats.data();
@@ -750,6 +783,13 @@ void LoadLevelTables(EnemyWorld& w) {
 const uint16_t* LevelPaletteData(EnemyWorld& w) {
   return LoadLevel(w.levnum).palettes.data();
 }
+bool PackStartOverride(int level, int16_t out[6]) {
+  LevelCache& lv = LoadLevel(level);
+  if (!lv.packHasStart) return false;
+  for (int i = 0; i < 6; ++i) out[i] = lv.packStart[i];
+  return true;
+}
+int PackMusicOverride(int level) { return LoadLevel(level).packMusic; }
 const uint16_t* PanelLayout(EnemyWorld&) { return kPanel; }
 void UploadPanelTiles(EnemyWorld&) {
   // dnld_bits (MAIN.S:709): a RAW word copy of pan_chr
