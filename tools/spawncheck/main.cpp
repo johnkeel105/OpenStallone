@@ -4,6 +4,14 @@
 // when bosses appear, and which entries can never trigger.
 // Locks hold the camera for a fixed fight time; spawned
 // objects despawn when they leave the trigger window.
+//
+// Limits of the model: the camera follows spawn-list
+// progression (not real player movement), locks clear after
+// a fixed fight time with all live objects killed, and
+// respawn-after-death/checkpoint resets are not modelled.
+// It proves reachability and gating order, not exact
+// in-game timing. Malformed ROMs are rejected, never read
+// out of bounds.
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -12,11 +20,16 @@
 
 namespace {
 std::vector<uint8_t> rom;
+bool InRom(size_t o, size_t len) { return o + len <= rom.size(); }
 uint32_t U32(size_t o) {
+  if (!InRom(o, 4)) return 0;
   return (uint32_t(rom[o]) << 24) | (uint32_t(rom[o + 1]) << 16) |
          (uint32_t(rom[o + 2]) << 8) | rom[o + 3];
 }
-uint16_t U16(size_t o) { return (uint16_t(rom[o]) << 8) | rom[o + 1]; }
+uint16_t U16(size_t o) {
+  if (!InRom(o, 2)) return 0;
+  return (uint16_t(rom[o]) << 8) | rom[o + 1];
+}
 int16_t I16(size_t o) { return static_cast<int16_t>(U16(o)); }
 
 struct Def { int pal, typ, x, y, nrg, varia; };
@@ -44,6 +57,11 @@ int main(int argc, char** argv) {
   rom.resize(n);
   if (std::fread(rom.data(), 1, n, f) != static_cast<size_t>(n)) return 2;
   std::fclose(f);
+  if (rom.size() < 0x200 ||
+      std::memcmp(rom.data() + 0x100, "SEGA", 4) != 0) {
+    std::printf("not a Genesis ROM (%zu bytes)\n", rom.size());
+    return 2;
+  }
 
   int problems = 0;
   for (int lev = 0; lev < 15; ++lev) {
@@ -58,8 +76,9 @@ int main(int argc, char** argv) {
     const size_t dp = U32(0x13A2 + 4 * lev);
     std::vector<Def> defs;
     std::vector<Dat> dats;
-    for (int i = 0;; ++i) {
+    for (int i = 0; i < 512; ++i) {
       const size_t o = tp + i * 8;
+      if (!InRom(o, 8) || !InRom(dp + i * 14, 14)) break;
       const int pal = static_cast<int8_t>(rom[o]);
       const int typ = rom[o + 1];
       if (pal == -1 && typ == 0xFF) break;
@@ -79,8 +98,16 @@ int main(int argc, char** argv) {
     int lockHold = 0;
     int spawned = 0;
     const int kMaxFrames = 400000;
+    auto reachable = [&](const Def& d) {
+      return d.x <= rlim + 0x130 && d.x >= -0x50 &&
+             d.y <= blim + 0x120 && d.y >= -0x40;
+    };
     int frame = 0;
     for (; frame < kMaxFrames && spawned < count; ++frame) {
+      bool anyReachableLeft = false;
+      for (int i = 0; i < count; ++i)
+        if (!done[i] && reachable(defs[i])) anyReachableLeft = true;
+      if (!anyReachableLeft) break;
       // Camera follows the next unspawned entry.
       if (lockHold > 0) {
         if (--lockHold == 0) live.clear();  // arena cleared
