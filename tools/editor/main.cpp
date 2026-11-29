@@ -299,6 +299,7 @@ struct Editor {
   }
   int selBlock = 0;
   int selTile = 0;
+  int tileView = 0;  // 0 all, 1 used in map, 2 in selected block
   int selQuad = 0;          // quadrant of selBlock in tile mode
   int scrollX = 0, scrollY = 0;      // map scroll, blocks
   int palScroll = 0;                 // palette scroll, rows
@@ -314,6 +315,38 @@ struct Editor {
   int MapDeep() const { return plane == 0 ? data.mapBlocksDeep : 16; }
   int BlockCount() { return static_cast<int>(Blk().size() / 8); }
   int TileCount() { return static_cast<int>(Pat().size() / 32); }
+
+  // The tile palette, organized: all tiles, only tiles the
+  // current map actually uses, or just the selected block's
+  // four tiles. U cycles the view in tile mode.
+  std::vector<int> TileView() {
+    std::vector<int> view;
+    if (tileView == 2) {
+      for (int q = 0; q < 4; ++q) {
+        const int t = BlockName(selBlock, q) & 0x7FF;
+        if (std::find(view.begin(), view.end(), t) == view.end())
+          view.push_back(t);
+      }
+      return view;
+    }
+    if (tileView == 1) {
+      std::vector<bool> used(TileCount(), false);
+      for (int y = 0; y < MapDeep(); ++y)
+        for (int x = 0; x < MapWide(); ++x) {
+          const int b = MapBlockAt(x, y);
+          if (b < 0) continue;
+          for (int q = 0; q < 4; ++q) {
+            const int t = BlockName(b, q) & 0x7FF;
+            if (t < TileCount()) used[t] = true;
+          }
+        }
+      for (int t = 0; t < TileCount(); ++t)
+        if (used[t]) view.push_back(t);
+      return view;
+    }
+    for (int t = 0; t < TileCount(); ++t) view.push_back(t);
+    return view;
+  }
 
   SDL_Color PalColor(int bank, int idx) const {
     const uint16_t w = BE16(&data.paletteBytes[(bank * 16 + idx) * 2]);
@@ -756,8 +789,13 @@ void Render(Editor& e) {
   DrawText(e, 84, kTopY + 16, qb);
   DrawText(e, 84, kTopY + 32,
            e.enemyMode ? "Palette: ENEMY TYPES"
-                       : (e.tileMode ? "Palette: TILES"
-                                     : "Palette: BLOCKS"));
+                       : (e.tileMode
+                              ? (e.tileView == 1
+                                     ? "Palette: TILES USED IN MAP (U)"
+                                     : e.tileView == 2
+                                           ? "Palette: BLOCK'S TILES (U)"
+                                           : "Palette: ALL TILES (U)")
+                              : "Palette: BLOCKS"));
   if (e.enemyMode) {
     char eb[200];
     if (e.selSpawn >= 0 &&
@@ -856,19 +894,23 @@ void Render(Editor& e) {
   }
   const int cell = e.tileMode ? 16 : 32;
   const int perRow = e.tileMode ? 16 : 8;
-  const int count = e.tileMode ? e.TileCount() : e.BlockCount();
+  const std::vector<int> tview =
+      e.tileMode ? e.TileView() : std::vector<int>{};
+  const int count =
+      e.tileMode ? static_cast<int>(tview.size()) : e.BlockCount();
   const int rowsVisible = (kWinH - palY - 8) / cell;
   for (int i = 0; !e.enemyMode && !e.collisionMode && i < count; ++i) {
     const int row = i / perRow - e.palScroll;
     if (row < 0 || row >= rowsVisible) continue;
     const int x = kPalX + 8 + (i % perRow) * cell;
     const int y = palY + row * cell;
+    const int item = e.tileMode ? tview[i] : i;
     if (e.tileMode)
-      e.DrawTile(i, (qn >> 13) & 3, false, false, x, y, 2);
+      e.DrawTile(item, (qn >> 13) & 3, false, false, x, y, 2);
     else
-      e.DrawBlock(i, x, y, 2);
+      e.DrawBlock(item, x, y, 2);
     const int sel = e.tileMode ? e.selTile : e.selBlock;
-    if (i == sel) {
+    if (item == sel) {
       SDL_SetRenderDrawColor(e.ren, 255, 220, 80, 255);
       SDL_FRect rc{static_cast<float>(x), static_cast<float>(y),
                    static_cast<float>(cell), static_cast<float>(cell)};
@@ -1019,12 +1061,12 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
     const int perRow = e.tileMode ? 16 : 8;
     const int idx = (e.palScroll + (my - palY) / cell) * perRow +
                     (mx - kPalX - 8) / cell;
-    const int count = e.tileMode ? e.TileCount() : e.BlockCount();
-    if (idx >= 0 && idx < count) {
-      if (e.tileMode)
-        e.selTile = idx;
-      else
-        e.selBlock = idx;
+    if (e.tileMode) {
+      const std::vector<int> tview = e.TileView();
+      if (idx >= 0 && idx < static_cast<int>(tview.size()))
+        e.selTile = tview[idx];
+    } else if (idx >= 0 && idx < e.BlockCount()) {
+      e.selBlock = idx;
     }
     return;
   }
@@ -1291,6 +1333,10 @@ int main(int argc, char** argv) {
         if (k == SDLK_2) e.plane = 1;
         if (k == SDLK_TAB) e.plane = 1 - e.plane;
         if (k == SDLK_T) e.tileMode = !e.tileMode;
+        if (k == SDLK_U && e.tileMode) {
+          e.tileView = (e.tileView + 1) % 3;
+          e.palScroll = 0;
+        }
         if (k == SDLK_C) e.collisionMode = !e.collisionMode;
         if (k == SDLK_P) e.startMode = !e.startMode;
         if (k == SDLK_F) e.fillMode = !e.fillMode;
