@@ -146,6 +146,9 @@ SpawnTables LoadSpawnTables(const RomImage& rom, int level,
     dat.tmp3a = d[off + 13];
     out.dats.push_back(dat);
   }
+  // The walk ends on the pal/typ == -1 terminator.
+  out.defs.push_back(TriggerDef{-1, 0xff, 0, 0, 0, 0});
+  out.dats.push_back(TriggerDat{});
   return out;
 }
 

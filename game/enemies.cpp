@@ -118,8 +118,16 @@ void RunEnemyFrame(EnemyWorld& w) {
         NmeInvul(w, i);
       }
       if (dispatch) {
-        const uint8_t t = ob.type[i];
-        if (t < kActorTypeCount && kActorRout[t]) kActorRout[t](w, i);
+        if (i == plr) {
+          // nr1: control + service_scroll at the player slot,
+          // before lower-slot enemies run.
+          const int tail = Control(w);
+          ScrollTail(w, tail);
+          ServiceScroll(w);
+        } else {
+          const uint8_t t = ob.type[i];
+          if (t < kActorTypeCount && kActorRout[t]) kActorRout[t](w, i);
+        }
       }
     }
     RollRandom(w);  // nm_nxt
@@ -4746,8 +4754,11 @@ bool TrigIt(EnemyWorld& w) {
 // trig_obs: walk the level's trigger list, spawning
 // what has entered the trigger area (ot_cnt per call).
 // disab_trigs is 0 in the source, so no master gate.
-void TrigObs(EnemyWorld& w) {
-  if (w.lockLeft || w.lockRight || w.lockUp || w.lockDown) return;
+namespace {
+void TrigWalk(EnemyWorld& w, bool lockGate) {
+  if (lockGate &&
+      (w.lockLeft || w.lockRight || w.lockUp || w.lockDown))
+    return;
   if (w.trigList == nullptr || w.trigDat == nullptr) return;
   if (!w.otSet) {
     w.otTab = 0;
@@ -4788,6 +4799,12 @@ void TrigObs(EnemyWorld& w) {
     if (otDex == 0) return;
   }
 }
+}  // namespace
+
+void TrigObs(EnemyWorld& w) { TrigWalk(w, true); }
+
+// tobs2 (TRIGGER.S): the trigger walk without the scroll-lock gate.
+void Tobs2(EnemyWorld& w) { TrigWalk(w, false); }
 
 // obs_off: despawn live objects that have left the
 // trigger area (persistent types are exempt).
@@ -5021,6 +5038,15 @@ int StandardInput(EnemyWorld& w) {
     if (!w.walkingLft) w.walkingLft = 0xff;
     w.walkLrSpd = 1;
     WalkLft(w);
+    w.walked = 0xff;
+    if (w.teeterFlg) return 0;
+    goto tud;
+  }
+  if (w.avaFlg2) {
+    // .w1/.y1: latched avalanche run forces rightward walk.
+    if (!w.walkingRte) w.walkingRte = 0xff;
+    w.walkLrSpd = 1;
+    WalkRte(w);
     w.walked = 0xff;
     if (w.teeterFlg) return 0;
     goto tud;
@@ -5421,7 +5447,7 @@ int Control(EnemyWorld& w) {
     }
     if (w.xjmpFlg) {
       MakeJump(w);
-      return 2;
+      return 3;  // branched in: jump's rts skips scrolly2
     }
     if (w.disabLeftright) return 2;
     JfLr(w);
@@ -5464,7 +5490,7 @@ int Control(EnemyWorld& w) {
     if (w.teeterFlg != static_cast<uint8_t>(-2)) {
       if (XJump(w)) {
         MakeJump(w);
-        return 2;
+        return 3;  // branched in: jump's rts skips scrolly2
       }
     }
     if (!w.waterDeath) return 0;
@@ -5622,6 +5648,7 @@ void MakeJump(EnemyWorld& w) {
   FindCarrier(w);
   SetSfx(w, w.runFlg ? 20 : 18);  // superjump_s / gjump_s
   w.tectHoh = w.undPlr[22] == 0x1f;  // und_bot+2 == special_1
+  Jump(w);  // make_jump falls through into jump
 }
 
 // jump (GAME.S): one frame of the parabola; the run
@@ -6258,7 +6285,7 @@ void DoSuprkick(EnemyWorld& w) {
 // falls into set_block.
 void SetBlock2(EnemyWorld& w) {
   w.attackFlg = 0;
-  StopSfx(kSfxSpinKick);  // kill spinkick_s
+  w.stopSfx1 = kSfxSpinKick;  // kill macro: deferred to vblank
   SetBlock(w);
 }
 // set_block (GAME.S:3748): enter blocking — refused while
@@ -10047,9 +10074,8 @@ bool TstWater(EnemyWorld& w) {
 // log_rock. On a trip: the tripover sfx, log_rock_flg, the
 // wham state, and obsticle_hit (max_nrg/3 = 18) damage via
 // sub_plr_nrgd1.
-// Quirk preserved: the facing test and the XHit write use
-// d1 — which at this point holds the ATTRIBUTE ($12), i.e.
-// object slot 9 — not the player. See NOTES.md.
+// set_plr_wham leaves d1 = plr (sub_plr_nrgd1 preserves it),
+// so the XHit write targets the player.
 bool TstObsticle(EnemyWorld& w) {
   if (w.jumpFlg || w.fallFlg) return false;
   if (UndBot2(w) != kAttrLogRock) return false;
@@ -10057,11 +10083,8 @@ bool TstObsticle(EnemyWorld& w) {
   w.logRockFlg = 0xff;
   SetPlrWham(w);
   SubPlrNrgD1(w, kMaxNrg / 3);  // obsticle_hit
-  const int quirkSlot = kAttrLogRock / 2;  // d1 used as an offset
-  if (!HiBit(w.ob.stat[quirkSlot], obstat::XFlip))
-    SetLoBit(w.ob.stat[quirkSlot], obstat_a::XHit, true);
-  else
-    SetLoBit(w.ob.stat[quirkSlot], obstat_a::XHit, false);
+  SetLoBit(w.ob.stat[w.plr], obstat_a::XHit,
+           HiBit(w.ob.stat[w.plr], obstat::XFlip));
   return true;
 }
 
@@ -10076,7 +10099,7 @@ bool TstFullStopR(EnemyWorld& w, int attr) {
       attr == kAttrFullStopDR || attr == kAttrFullStopDLR ||
       attr == kAttrFullStopULR)
     return true;
-  if (w.levnum != 2 && attr == kAttrRhlfStopUR) return true;
+  if (w.levnum != 2 && attr == kAttrThlfStopUR) return true;  // thlf_stopur
   if (!w.onLaddFlg && attr == kAttrFullClimb) return true;
   if (!HiBit(ob.stat[p], obstat::Ouch)) {
     if (w.onLift) return false;
@@ -10137,7 +10160,7 @@ bool TstFullStopL(EnemyWorld& w, int attr) {
       attr == kAttrFullStopDL || attr == kAttrFullStopDLR ||
       attr == kAttrFullStopULR)
     return true;
-  if (attr == kAttrLhlfStopUL) return true;
+  if (attr == kAttrThlfStopUL) return true;  // thlf_stopul
   if (!w.onLaddFlg && attr == kAttrFullClimb) return true;
   if (!HiBit(ob.stat[p], obstat::Ouch)) {
     if (w.onLift) return false;
@@ -10777,17 +10800,11 @@ void StopPlrDown(EnemyWorld& w, int nme) {
 // on_pickup; solid objects stop the player on the side they
 // overlap (up/down by z, left/right by x), gated by a
 // narrowed z test.
-// Quirk preserved: the clear loop's final and.b runs with
-// d1 = -2, i.e. offset -2 into obstat — it ANDs the LOW byte
-// of object 15's stat with $0f, clearing its obnull bit.
 void Plr2NmeBody(EnemyWorld& w) {
   Objects& ob = w.ob;
   const int p = w.plr;
   for (int s = 0; s < kMaxObjects; ++s)
     ob.stat1[s] = static_cast<uint16_t>(ob.stat1[s] & 0x0fff);
-  ob.stat[kMaxObjects - 1] = static_cast<uint16_t>(
-      (ob.stat[kMaxObjects - 1] & 0xff00) |
-      (LoByte(ob.stat[kMaxObjects - 1]) & 0x0f));
   w.onPickup = 0;
   {
     int bx1, bx2, by1, by2;
@@ -10801,7 +10818,7 @@ void Plr2NmeBody(EnemyWorld& w) {
   GetFeetZ(w, p, pz1, pz2);
   w.pFeetZ1 = static_cast<int16_t>(pz1);
   w.pFeetZ2 = static_cast<int16_t>(pz2);
-  for (int s = 0; s < kMaxObjects; ++s) {
+  for (int s = kMaxObjects - 1; s >= 0; --s) {  // original scans 15->0
     if (s == p) continue;
     if (!HiBit(ob.stat[s], obstat::On)) continue;
     const uint8_t type = ob.type[s];
@@ -10836,6 +10853,8 @@ void Plr2NmeBody(EnemyWorld& w) {
       StopPlrUp(w, s);
     else if (z2 > w.pFeetZ2)
       StopPlrDown(w, s);
+    else
+      StopPlrUp(w, s);  // .ov1 falls into .bot
     // .zt2: narrow the enemy band by 3 and re-test.
     z1 += 3;
     z2 -= 3;
@@ -10879,7 +10898,7 @@ void Plr2NmeHit(EnemyWorld& w) {
   GetFeetZ(w, p, pz1, pz2);
   w.pFeetZ1 = static_cast<int16_t>(pz1);
   w.pFeetZ2 = static_cast<int16_t>(pz2);
-  for (int s = 0; s < kMaxObjects; ++s) {
+  for (int s = kMaxObjects - 1; s >= 0; --s) {  // original scans 15->0
     if (s == p) continue;
     if (!HiBit(ob.stat[s], obstat::On)) continue;
     if (LoBit(ob.stat1[s], obstat1_a::NoTect)) continue;
@@ -10971,7 +10990,7 @@ void Nme2PlrHit(EnemyWorld& w) {
   if (w.levnum != 2 && !(w.levnum == 10 && w.batsOn)) {
     if (w.invincible) return;
   }
-  for (int s = 0; s < kMaxObjects; ++s) {
+  for (int s = kMaxObjects - 1; s >= 0; --s) {  // original scans 15->0
     if (s == p) continue;
     if (!HiBit(ob.stat[s], obstat::On)) continue;
     if (LoBit(ob.stat1[s], obstat1_a::NoTect)) continue;
@@ -11068,7 +11087,7 @@ void Nme2PlrHit(EnemyWorld& w) {
 void Prj2NmeHit(EnemyWorld& w) {
   Objects& ob = w.ob;
   const int p = w.plr;
-  for (int j = 0; j < kMaxObjects; ++j) {
+  for (int j = kMaxObjects - 1; j >= 0; --j) {  // original scans 15->0
     if (!HiBit(ob.stat[j], obstat::On)) continue;
     const uint8_t jtype = ob.type[j];
     if (jtype != static_cast<uint8_t>(ActorType::Bullet1) &&
@@ -11089,7 +11108,7 @@ void Prj2NmeHit(EnemyWorld& w) {
     GetFeetZ(w, j, jz1, jz2);
     w.pFeetZ1 = static_cast<int16_t>(jz1);
     w.pFeetZ2 = static_cast<int16_t>(jz2);
-    for (int s = 0; s < kMaxObjects; ++s) {
+    for (int s = kMaxObjects - 1; s >= 0; --s) {  // original scans 15->0
       if (s == j) continue;
       if (s == p) continue;
       if (!HiBit(ob.stat[s], obstat::On)) continue;
@@ -11134,7 +11153,7 @@ void Prj2NmeHit(EnemyWorld& w) {
       SetHiBit(ob.stat[s], obstat::Ouch, true);
       ob.stat[j] = 0;
       ob.stat1[j] = 0;
-      return;
+      break;  // .nxt: continue the outer projectile loop
     }
   }
 }

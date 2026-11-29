@@ -307,6 +307,7 @@ void Scrolly2(EnemyWorld& w) {
 // Consumes control()'s tail selector: 0 = scrolly (feet update, then
 // the camera), 2 = scrolly2 (camera only). GAME.S:641-643.
 void ScrollTail(EnemyWorld& w, int tail) {
+  if (tail == 3) return;  // branched-in make_jump: no scroll decision
   if (tail == 0 && w.plr >= 0) ModFeet(w, w.plr);
   Scrolly2(w);
 }
@@ -857,7 +858,6 @@ void CByte(EnemyWorld& w, int cell, int value, int skip) {
   static constexpr int kBbase[3] = {100, 10, 1};
   uint8_t rest = static_cast<uint8_t>(value);
   int d4 = skip;
-  bool printed = false;  // d3
   for (int k = 0; k < 3; ++k) {
     int digit = 0;
     while (true) {
@@ -866,18 +866,13 @@ void CByte(EnemyWorld& w, int cell, int value, int skip) {
       rest = r;
       ++digit;
     }
-    // c_byte: a zero digit prints only once a digit has
-    // printed (d3); leading zeros never write, even after
-    // the skip count runs out.
-    if (digit != 0 || printed) {
-      if (d4 != 0) {
-        --d4;
-      } else {
-        PanelWrite(w, cell, static_cast<uint16_t>(kP029Base + digit));
-        printed = true;
-      }
-    } else if (d4 != 0) {
-      --d4;
+    // c_byte: .5's blank write and branch are commented out,
+    // so a zero digit falls into .prn and writes once the
+    // skip count (d4) is exhausted.
+    if (d4 != 0) {
+      --d4;  // suppressed position: no write at all
+    } else {
+      PanelWrite(w, cell, static_cast<uint16_t>(kP029Base + digit));
     }
     ++cell;
   }
