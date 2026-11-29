@@ -259,6 +259,7 @@ struct Editor {
   bool tileMode = false;
   bool enemyMode = false;
   bool collisionMode = false;
+  bool helpOpen = false;
   bool startMode = false;
   bool fillMode = false;
   int selAttr = 0;          // selected collision attribute
@@ -603,12 +604,30 @@ constexpr int kWinH = 800;
 constexpr int kPalX = 0;
 constexpr int kPalW = 272;
 constexpr int kMapX = kPalW + 8;
-constexpr int kTopY = 56;
+constexpr int kTopY = 96;
 
 void DrawText(Editor& e, int x, int y, const std::string& s) {
   SDL_SetRenderDrawColor(e.ren, 230, 230, 230, 255);
   SDL_RenderDebugText(e.ren, static_cast<float>(x), static_cast<float>(y),
                       s.c_str());
+}
+
+const char* TypeName(int t) {
+  switch (t) {
+    case 2: return "KungFu"; case 3: return "Scroll lock";
+    case 5: return "Gun pickup"; case 6: return "Knife pickup";
+    case 8: return "Rifleman"; case 11: return "Dynaman";
+    case 14: return "Knifeman"; case 16: return "Rockman";
+    case 19: return "Uziman"; case 21: return "Enemy";
+    case 22: return "Knifeman 2"; case 23: return "Avalanche";
+    case 25: return "Strongman"; case 26: return "Boxer";
+    case 27: return "Judo"; case 29: return "Qualen (boss)";
+    case 30: return "Travers"; case 31: return "Rifleman 2";
+    case 41: return "Chopper (boss)"; case 49: return "Strong boss";
+    case 50: return "KungFu boss"; case 51: return "Boxer boss";
+    case 52: return "Level change";
+    default: return "Other";
+  }
 }
 
 void Render(Editor& e) {
@@ -636,6 +655,70 @@ void Render(Editor& e) {
   DrawText(e, 8, 40,
            "Ctrl+Z/Y undo/redo  Shift+arrows resize  N new tile  M new "
            "block  [ ] level  G grid  +/- zoom  7/8/9 palette R/G/B");
+  // Clickable mode tabs.
+  {
+    const char* tabs[6] = {"PAINT", "TILES", "ENEMIES",
+                           "COLLISION", "START", "HELP (H)"};
+    const bool active[6] = {
+        !e.tileMode && !e.enemyMode && !e.collisionMode && !e.startMode,
+        e.tileMode, e.enemyMode, e.collisionMode, e.startMode, e.helpOpen};
+    for (int i = 0; i < 6; ++i) {
+      const int x = 8 + i * 110;
+      if (active[i]) {
+        SDL_SetRenderDrawColor(e.ren, 60, 70, 110, 255);
+        SDL_FRect bg{static_cast<float>(x - 4), 54, 104, 16};
+        SDL_RenderFillRect(e.ren, &bg);
+      }
+      DrawText(e, x, 56, tabs[i]);
+    }
+    const char* hint =
+        e.collisionMode
+            ? "Collision: pick a solidity number, click a block to set it. 0=air 1=solid"
+            : e.startMode
+                  ? "Start: click the map to place Gabe's start. ,/. changes the level song"
+                  : e.enemyMode
+                        ? "Enemies: pick a type, click the map to place. Drag to move, Del deletes"
+                        : e.tileMode
+                              ? "Tiles: pick a tile, click a corner of the block preview to use it"
+                              : "Paint: pick a block on the left, click or drag on the map to paint";
+    DrawText(e, 8, 72, hint);
+  }
+  if (e.helpOpen) {
+    SDL_SetRenderDrawColor(e.ren, 10, 10, 16, 255);
+    SDL_FRect bg{60, 60, 900, 560};
+    SDL_RenderFillRect(e.ren, &bg);
+    SDL_SetRenderDrawColor(e.ren, 255, 220, 80, 255);
+    SDL_RenderRect(e.ren, &bg);
+    const char* lines[] = {
+        "OSE - Open Stallone Editor",
+        "",
+        "What you are editing: one level. A level is a grid of blocks;",
+        "each block is four 8x8 tiles. Plane A is the foreground,",
+        "plane B the background mountains.",
+        "",
+        "PAINT      pick a block, paint it on the map",
+        "TILES      change what a block is made of; paint tile pixels",
+        "ENEMIES    place enemies, bosses and scroll locks (arenas)",
+        "COLLISION  set which blocks are solid, slippery, deadly...",
+        "START      where Gabe starts, and the level's song",
+        "",
+        "Save with Ctrl+S. The game loads levelNN.oslevel automatically",
+        "when it sits next to the game. F5 saves and playtests.",
+        "",
+        "Keys: [ ] change level   1/2 plane   G grid   +/- zoom",
+        "Ctrl+Z undo   Ctrl+Y redo   Shift+arrows resize the map",
+        "F flood fill   N new tile   M new block   right-click picks",
+        "",
+        "Press H or click to close this help.",
+    };
+    int y = 84;
+    for (const char* line : lines) {
+      DrawText(e, 84, y, line);
+      y += 22;
+    }
+    SDL_RenderPresent(e.ren);
+    return;
+  }
 
   // Selected block preview (also the quadrant picker).
   DrawText(e, 8, kTopY, "Selected block:");
@@ -731,8 +814,9 @@ void Render(Editor& e) {
       for (const auto& d : e.data.spawn.defs)
         if (d.typ == types[i]) count++;
       char tb[64];
-      std::snprintf(tb, sizeof(tb), "%s type %d  x%d",
-                    types[i] == e.selType ? ">" : " ", types[i], count);
+      std::snprintf(tb, sizeof(tb), "%s %s (%d)  x%d",
+                    types[i] == e.selType ? ">" : " ",
+                    TypeName(types[i]), types[i], count);
       DrawText(e, 8, y, tb);
     }
   }
@@ -1079,6 +1163,8 @@ int main(int argc, char** argv) {
       startMode = 1;
     else if (a == "--start")
       startMode = 2;
+    else if (a == "--help")
+      startMode = 3;
     else if (a.rfind("--level=", 0) == 0)
       startLevel = std::atoi(a.c_str() + 8);
     else if (!a.empty() && a[0] != '-')
@@ -1107,6 +1193,7 @@ int main(int argc, char** argv) {
     e.startMode = true;
     e.SetStartAt(4, 10);
   }
+  if (startMode == 3) e.helpOpen = true;
 
   if (!shotPath.empty()) {
     Render(e);
@@ -1124,6 +1211,17 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&ev)) {
       if (ev.type == SDL_EVENT_QUIT) quit = true;
       if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        if (e.helpOpen) { e.helpOpen = false; continue; }
+        if (ev.button.y >= 54 && ev.button.y < 72 &&
+            ev.button.x >= 4 && ev.button.x < 4 + 6 * 110) {
+          const int tab = (static_cast<int>(ev.button.x) - 4) / 110;
+          e.tileMode = tab == 1;
+          e.enemyMode = tab == 2;
+          e.collisionMode = tab == 3;
+          e.startMode = tab == 4;
+          if (tab == 5) e.helpOpen = true;
+          continue;
+        }
         HandleClick(e, static_cast<int>(ev.button.x),
                     static_cast<int>(ev.button.y),
                     ev.button.button == SDL_BUTTON_RIGHT);
