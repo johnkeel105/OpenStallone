@@ -215,6 +215,18 @@ void BootDefaults(EnemyWorld& w) {
   w.buttonB = 4;  // but_b
   w.buttonC = 5;  // but_c
   w.difficulty = 0;
+  // skipper (MAIN.S:36-46) + begin (MAIN.S:48-55): the
+  // music dispatch starts gated off (segasony_flg raised)
+  // so the logos stay silent; the title routine clears
+  // the gate after its fade-in, and only then does the
+  // title music dispatch (FLUFF.S:40).
+  w.sfxNumber1 = -1;
+  w.sfxNumber2 = -1;
+  w.sfxNumber3 = -1;
+  w.musicNumber = 0;
+  w.lastMusic = -1;
+  w.service = 0;
+  w.segasonyFlg = 0xFF;
 }
 
 // The game-start sequence (begin's .d1 block, MAIN.S:107-141): full
@@ -1136,6 +1148,7 @@ MainFlow PlayRecordDemo(EnemyWorld& w) {
       KillSfx(w);
       w.demoDex = static_cast<uint8_t>((w.demoDex + 1) & 3);
       w.demoMode = false;
+      w.skipLogos = 0xFF;  // .ac: attract returns skip the logos
       return MainFlow::DemoEnd;
     }
     if (w.recordDex < kRecordLen && w.demoData != nullptr) {
@@ -1156,6 +1169,7 @@ MainFlow PlayRecordDemo(EnemyWorld& w) {
       KillSfx(w);
       w.demoDex = static_cast<uint8_t>((w.demoDex + 1) & 3);
       w.demoMode = false;
+      w.skipLogos = 0xFF;  // .ac: attract returns skip the logos
       return MainFlow::DemoEnd;
     }
     return MainFlow::Normal;
@@ -1328,6 +1342,13 @@ MainFlow GameOverPhase(EnemyWorld& w) {
     return MainFlow::Normal;
   }
   CreditsScreen(w);  // jmp credits
+  // my_restart -> skipper + begin: dispatch gated again,
+  // logos back on, music state reset.
+  w.segasonyFlg = 0xFF;
+  w.skipLogos = 0;
+  w.musicNumber = 0;
+  w.lastMusic = -1;
+  GemsStopAll(w);
   return MainFlow::FullRestart;
 }
 

@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
@@ -180,6 +181,14 @@ void AudioLog(const char* what) {
                static_cast<unsigned long long>(gPumpFrames), what);
   std::fclose(f);
 }
+
+// Rendered-audio level accumulators for the per-second log
+// line: they separate "the driver rendered silence" from
+// "the device consumed non-silent samples" on a tester's
+// machine.
+double gAudioSumSq = 0;
+int64_t gAudioSamples = 0;
+int gAudioPeak = 0;
 
 uint64_t gLastTickNs = 0;      // pacing
 uint8_t gPadBits[2] = {0, 0};  // raw pad bytes (PadReadRaw layout)
@@ -435,6 +444,89 @@ void LoadControls() {
   }
 }
 
+// Options persistence: the options page values (difficulty,
+// sound, fullscreen, skip-logos) save to openstallone.ini
+// beside the executable (working directory first, like
+// controls.txt) and reload on the next launch. Saved the
+// moment a value changes, so quitting mid-menu keeps them.
+std::string SettingsPath(bool forWrite) {
+  if (!forWrite && std::filesystem::exists("openstallone.ini"))
+    return "openstallone.ini";
+  if (const char* base = SDL_GetBasePath())
+    return std::string(base) + "openstallone.ini";
+  return "openstallone.ini";
+}
+
+struct SavedOptions {
+  int difficulty = -1;
+  int sound = -1;
+  int fullscreen = -1;
+  int skipLogos = -1;
+};
+SavedOptions gSavedOptions;
+
+void SaveSettings() {
+  if (!gWorldPtr) return;
+  const EnemyWorld& w = *gWorldPtr;
+  const std::string path = SettingsPath(true);
+  if (FILE* f = std::fopen(path.c_str(), "wb")) {
+    std::fprintf(f, "# OpenStallone options\n");
+    std::fprintf(f, "difficulty=%d\n", static_cast<int>(w.difficulty));
+    std::fprintf(f, "sound=%d\n", w.soundOn ? 1 : 0);
+    std::fprintf(f, "fullscreen=%d\n", w.fullscreenOpt ? 1 : 0);
+    std::fprintf(f, "skip_logos=%d\n", w.skipLogosOpt ? 1 : 0);
+    std::fclose(f);
+  }
+  gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
+                   w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0};
+}
+
+void LoadSettings() {
+  if (!gWorldPtr) return;
+  EnemyWorld& w = *gWorldPtr;
+  const std::string path = SettingsPath(false);
+  std::string text;
+  if (FILE* f = std::fopen(path.c_str(), "rb")) {
+    char buf[4096];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
+      text.append(buf, n);
+    std::fclose(f);
+  }
+  size_t pos = 0;
+  while (pos < text.size()) {
+    const size_t nl = text.find('\n', pos);
+    const std::string line = Trim(text.substr(
+        pos, nl == std::string::npos ? std::string::npos : nl - pos));
+    pos = nl == std::string::npos ? text.size() : nl + 1;
+    if (line.empty() || line[0] == '#') continue;
+    const size_t eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    const std::string name = Trim(line.substr(0, eq));
+    const int value = std::atoi(Trim(line.substr(eq + 1)).c_str());
+    if (name == "difficulty" && value >= 0 && value <= 2)
+      w.difficulty = static_cast<uint8_t>(value);
+    else if (name == "sound")
+      w.soundOn = value != 0;
+    else if (name == "fullscreen")
+      w.fullscreenOpt = value != 0;
+    else if (name == "skip_logos")
+      w.skipLogosOpt = value != 0;
+  }
+  gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
+                   w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0};
+}
+
+void SaveSettingsIfChanged() {
+  if (!gWorldPtr) return;
+  const EnemyWorld& w = *gWorldPtr;
+  if (static_cast<int>(w.difficulty) != gSavedOptions.difficulty ||
+      (w.soundOn ? 1 : 0) != gSavedOptions.sound ||
+      (w.fullscreenOpt ? 1 : 0) != gSavedOptions.fullscreen ||
+      (w.skipLogosOpt ? 1 : 0) != gSavedOptions.skipLogos)
+    SaveSettings();
+}
+
 bool AnyDown(const bool* keys, const std::vector<SDL_Scancode>& list) {
   for (SDL_Scancode sc : list)
     if (keys[sc]) return true;
@@ -505,6 +597,7 @@ void PumpFrame() {
   // game/main.cpp); without it the front-end never sees a
   // pad press and sprite tiles never reach the renderer.
   if (gWorldPtr) os::VBlankService(*gWorldPtr);
+  SaveSettingsIfChanged();
   Present();
   if (gCaptureEvery > 0 && (gPumpFrames % gCaptureEvery) == 0) {
     char path[512];
@@ -532,6 +625,33 @@ void PumpFrame() {
     static std::array<int16_t, 2 * 8192> buf;
     if (frames <= 8192) {
       gPlayer.Render(buf.data(), frames);
+      if (gAudioLog) {
+        for (int i = 0; i < frames * 2; ++i) {
+          const int v = buf[i];
+          gAudioSumSq += static_cast<double>(v) * v;
+          if (std::abs(v) > gAudioPeak) gAudioPeak = std::abs(v);
+        }
+        gAudioSamples += frames * 2;
+        if ((gPumpFrames % 60) == 0 && gAudioSamples > 0) {
+          const double rms =
+              std::sqrt(gAudioSumSq / static_cast<double>(gAudioSamples));
+          char line[224];
+          std::snprintf(
+              line, sizeof(line),
+              "render rms=%.0f peak=%d sound=%d music=%d pending=%d "
+              "gate=%d fluff=%d",
+              rms, gAudioPeak,
+              gWorldPtr && gWorldPtr->soundOn ? 1 : 0,
+              gWorldPtr ? static_cast<int>(gWorldPtr->lastMusic) : -99,
+              gWorldPtr ? static_cast<int>(gWorldPtr->musicNumber) : -99,
+              gWorldPtr ? static_cast<int>(gWorldPtr->segasonyFlg) : -1,
+              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1);
+          AudioLog(line);
+          gAudioSumSq = 0;
+          gAudioSamples = 0;
+          gAudioPeak = 0;
+        }
+      }
       if (gAudioStream) {
         // Stall watchdog: a device that stops consuming (lost
         // or paused device) never fails a Put — the queue just
@@ -770,12 +890,31 @@ namespace openstallone {
 // ---- audio: the GEMS player (Z80 + YM2612 + PSG emulation
 // running the driver taken from the ROM; see audio/) ----
 void PlaySfx(int id) { gPlayer.StartSong(id); }
-void PlayMusic(int id) { gPlayer.StartSong(id); }
+void PlayMusic(int id) {
+  char line[64];
+  std::snprintf(line, sizeof(line), "music start %d", id);
+  AudioLog(line);
+  gPlayer.StartSong(id);
+}
 void StopSfx(int id) { gPlayer.StopSong(id); }
-void StopMusic(int id) { gPlayer.StopSong(id); }
-void GemsStopAll(EnemyWorld&) { gPlayer.StopAll(); }
-void GemsPauseAll(EnemyWorld&) { gPlayer.PauseAll(); }
-void GemsResumeAll(EnemyWorld&) { gPlayer.ResumeAll(); }
+void StopMusic(int id) {
+  char line[64];
+  std::snprintf(line, sizeof(line), "music stop %d", id);
+  AudioLog(line);
+  gPlayer.StopSong(id);
+}
+void GemsStopAll(EnemyWorld&) {
+  AudioLog("music stop all");
+  gPlayer.StopAll();
+}
+void GemsPauseAll(EnemyWorld&) {
+  AudioLog("music pause all");
+  gPlayer.PauseAll();
+}
+void GemsResumeAll(EnemyWorld&) {
+  AudioLog("music resume all");
+  gPlayer.ResumeAll();
+}
 
 // ---- fades ----
 // fade_routs (MAIN.S:2139): step the armed fade once per
@@ -1439,6 +1578,7 @@ int main(int argc, char** argv) {
   gTrace = std::getenv("OS_TRACE") != nullptr;
   const bool trace = gTrace;
   os::BootDefaults(world);
+  LoadSettings();
 
   // Boot flow (maincode): intro (logos + title menu), then
   // the game; the attract demo and full restarts loop here.
