@@ -319,3 +319,35 @@ Ten further confirmed mismatches; fixed:
   resolved path now serves both.
 - Dynamite spawn wrote the z-speed block on the chopper
   path, where the source skips .s1.
+
+## P-42 — sound audit sweep (2026-11-29)
+
+21 confirmed mismatches; the dispatch slice was clean.
+Music-stop hunt found two code-proven permanent-silence
+mechanisms in the shell audio path (real-device only):
+
+- Failed stream (re)open silenced the session forever:
+  open-first/swap-on-success, once-a-second retry, and
+  SDL_GetError logging added.
+- The stall watchdog disabled itself after its own
+  rebuild against a still-stalled device; watchdog state
+  now resets on every rebuild.
+- Device-event reopen dropped (SDL migrates default
+  streams itself); events are logged instead.
+- Audio log: reopen outcomes, initial-open failure,
+  per-second rendered/queued/discarded counters, state
+  sampled after Put, SFX ids logged; log now lives
+  beside the executable.
+- Z80 instruction overshoot carried as debt (was 4-8%
+  fast); tick and loop pacing at NTSC 59.9227 Hz;
+  queue target ~30 ms (was ~100 ms latency).
+- DC-blocking high-pass on the mix (idle now reads
+  rms=0, was the +756 DAC offset); ymfm gain soft-kneed.
+- PSG: 16-bit LFSR, phase floor wrap, 4x oversampling.
+- GEMS driver copy is drvLen+1 (dbra).
+- Clean-room YM core: fractional EG increments, KSR/
+  keycode/release-rate formulas, SL15=992, algorithm 2
+  routing, 8x modulation depth, LFO rates + PM via
+  increment scaling + triangle AMS, keycode detune
+  table. Remaining clean-room limits: SSG-EG cycle
+  semantics and CSM keying not fully modeled.

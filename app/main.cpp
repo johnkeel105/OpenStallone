@@ -175,7 +175,15 @@ uint64_t gPumpFrames = 0;      // frames pumped (script clock)
 // machine leaves evidence.
 void AudioLog(const char* what) {
   if (!gAudioLog) return;
-  FILE* f = std::fopen("openstallone-audio.log", "a");
+  // Beside the executable, not the working directory: a
+  // shortcut with a different Start-in folder must not
+  // lose the evidence file.
+  static const std::string path = [] {
+    if (const char* base = SDL_GetBasePath())
+      return std::string(base) + "openstallone-audio.log";
+    return std::string("openstallone-audio.log");
+  }();
+  FILE* f = std::fopen(path.c_str(), "a");
   if (!f) return;
   std::fprintf(f, "frame %llu %s\n",
                static_cast<unsigned long long>(gPumpFrames), what);
@@ -188,6 +196,9 @@ void AudioLog(const char* what) {
 // machine.
 double gAudioSumSq = 0;
 int64_t gAudioSamples = 0;
+int64_t gRenderedFrames = 0;
+int64_t gQueuedFrames = 0;
+int64_t gDiscardedFrames = 0;
 int gAudioPeak = 0;
 
 uint64_t gLastTickNs = 0;      // pacing
@@ -351,16 +362,31 @@ bool WriteBmp(const char* path, const uint8_t* rgba, int width,
 // when the device changes under us (headphones, driver
 // reset, device switch): SDL keeps the old stream bound to
 // a dead device and Puts keep succeeding into silence.
+int gWdLastQueued = 0;
+int gWdStuck = 0;
 void ReopenAudioStream() {
-  AudioLog("stream rebuild");
-  if (gAudioStream) SDL_DestroyAudioStream(gAudioStream);
   SDL_AudioSpec spec{};
   spec.format = SDL_AUDIO_S16;
   spec.channels = 2;
   spec.freq = openstallone::audio::YM2612::kNativeRate;
-  gAudioStream = SDL_OpenAudioDeviceStream(
+  // Open first, swap only on success: destroying the old
+  // stream before a failed open left the session silent
+  // with no retry path.
+  SDL_AudioStream* fresh = SDL_OpenAudioDeviceStream(
       SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-  if (gAudioStream) SDL_ResumeAudioStreamDevice(gAudioStream);
+  if (!fresh) {
+    char line[192];
+    std::snprintf(line, sizeof(line), "stream rebuild FAILED: %s",
+                  SDL_GetError());
+    AudioLog(line);
+    return;
+  }
+  if (gAudioStream) SDL_DestroyAudioStream(gAudioStream);
+  gAudioStream = fresh;
+  SDL_ResumeAudioStreamDevice(gAudioStream);
+  gWdLastQueued = 0;
+  gWdStuck = 0;
+  AudioLog("stream rebuild ok");
 }
 
 
@@ -557,8 +583,18 @@ void PollInput() {
     if (ev.type == SDL_EVENT_QUIT) gQuit = true;
     if ((ev.type == SDL_EVENT_AUDIO_DEVICE_ADDED ||
          ev.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) &&
-        !ev.adevice.recording)
-      ReopenAudioStream();
+        !ev.adevice.recording) {
+      // SDL migrates default-playback streams itself;
+      // destroying/reopening on every hotplug only adds
+      // gaps and failure chances. The watchdog + retry
+      // cover a genuinely dead stream.
+      char line[96];
+      std::snprintf(line, sizeof(line), "audio device %s id=%u",
+                    ev.type == SDL_EVENT_AUDIO_DEVICE_ADDED ? "added"
+                                                            : "removed",
+                    static_cast<unsigned>(ev.adevice.which));
+      AudioLog(line);
+    }
     if (ev.type == SDL_EVENT_KEY_DOWN &&
         AnyPressed(ev.key.scancode, gControls.quit))
       gQuit = true;
@@ -627,8 +663,12 @@ void PumpFrame() {
     const bool soundOnTop = !gWorldPtr || gWorldPtr->soundOn;
     if (!gHeadless && gAudioStream && soundOnTop) {
       const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
-      if (queued < 5327) frames += 5327 - std::max(queued, 0);
+      if (queued < 1600) frames += 1600 - std::max(queued, 0);
     }
+    // Retry a failed (re)open once a second: a transient
+    // device failure must not silence the session.
+    if (!gHeadless && !gAudioStream && (gPumpFrames % 60) == 0)
+      ReopenAudioStream();
     static std::array<int16_t, 2 * 8192> buf;
     if (frames <= 8192) {
       gPlayer.Render(buf.data(), frames);
@@ -666,19 +706,9 @@ void PumpFrame() {
         // once a second; a queue stuck above half a second gets
         // cleared and resumed, and a second stuck sample
         // rebuilds the stream outright.
-        static int lastQueued = -1;
-        static int stuckSamples = 0;
+        int& lastQueued = gWdLastQueued;
+        int& stuckSamples = gWdStuck;
         if ((gPumpFrames % 60) == 0) {
-          if (gAudioLog) {
-            char line[160];
-            std::snprintf(line, sizeof(line),
-                          "state queued=%d device=%u paused=%d",
-                          SDL_GetAudioStreamQueued(gAudioStream),
-                          static_cast<unsigned>(
-                              SDL_GetAudioStreamDevice(gAudioStream)),
-                          SDL_AudioStreamDevicePaused(gAudioStream) ? 1 : 0);
-            AudioLog(line);
-          }
           if (SDL_GetAudioStreamDevice(gAudioStream) == 0) {
             ReopenAudioStream();
           } else if (SDL_AudioStreamDevicePaused(gAudioStream)) {
@@ -696,9 +726,7 @@ void PumpFrame() {
             // regrowth past half a second counts as stuck
             // again.
             if (++stuckSamples >= 2) {
-              ReopenAudioStream();
-              stuckSamples = 0;
-              lastQueued = -1;
+              ReopenAudioStream();  // resets watchdog state
             } else {
               AudioLog("watchdog: queue stuck, clearing");
             SDL_ClearAudioStream(gAudioStream);
@@ -718,9 +746,11 @@ void PumpFrame() {
       // Options page sound toggle: render-and-discard keeps
       // the GEMS driver's state advancing exactly as when on.
       const bool soundOn = !gWorldPtr || gWorldPtr->soundOn;
+      gRenderedFrames += frames;
       if (soundOn && gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
               openstallone::audio::YM2612::kNativeRate * 4) {
+        gQueuedFrames += frames;
         if (!SDL_PutAudioStreamData(gAudioStream, buf.data(),
                                     frames * 2 * sizeof(int16_t))) {
           // The device stream died (device change, driver
@@ -728,6 +758,31 @@ void PumpFrame() {
           // staying silent for the rest of the session.
           ReopenAudioStream();
         }
+      } else {
+        gDiscardedFrames += frames;
+      }
+      if (gAudioLog && (gPumpFrames % 60) == 0) {
+        char line[224];
+        std::snprintf(line, sizeof(line),
+                      "state queued=%d device=%u paused=%d "
+                      "rendered=%lld queuedframes=%lld discarded=%lld",
+                      gAudioStream ? SDL_GetAudioStreamQueued(gAudioStream)
+                                   : -1,
+                      gAudioStream
+                          ? static_cast<unsigned>(
+                                SDL_GetAudioStreamDevice(gAudioStream))
+                          : 0u,
+                      (gAudioStream &&
+                       SDL_AudioStreamDevicePaused(gAudioStream))
+                          ? 1
+                          : 0,
+                      static_cast<long long>(gRenderedFrames),
+                      static_cast<long long>(gQueuedFrames),
+                      static_cast<long long>(gDiscardedFrames));
+        AudioLog(line);
+        gRenderedFrames = 0;
+        gQueuedFrames = 0;
+        gDiscardedFrames = 0;
       }
     }
   }
@@ -736,7 +791,7 @@ void PumpFrame() {
   // Pace to ~60 Hz (the game's own waits call this too; a
   // simple deadline keeps the whole shell on one clock).
   const uint64_t now = SDL_GetTicksNS();
-  const uint64_t frameNs = 1000000000ull / 60;
+  const uint64_t frameNs = 16688155ull;  // NTSC 59.9227 Hz
   if (gLastTickNs != 0 && now - gLastTickNs < frameNs) {
     SDL_DelayNS(frameNs - (now - gLastTickNs));
   }
@@ -913,14 +968,24 @@ namespace openstallone {
 
 // ---- audio: the GEMS player (Z80 + YM2612 + PSG emulation
 // running the driver taken from the ROM; see audio/) ----
-void PlaySfx(int id) { gPlayer.StartSong(id); }
+void PlaySfx(int id) {
+  char line[48];
+  std::snprintf(line, sizeof(line), "sfx start %d", id);
+  AudioLog(line);
+  gPlayer.StartSong(id);
+}
 void PlayMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music start %d", id);
   AudioLog(line);
   gPlayer.StartSong(id);
 }
-void StopSfx(int id) { gPlayer.StopSong(id); }
+void StopSfx(int id) {
+  char line[48];
+  std::snprintf(line, sizeof(line), "sfx stop %d", id);
+  AudioLog(line);
+  gPlayer.StopSong(id);
+}
 void StopMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music stop %d", id);
@@ -1601,8 +1666,11 @@ int main(int argc, char** argv) {
     if (gAudioStream) {
       SDL_ResumeAudioStreamDevice(gAudioStream);
     } else {
-      std::fprintf(stderr, "audio out unavailable: %s\n",
-                   SDL_GetError());
+      char line[192];
+      std::snprintf(line, sizeof(line), "audio out unavailable: %s",
+                    SDL_GetError());
+      AudioLog(line);
+      std::fprintf(stderr, "%s\n", line);
     }
   }
 

@@ -88,6 +88,8 @@ class GemsPlayer {
   size_t romSize_ = 0;
   uint16_t bankReg_ = 0;
   int z80Acc_ = 0;
+  float dcPrevIn_[2] = {0.0f, 0.0f};
+  float dcPrevOut_[2] = {0.0f, 0.0f};
   // The driver's heartbeat: on the Genesis the Z80's only
   // interrupt source is the VDP's vertical blank (the YM2612's
   // IRQ pin is not wired to the Z80), so the driver is ticked

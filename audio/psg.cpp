@@ -1,5 +1,7 @@
 #include "psg.h"
 
+#include <cmath>
+
 namespace openstallone::audio {
 namespace {
 // Documented volume steps (2 dB apart), 15 = silent.
@@ -48,12 +50,20 @@ void PSG::Write(uint8_t v) {
 }
 
 int16_t PSG::Generate() {
+  // 4x oversampling averaged down: naive once-per-sample
+  // squares alias harshly vs the hardware analog stage.
+  int32_t total = 0;
+  for (int sub = 0; sub < 4; ++sub) total += GenerateStep();
+  return static_cast<int16_t>(total / 4);
+}
+
+int16_t PSG::GenerateStep() {
   int32_t out = 0;
   for (int i = 0; i < 3; ++i) {
     const int period = tonePeriod_[i] == 0 ? 1 : tonePeriod_[i];
     // Tone frequency: clock / (32 * period). Phase in cycles.
-    phase_[i] += (3579545.0 / (32.0 * period)) / 53267.0;
-    if (phase_[i] >= 1.0) phase_[i] -= 1.0;
+    phase_[i] += (3579545.0 / (32.0 * period)) / (53267.0 * 4);
+    phase_[i] -= std::floor(phase_[i]);
     const int16_t v = kVol[volume_[i]];
     out += (phase_[i] < 0.5) ? v : -v;
   }
@@ -68,14 +78,14 @@ int16_t PSG::Generate() {
     // i.e. shift rates of clock/512, /1024, /2048.
     noiseFreq = 3579545.0 / (16.0 * (32 << rateSel));
   }
-  noisePhase_ += noiseFreq / 53267.0;
+  noisePhase_ += noiseFreq / (53267.0 * 4);
   while (noisePhase_ >= 1.0) {
     noisePhase_ -= 1.0;
     if (noiseCtrl_ & 4) {  // white noise: LFSR with taps
       const int fb = ((lfsr_ & 1) ^ ((lfsr_ >> 3) & 1)) & 1;
-      lfsr_ = (lfsr_ >> 1) | (fb << 14);
+      lfsr_ = (lfsr_ >> 1) | (fb << 15);
     } else {  // periodic: single rotating bit
-      lfsr_ = (lfsr_ >> 1) | ((lfsr_ & 1) << 14);
+      lfsr_ = (lfsr_ >> 1) | ((lfsr_ & 1) << 15);
     }
     noiseBit_ = (lfsr_ & 1) != 0;
   }

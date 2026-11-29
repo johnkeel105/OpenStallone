@@ -72,8 +72,16 @@ void YmfmYM2612::Generate(int16_t& left, int16_t& right) {
   // Match the clean-room core's loudness (title seq: ymfm
   // RMS ~1110 vs clean-room ~1597) so switching cores does
   // not also change the FM/PSG balance Tyler hears.
-  left = Clamp16(out.data[0] * 3 / 2);
-  right = Clamp16(out.data[1] * 3 / 2);
+  // x3/2 gain with a soft knee: hard-clamping at the
+  // scaled peak clipped beyond 68% of chip max.
+  auto soft = [](int32_t v) {
+    v = v * 3 / 2;
+    if (v > 21845) v = 21845 + (v - 21845) / 4;
+    if (v < -21845) v = -21845 + (v + 21845) / 4;
+    return Clamp16(v);
+  };
+  left = soft(out.data[0]);
+  right = soft(out.data[1]);
   irq_ = host_.irq;
 }
 
