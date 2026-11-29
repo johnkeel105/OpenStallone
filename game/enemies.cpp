@@ -5320,8 +5320,16 @@ int Control(EnemyWorld& w) {
   const int i = w.plr;
   if (i < 0) return 0;
   if (w.invincible) {
-    SetLoBit(ob.stat[i], obstat_a::Null,
-             !LoBit(ob.stat[i], obstat_a::Null));
+    // While dangling after a ladder hit (ladder_fall -1) the
+    // flail anim must stay readable: hold the sprite solid
+    // instead of strobing it away before the fall. The
+    // invincibility timer still runs.
+    if (w.ladderFall == -1) {
+      SetLoBit(ob.stat[i], obstat_a::Null, false);
+    } else {
+      SetLoBit(ob.stat[i], obstat_a::Null,
+               !LoBit(ob.stat[i], obstat_a::Null));
+    }
     w.invincible = static_cast<uint8_t>(w.invincible - 1);
     if (!w.invincible) SetLoBit(ob.stat[i], obstat_a::Null, false);
   }
