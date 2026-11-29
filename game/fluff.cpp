@@ -324,8 +324,9 @@ void PrntStart(EnemyWorld& w) {
 // lives count in place. It is drawn with the same printer,
 // tile font and highlight palettes as the title lines, so it
 // reads as part of the original menu. Rows: DIFFICULTY
-// (HARD/MEDIUM/EASY — the original difficulty byte, which
-// sets lives 3/5/7 and continues 5/3/1), SOUND (port setting),
+// (NORMAL/EASY/STORY — Gabe's health 56/112/168 on top of
+// the original difficulty byte's lives 3/5/7 and continues
+// 5/3/1), SOUND (port setting),
 // BACK. Up/down move, left/right change, Start on BACK (or
 // B anywhere) returns to the title lines.
 // ----------------------------------------------------------------
@@ -351,11 +352,14 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect) {
     return static_cast<uint16_t>(kTitOffset +
                                  (optSelect == row ? kCp3 : kCp2));
   };
-  const char* diff = w.difficulty == 0   ? "   DIFF HARD"
-                     : w.difficulty == 1 ? "   DIFF MEDIUM"
-                                         : "   DIFF EASY";
+  // Padded to the row width: Printer writes only the
+  // string's length, so a shorter value would leave the
+  // previous value's tail behind.
+  const char* diff = w.difficulty == 0   ? "   DIFF NORMAL  "
+                     : w.difficulty == 1 ? "   DIFF EASY    "
+                                         : "   DIFF STORY   ";
   Printer(w, 14, 9, base(0), diff);
-  Printer(w, 16, 9, base(1), w.soundOn ? "   SOUND ON" : "   SOUND OFF");
+  Printer(w, 16, 9, base(1), w.soundOn ? "   SOUND ON     " : "   SOUND OFF    ");
   Printer(w, 18, 9, base(2), "   BACK");
 }
 
