@@ -1,4 +1,4 @@
-# OpenStallone level editor: select-and-paint editing of a
+# OSE - Open Stallone Editor: select-and-paint editing of a
 # level's blocks, tiles and maps, saved as .oslevel packs the
 # game loads as overrides.
 if(NOT TARGET SDL3::SDL3)
@@ -18,7 +18,7 @@ endif()
 
 add_executable(openstallone_editor main.cpp)
 set_target_properties(openstallone_editor PROPERTIES
-  OUTPUT_NAME OpenStalloneEditor
+  OUTPUT_NAME OSE
   WIN32_EXECUTABLE OFF)
 target_link_libraries(openstallone_editor PRIVATE
   openstallone_game SDL3::SDL3)
