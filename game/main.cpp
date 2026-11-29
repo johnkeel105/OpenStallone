@@ -322,7 +322,8 @@ void SetContinues(EnemyWorld& w) {
 // vblank service starts it when it differs from last_music.
 void SetLevMus(EnemyWorld& w) {
   if (w.levnum < 0 || w.levnum >= 15) return;  // original indexes directly
-  w.musicNumber = kLevMus[w.levnum];
+  const int pack = PackMusicOverride(w.levnum);
+  w.musicNumber = pack >= 0 ? pack : kLevMus[w.levnum];
 }
 
 // ==================================================================
@@ -509,12 +510,22 @@ void SetPlr(EnemyWorld& w) {
   SetPlrOb(w);
   if (w.plr < 0 || w.levnum < 0 || w.levnum >= 15) return;
   const int i = w.levnum;
-  w.ob.xpos[w.plr] = kPlrXY[i][0];
-  w.ob.ypos[w.plr] = kPlrXY[i][1];
-  w.mapXP = kMapXY[i][0];
-  w.mapYP = kMapXY[i][1];
-  w.pixX = kPixXY[i][0];
-  w.pixY = kPixXY[i][1];
+  int16_t start[6];
+  if (PackStartOverride(i, start)) {
+    w.ob.xpos[w.plr] = start[0];
+    w.ob.ypos[w.plr] = start[1];
+    w.mapXP = start[2];
+    w.mapYP = start[3];
+    w.pixX = start[4];
+    w.pixY = start[5];
+  } else {
+    w.ob.xpos[w.plr] = kPlrXY[i][0];
+    w.ob.ypos[w.plr] = kPlrXY[i][1];
+    w.mapXP = kMapXY[i][0];
+    w.mapYP = kMapXY[i][1];
+    w.pixX = kPixXY[i][0];
+    w.pixY = kPixXY[i][1];
+  }
   SetPlr1b(w);
 }
 

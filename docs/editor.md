@@ -35,3 +35,20 @@ Run it beside your ROM:
 
 `OpenStalloneEditor --selftest <rom>` loads level 0, paints,
 saves, reloads, and verifies the pack round-trips.
+
+## Full level authoring (pack v3)
+
+- Collision mode (C): overlay shows each block's detect
+  attribute; click an attribute in the list, then click map
+  cells to assign it (attributes are per block type).
+- Start mode (P): click the map to set the player start;
+  ,/. cycle the level music (-1 = ROM table).
+- Enemy mode: Q/W health, A/D variation, Z/X palette,
+  ,/. type (type 3 is the scroll lock), F1-F4/F6 select a
+  behaviour-data field, Alt+=/- adjust it.
+- Tile mode: click the tile-pixel preview to paint pixels
+  with the selected palette colour; click palette swatches
+  to pick a colour, 7/8/9 adjust R/G/B. N adds a tile,
+  M adds a block.
+- F toggles flood fill. Shift+arrows resize the map.
+  Ctrl+Z/Y undo/redo. F5 saves and launches the game.

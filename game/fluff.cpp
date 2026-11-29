@@ -327,10 +327,16 @@ void PrntStart(EnemyWorld& w) {
 // BACK. Up/down move, left/right change, Start on BACK (or
 // B anywhere) returns to the title lines.
 // ----------------------------------------------------------------
+void PrntLevelSelectLine(EnemyWorld& w) {
+  const uint16_t base = static_cast<uint16_t>(
+      kTitOffset + (w.titSelect == 1 ? kCp3 : kCp2));
+  Printer(w, 16, 9, base, "  LEVEL SELECT");
+}
+
 void PrntOptionsLine(EnemyWorld& w) {
   const uint16_t base = static_cast<uint16_t>(
-      kTitOffset + (w.titSelect != 0 ? kCp3 : kCp2));
-  Printer(w, 16, 9, base, "  OPTIONS");
+      kTitOffset + (w.titSelect == 2 ? kCp3 : kCp2));
+  Printer(w, 18, 9, base, "  OPTIONS");
 }
 
 void ClearMenuRow(EnemyWorld& w, int row) {
@@ -355,6 +361,30 @@ void ClearOptionsPage(EnemyWorld& w) {
   ClearMenuRow(w, 14);
   ClearMenuRow(w, 16);
   ClearMenuRow(w, 18);
+}
+
+// Port level-select page (no original counterpart): LEVEL
+// cycles the start level (cheat_levnum), Start on LEVEL
+// begins there, BACK returns. Same printer and palettes.
+void PrntLevelSelectPage(EnemyWorld& w, int sel, int level) {
+  auto base = [&](int row) {
+    return static_cast<uint16_t>(kTitOffset +
+                                 (sel == row ? kCp3 : kCp2));
+  };
+  char buf[24];
+  // Manual digits: Printer maps '0'-'9' to the font digits.
+  buf[0] = ' ';
+  buf[1] = ' ';
+  buf[2] = ' ';
+  const char* word = "LEVEL ";
+  int p = 3;
+  while (*word) buf[p++] = *word++;
+  const int n = level + 1;
+  if (n >= 10) buf[p++] = static_cast<char>('0' + n / 10);
+  buf[p++] = static_cast<char>('0' + n % 10);
+  buf[p] = '\0';
+  Printer(w, 14, 9, base(0), buf);
+  Printer(w, 16, 9, base(1), "   BACK");
 }
 
 // ----------------------------------------------------------------
@@ -391,6 +421,7 @@ TitleExit Intro(EnemyWorld& w) {
   w.musicNumber = kTitleM;  // music title_m
   w.titSelect = 0;
   PrntStart(w);
+  PrntLevelSelectLine(w);
   PrntOptionsLine(w);
 
   w.cycNum = 3;
@@ -407,12 +438,18 @@ TitleExit Intro(EnemyWorld& w) {
   w.demoTimeout = 10 * kHz5060;
   bool inOptions = false;
   int optSelect = 0;
+  bool inLevelSelect = false;
+  int levSel = 0;     // 0 = LEVEL, 1 = BACK
+  int levChoice = 0;  // start level 0-14
   for (;;) {
     WaitFrame(w);
     if (inOptions) {
       PrntOptionsPage(w, optSelect);
+    } else if (inLevelSelect) {
+      PrntLevelSelectPage(w, levSel, levChoice);
     } else {
       PrntStart(w);
+      PrntLevelSelectLine(w);
       PrntOptionsLine(w);
     }
 
@@ -425,18 +462,39 @@ TitleExit Intro(EnemyWorld& w) {
         }
         continue;
       }
-      if (w.titSelect == 0) {
+      if (inLevelSelect) {
+        if (levSel == 1) {  // BACK
+          inLevelSelect = false;
+          ClearOptionsPage(w);
+          w.demoTimeout = 10 * kHz5060;
+          continue;
+        }
+        w.cheatLevnum = static_cast<int16_t>(levChoice);
         SetLives(w);
         DarkFader(w);
         WaitFade(w);
         w.fluffFlag = 0;
         return TitleExit::Start;
       }
+      if (w.titSelect == 0) {
+        w.cheatLevnum = 0;
+        SetLives(w);
+        DarkFader(w);
+        WaitFade(w);
+        w.fluffFlag = 0;
+        return TitleExit::Start;
+      }
+      if (w.titSelect == 1) {
+        inLevelSelect = true;
+        levSel = 0;
+        ClearOptionsPage(w);
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
       // Start on the OPTIONS line: open the options page.
       inOptions = true;
       optSelect = 0;
-      ClearMenuRow(w, 14);
-      ClearMenuRow(w, 16);
+      ClearOptionsPage(w);
       w.demoTimeout = 10 * kHz5060;
       continue;
     }
@@ -496,9 +554,42 @@ TitleExit Intro(EnemyWorld& w) {
       continue;
     }
 
-    // .o1 / .nxt: up or down toggles the selection.
-    if ((w.dJoy1 & ((1 << kJoyUp) | (1 << kJoyDown))) != 0) {
-      w.titSelect = static_cast<uint8_t>(w.titSelect ^ 1);
+    if (inLevelSelect) {
+      if ((w.dJoy1 & (1 << kJoyButB)) != 0) {
+        inLevelSelect = false;
+        ClearOptionsPage(w);
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if ((w.dJoy1 & ((1 << kJoyUp) | (1 << kJoyDown))) != 0) {
+        levSel ^= 1;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (levSel == 0) {
+        if ((w.dJoy1 & (1 << kJoyLeft)) != 0) {
+          levChoice = levChoice == 0 ? 14 : levChoice - 1;
+          w.demoTimeout = 10 * kHz5060;
+        }
+        if ((w.dJoy1 & (1 << kJoyRight)) != 0) {
+          levChoice = levChoice == 14 ? 0 : levChoice + 1;
+          w.demoTimeout = 10 * kHz5060;
+        }
+      }
+      continue;
+    }
+
+    // Up/down cycle the three title lines.
+    if ((w.dJoy1 & (1 << kJoyUp)) != 0) {
+      w.titSelect = static_cast<uint8_t>(w.titSelect == 0
+                                             ? 2
+                                             : w.titSelect - 1);
+      w.demoTimeout = 10 * kHz5060;
+    }
+    if ((w.dJoy1 & (1 << kJoyDown)) != 0) {
+      w.titSelect = static_cast<uint8_t>(w.titSelect == 2
+                                             ? 0
+                                             : w.titSelect + 1);
       w.demoTimeout = 10 * kHz5060;
     }
   }

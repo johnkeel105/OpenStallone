@@ -1288,6 +1288,11 @@ void SetCharsetB(EnemyWorld& w);
 void SetScrlA(EnemyWorld& w);
 void SetScrlB(EnemyWorld& w);
 void LoadLevelTables(EnemyWorld& w);  // LoadSpawnTables -> world
+// Editor pack overrides (levelNN.oslevel v3): player start
+// {plrX, plrY, mapX, mapY, pixX, pixY} and level music id
+// (-1 = the ROM table). No original counterpart.
+bool PackStartOverride(int level, int16_t out[6]);
+int PackMusicOverride(int level);
 const uint16_t* LevelPaletteData(EnemyWorld& w);  // pal_v[levnum]
 const uint16_t* PanelLayout(EnemyWorld& w);       // `panel` words
 void UploadPanelTiles(EnemyWorld& w);   // dnld_bits' pan_chr upload

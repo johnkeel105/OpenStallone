@@ -50,6 +50,11 @@ struct LevelData {
   int mapBlocksWide = 32;
   int mapBlocksDeep = 16;
   os::SpawnTables spawn;
+  // Pack v3: player start {plrX, plrY, mapX, mapY, pixX,
+  // pixY} and level music id (-1 = ROM table).
+  bool hasStart = false;
+  int16_t start[6] = {0xC0, 0x150, 0, 0x28, -16, 0x40};
+  int music = -1;
   bool dirty = false;
 };
 
@@ -108,7 +113,7 @@ bool SavePack(const LevelData& d) {
     std::fwrite(b, 1, 4, f);
   };
   std::fwrite("OSLV", 1, 4, f);
-  u32(2);
+  u32(3);
   u32(static_cast<uint32_t>(d.level));
   u32(static_cast<uint32_t>(d.mapBlocksWide));
   u32(static_cast<uint32_t>(d.mapBlocksDeep));
@@ -142,6 +147,15 @@ bool SavePack(const LevelData& d) {
   }
   u32(static_cast<uint32_t>(d.spawn.detectTab.size()));
   std::fwrite(d.spawn.detectTab.data(), 1, d.spawn.detectTab.size(), f);
+  // v3: start override flag + six i16, music i16.
+  auto i16 = [&](int16_t v) {
+    const uint8_t b[2] = {static_cast<uint8_t>(v),
+                          static_cast<uint8_t>(v >> 8)};
+    std::fwrite(b, 1, 2, f);
+  };
+  u32(d.hasStart ? 1 : 0);
+  for (int i = 0; i < 6; ++i) i16(d.start[i]);
+  i16(static_cast<int16_t>(d.music));
   std::fclose(f);
   return true;
 }
@@ -210,6 +224,18 @@ bool LoadPack(int level, LevelData& out) {
     if (off + detSize > all.size()) return false;
     out.spawn.detectTab.assign(all.begin() + off,
                                all.begin() + off + detSize);
+    off += detSize;
+  }
+  if (u32(4) >= 3 && off + 4 + 12 + 2 <= all.size()) {
+    auto i16 = [&](size_t o) {
+      return static_cast<int16_t>(static_cast<uint16_t>(
+          all[o] | (all[o + 1] << 8)));
+    };
+    out.hasStart = u32(off) != 0;
+    off += 4;
+    for (int i = 0; i < 6; ++i) out.start[i] = i16(off + 2 * i);
+    off += 12;
+    out.music = i16(off);
   }
   return true;
 }
@@ -232,9 +258,43 @@ struct Editor {
   int plane = 0;            // 0 = A (foreground), 1 = B
   bool tileMode = false;
   bool enemyMode = false;
+  bool collisionMode = false;
+  bool startMode = false;
+  bool fillMode = false;
+  int selAttr = 0;          // selected collision attribute
+  int selPalBank = 0;       // palette swatch selection
+  int selPalIdx = 1;
+  int paintIdx = 1;         // pixel paint colour index
+  int datField = 0;         // spawn dat field being edited
+  std::string romPath;
+  std::vector<LevelData> undoStack;
+  std::vector<LevelData> redoStack;
+  bool strokePushed = false;
   int selSpawn = -1;        // selected spawn index
   int selType = -1;         // selected enemy type to place
   bool draggingSpawn = false;
+
+  void PushUndo() {
+    undoStack.push_back(data);
+    if (undoStack.size() > 64) undoStack.erase(undoStack.begin());
+    redoStack.clear();
+  }
+  void Undo() {
+    if (undoStack.empty()) return;
+    redoStack.push_back(data);
+    data = undoStack.back();
+    undoStack.pop_back();
+    selSpawn = -1;
+    status = "undo";
+  }
+  void Redo() {
+    if (redoStack.empty()) return;
+    undoStack.push_back(data);
+    data = redoStack.back();
+    redoStack.pop_back();
+    selSpawn = -1;
+    status = "redo";
+  }
   int selBlock = 0;
   int selTile = 0;
   int selQuad = 0;          // quadrant of selBlock in tile mode
@@ -389,6 +449,124 @@ struct Editor {
                                                        : (1 << 12))));
     data.dirty = true;
   }
+
+  // Collision attribute of a block (detect_tab[block]).
+  int AttrOf(int block) {
+    if (block < 0 ||
+        block >= static_cast<int>(data.spawn.detectTab.size()))
+      return 0;
+    return data.spawn.detectTab[block];
+  }
+  void SetAttrOf(int block, int attr) {
+    if (block < 0) return;
+    if (block >= static_cast<int>(data.spawn.detectTab.size()))
+      data.spawn.detectTab.resize(block + 1, 0);
+    data.spawn.detectTab[block] = static_cast<uint8_t>(attr);
+    data.dirty = true;
+  }
+  std::vector<int> DistinctAttrs() {
+    std::vector<int> vals;
+    for (uint8_t v : data.spawn.detectTab)
+      if (std::find(vals.begin(), vals.end(), v) == vals.end())
+        vals.push_back(v);
+    std::sort(vals.begin(), vals.end());
+    return vals;
+  }
+
+  void FloodFill(int bx, int by) {
+    const int target = MapBlockAt(bx, by);
+    if (target < 0 || target == selBlock) return;
+    std::vector<std::pair<int, int>> stack{{bx, by}};
+    while (!stack.empty()) {
+      const auto [x, y] = stack.back();
+      stack.pop_back();
+      if (MapBlockAt(x, y) != target) continue;
+      PaintAt(x, y);
+      stack.emplace_back(x + 1, y);
+      stack.emplace_back(x - 1, y);
+      stack.emplace_back(x, y + 1);
+      stack.emplace_back(x, y - 1);
+    }
+  }
+
+  void ResizeMap(int dw, int dd) {
+    const int nw = std::clamp(data.mapBlocksWide + dw, 16, 512);
+    const int nd = std::clamp(data.mapBlocksDeep + dd, 8, 128);
+    if (nw == data.mapBlocksWide && nd == data.mapBlocksDeep)
+      return;
+    std::vector<uint8_t> nm(static_cast<size_t>(nw) * nd * 2, 0);
+    for (int y = 0; y < std::min(nd, data.mapBlocksDeep); ++y)
+      for (int x = 0; x < std::min(nw, data.mapBlocksWide); ++x) {
+        const size_t so =
+            (static_cast<size_t>(y) * data.mapBlocksWide + x) * 2;
+        const size_t doff = (static_cast<size_t>(y) * nw + x) * 2;
+        if (so + 1 < data.mapA.size()) {
+          nm[doff] = data.mapA[so];
+          nm[doff + 1] = data.mapA[so + 1];
+        }
+      }
+    data.mapA = nm;
+    data.mapBlocksWide = nw;
+    data.mapBlocksDeep = nd;
+    data.dirty = true;
+    status = "resized";
+  }
+
+  void AddTile() {
+    Pat().insert(Pat().end(), 32, 0);
+    selTile = TileCount() - 1;
+    data.dirty = true;
+  }
+  void AddBlock() {
+    Blk().insert(Blk().end(), 8, 0);
+    selBlock = BlockCount() - 1;
+    data.dirty = true;
+  }
+
+  void PaintPixel(int px, int py) {
+    auto& pat = Pat();
+    if (selTile < 0 || selTile >= TileCount()) return;
+    uint8_t& byte = pat[selTile * 32 + py * 4 + px / 2];
+    if (px % 2 == 0)
+      byte = static_cast<uint8_t>((byte & 0x0F) | (paintIdx << 4));
+    else
+      byte = static_cast<uint8_t>((byte & 0xF0) | paintIdx);
+    data.dirty = true;
+  }
+
+  void SetStartAt(int bx, int by) {
+    const int plrX = bx * 16 + 8;
+    const int plrY = by * 16 + 16;
+    const int mapX = std::max(0, plrX - 0xC0);
+    const int mapY = std::max(0, plrY - 0x128);
+    data.start[0] = static_cast<int16_t>(plrX);
+    data.start[1] = static_cast<int16_t>(plrY);
+    data.start[2] = static_cast<int16_t>(mapX);
+    data.start[3] = static_cast<int16_t>(mapY);
+    data.start[4] = static_cast<int16_t>(-mapX - 16);
+    data.start[5] = static_cast<int16_t>(mapY + 0x18);
+    data.hasStart = true;
+    data.dirty = true;
+  }
+
+  // Spawn dat fields by index: st st1 st2 ram tmp1 tmp1a
+  // tmp2 tmp2a tmp3 tmp3a.
+  void AdjustDat(int delta) {
+    if (selSpawn < 0 ||
+        selSpawn >= static_cast<int>(data.spawn.dats.size()))
+      return;
+    auto& d = data.spawn.dats[selSpawn];
+    uint16_t* words[4] = {&d.st, &d.st1, &d.st2, &d.ram};
+    uint8_t* bytes[6] = {&d.tmp1, &d.tmp1a, &d.tmp2,
+                         &d.tmp2a, &d.tmp3, &d.tmp3a};
+    if (datField < 4)
+      *words[datField] =
+          static_cast<uint16_t>(*words[datField] + delta);
+    else
+      *bytes[datField - 4] =
+          static_cast<uint8_t>(*bytes[datField - 4] + delta);
+    data.dirty = true;
+  }
 };
 
 constexpr int kWinW = 1280;
@@ -412,18 +590,23 @@ void Render(Editor& e) {
   std::snprintf(title, sizeof(title),
                 "Level %d  Plane %s  %s  Block %d/%d  Tile %d/%d  %s%s",
                 e.data.level, e.plane == 0 ? "A" : "B",
-                e.enemyMode ? "ENEMY MODE"
-                            : (e.tileMode ? "TILE MODE" : "PAINT MODE"),
+                e.collisionMode
+                    ? "COLLISION MODE"
+                    : e.startMode
+                          ? "START MODE"
+                          : e.enemyMode
+                                ? "ENEMY MODE"
+                                : (e.tileMode ? "TILE MODE" : "PAINT MODE"),
                 e.selBlock,
                 e.BlockCount() - 1, e.selTile, e.TileCount() - 1,
                 e.status.c_str(), e.data.dirty ? "  *unsaved*" : "");
   DrawText(e, 8, 8, title);
   DrawText(e, 8, 24,
-           "Click palette=select  Click/drag map=paint  Right-click=pick  "
-           "1/2 plane  T tile mode  Ctrl+S save  [ ] level  G grid  +/- zoom");
+           "Click=select/paint  Right-click=pick  1/2 plane  T tile  "
+           "E enemy  C collision  P start  F fill  Ctrl+S save  F5 play");
   DrawText(e, 8, 40,
-           "Tile mode: click tile, click block quadrant to assign; B bank, "
-           "H/V flip. E enemy mode: click place, drag move, Del delete.");
+           "Ctrl+Z/Y undo/redo  Shift+arrows resize  N new tile  M new "
+           "block  [ ] level  G grid  +/- zoom  7/8/9 palette R/G/B");
 
   // Selected block preview (also the quadrant picker).
   DrawText(e, 8, kTopY, "Selected block:");
@@ -444,23 +627,66 @@ void Render(Editor& e) {
                        : (e.tileMode ? "Palette: TILES"
                                      : "Palette: BLOCKS"));
   if (e.enemyMode) {
-    char eb[160];
+    char eb[200];
     if (e.selSpawn >= 0 &&
         e.selSpawn < static_cast<int>(e.data.spawn.defs.size())) {
       const auto& d = e.data.spawn.defs[e.selSpawn];
+      const auto& t = e.data.spawn.dats[e.selSpawn];
       std::snprintf(eb, sizeof(eb),
-                    "spawn %d type %d nrg %d varia %d at %d,%d",
-                    e.selSpawn, d.typ, d.nrg, d.varia, d.x, d.y);
+                    "spawn %d typ %d pal %d nrg %d varia %d at %d,%d",
+                    e.selSpawn, d.typ, d.pal, d.nrg, d.varia, d.x, d.y);
+      DrawText(e, 84, kTopY + 48, eb);
+      std::snprintf(eb, sizeof(eb),
+                    "dat[%d] st %d st1 %d st2 %d ram %d t %d %d %d %d %d %d",
+                    e.datField, t.st, t.st1, t.st2, t.ram, t.tmp1,
+                    t.tmp1a, t.tmp2, t.tmp2a, t.tmp3, t.tmp3a);
+      DrawText(e, 84, kTopY + 64, eb);
     } else {
       std::snprintf(eb, sizeof(eb), "%d spawns; type %d selected",
                     static_cast<int>(e.data.spawn.defs.size()),
                     e.selType);
+      DrawText(e, 84, kTopY + 48, eb);
     }
-    DrawText(e, 84, kTopY + 48, eb);
+  }
+  if (e.collisionMode) {
+    char cb[128];
+    std::snprintf(cb, sizeof(cb), "attr %d block %d", e.selAttr,
+                  e.selBlock);
+    DrawText(e, 84, kTopY + 48, cb);
+  }
+  if (e.startMode) {
+    char sb[128];
+    std::snprintf(sb, sizeof(sb), "start %d,%d  music %d (,/. cycle)",
+                  e.data.start[0], e.data.start[1], e.data.music);
+    DrawText(e, 84, kTopY + 48, sb);
+  }
+
+  // Palette swatches (4 banks x 16) and the tile pixel
+  // editor preview.
+  for (int b = 0; b < 4; ++b)
+    for (int i = 0; i < 16; ++i) {
+      const SDL_Color cc = e.PalColor(b, i);
+      SDL_SetRenderDrawColor(e.ren, cc.r, cc.g, cc.b, 255);
+      SDL_FRect rc{static_cast<float>(170 + i * 6),
+                   static_cast<float>(kTopY + 16 + b * 8), 5, 7};
+      SDL_RenderFillRect(e.ren, &rc);
+      if (b == e.selPalBank && i == e.selPalIdx) {
+        SDL_SetRenderDrawColor(e.ren, 255, 220, 80, 255);
+        SDL_RenderRect(e.ren, &rc);
+      }
+    }
+  DrawText(e, 170, kTopY + 50, "palette");
+  if (e.tileMode) {
+    DrawText(e, 84, kTopY + 80, "tile pixels:");
+    e.DrawTile(e.selTile, (qn >> 13) & 3, false, false, 84,
+               kTopY + 96, 4);
+    SDL_SetRenderDrawColor(e.ren, 255, 220, 80, 255);
+    SDL_FRect rc{84, static_cast<float>(kTopY + 96), 32, 32};
+    SDL_RenderRect(e.ren, &rc);
   }
 
   // Palette: blocks (32px) or tiles (16px), 8 per row.
-  const int palY = kTopY + 92;
+  const int palY = kTopY + 140;
   if (e.enemyMode) {
     const auto types = e.SpawnTypes();
     for (int i = 0; i < static_cast<int>(types.size()); ++i) {
@@ -475,11 +701,25 @@ void Render(Editor& e) {
       DrawText(e, 8, y, tb);
     }
   }
+  if (e.collisionMode) {
+    const auto attrs = e.DistinctAttrs();
+    for (int i = 0; i < static_cast<int>(attrs.size()); ++i) {
+      const int y = palY + i * 16;
+      if (y > kWinH - 24) break;
+      int count = 0;
+      for (uint8_t v : e.data.spawn.detectTab)
+        if (v == attrs[i]) count++;
+      char ab[64];
+      std::snprintf(ab, sizeof(ab), "%s attr %d  x%d blocks",
+                    attrs[i] == e.selAttr ? ">" : " ", attrs[i], count);
+      DrawText(e, 8, y, ab);
+    }
+  }
   const int cell = e.tileMode ? 16 : 32;
   const int perRow = e.tileMode ? 16 : 8;
   const int count = e.tileMode ? e.TileCount() : e.BlockCount();
   const int rowsVisible = (kWinH - palY - 8) / cell;
-  for (int i = 0; !e.enemyMode && i < count; ++i) {
+  for (int i = 0; !e.enemyMode && !e.collisionMode && i < count; ++i) {
     const int row = i / perRow - e.palScroll;
     if (row < 0 || row >= rowsVisible) continue;
     const int x = kPalX + 8 + (i % perRow) * cell;
@@ -537,6 +777,39 @@ void Render(Editor& e) {
       DrawText(e, x + 2, y + 2, nb);
     }
   }
+  if (e.collisionMode) {
+    for (int r = 0; r < rows; ++r)
+      for (int c = 0; c < cols; ++c) {
+        const int b = e.MapBlockAt(e.scrollX + c, e.scrollY + r);
+        if (b < 0) continue;
+        const int attr = e.AttrOf(b);
+        SDL_SetRenderDrawBlendMode(e.ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(
+            e.ren, static_cast<uint8_t>((attr * 67) % 256),
+            static_cast<uint8_t>((attr * 131) % 256),
+            static_cast<uint8_t>((attr * 197) % 256), 110);
+        SDL_FRect rc{static_cast<float>(kMapX + c * bs),
+                     static_cast<float>(kTopY + r * bs),
+                     static_cast<float>(bs), static_cast<float>(bs)};
+        SDL_RenderFillRect(e.ren, &rc);
+        char nb[16];
+        std::snprintf(nb, sizeof(nb), "%d", attr);
+        DrawText(e, kMapX + c * bs + 2, kTopY + r * bs + 2, nb);
+      }
+    SDL_SetRenderDrawBlendMode(e.ren, SDL_BLENDMODE_NONE);
+  }
+  if (e.startMode && e.data.hasStart) {
+    const int bx = e.data.start[0] / 16 - e.scrollX;
+    const int by = e.data.start[1] / 16 - e.scrollY;
+    if (bx >= 0 && by >= 0 && bx < cols && by < rows) {
+      SDL_SetRenderDrawColor(e.ren, 80, 255, 120, 255);
+      SDL_FRect rc{static_cast<float>(kMapX + bx * bs),
+                   static_cast<float>(kTopY + by * bs),
+                   static_cast<float>(bs), static_cast<float>(bs)};
+      SDL_RenderRect(e.ren, &rc);
+      DrawText(e, kMapX + bx * bs + 2, kTopY + by * bs + 2, "P");
+    }
+  }
   SDL_RenderPresent(e.ren);
 }
 
@@ -549,14 +822,44 @@ bool MouseToMap(Editor& e, int mx, int my, int& bx, int& by) {
 }
 
 void HandleClick(Editor& e, int mx, int my, bool right) {
+  // Palette swatches.
+  if (mx >= 170 && mx < 170 + 16 * 6 && my >= kTopY + 16 &&
+      my < kTopY + 16 + 32) {
+    e.selPalBank = (my - kTopY - 16) / 8;
+    e.selPalIdx = (mx - 170) / 6;
+    e.paintIdx = e.selPalIdx;
+    return;
+  }
+  // Tile pixel editor preview.
+  if (e.tileMode && mx >= 84 && mx < 116 && my >= kTopY + 96 &&
+      my < kTopY + 128) {
+    if (!e.strokePushed) {
+      e.PushUndo();
+      e.strokePushed = true;
+    }
+    e.PaintPixel((mx - 84) / 4, (my - kTopY - 96) / 4);
+    e.painting = true;
+    return;
+  }
   // Block preview quadrants.
   if (mx >= 8 && mx < 72 && my >= kTopY + 16 && my < kTopY + 80) {
     e.selQuad = ((my - kTopY - 16) / 32) * 2 + (mx - 8) / 32;
-    if (e.tileMode) e.SetQuadTile(e.selTile);
+    if (e.tileMode) {
+      e.PushUndo();
+      e.SetQuadTile(e.selTile);
+    }
     return;
   }
   // Palette.
-  const int palY = kTopY + 92;
+  const int palY = kTopY + 140;
+  if (e.collisionMode && mx >= kPalX && mx < kPalX + kPalW &&
+      my >= palY) {
+    const auto attrs = e.DistinctAttrs();
+    const int idx = (my - palY) / 16;
+    if (idx >= 0 && idx < static_cast<int>(attrs.size()))
+      e.selAttr = attrs[idx];
+    return;
+  }
   if (e.enemyMode && mx >= kPalX && mx < kPalX + kPalW && my >= palY) {
     const auto types = e.SpawnTypes();
     const int idx = (my - palY) / 16;
@@ -581,14 +884,36 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
   // Map.
   int bx, by;
   if (MouseToMap(e, mx, my, bx, by)) {
+    if (e.startMode) {
+      if (!right) {
+        e.PushUndo();
+        e.SetStartAt(bx, by);
+      }
+      return;
+    }
+    if (e.collisionMode) {
+      const int b = e.MapBlockAt(bx, by);
+      if (b >= 0) {
+        e.selBlock = b;
+        if (!right) {
+          e.PushUndo();
+          e.SetAttrOf(b, e.selAttr);
+        }
+      }
+      return;
+    }
     if (e.enemyMode) {
       const int hit = e.SpawnAtBlock(bx, by);
       if (right) {
-        if (hit >= 0) e.DeleteSpawn(hit);
+        if (hit >= 0) {
+          e.PushUndo();
+          e.DeleteSpawn(hit);
+        }
       } else if (hit >= 0) {
         e.selSpawn = hit;
         e.draggingSpawn = true;
       } else {
+        e.PushUndo();
         e.PlaceSpawn(bx, by);
       }
       return;
@@ -597,7 +922,12 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
       const int b = e.MapBlockAt(bx, by);
       if (b >= 0) e.selBlock = b;
     } else {
-      e.PaintAt(bx, by);
+      e.PushUndo();
+      e.strokePushed = true;
+      if (e.fillMode)
+        e.FloodFill(bx, by);
+      else
+        e.PaintAt(bx, by);
       e.painting = true;
     }
   }
@@ -645,6 +975,17 @@ int SelfTest(const char* romPath) {
   uint16_t name = BE16(&d.blkA[1 * 8]);
   name = static_cast<uint16_t>((name & ~0x7FF) | 5);
   PutBE16(&d.blkA[1 * 8], name);
+  // v3 fields: collision attr, start override, music, resize.
+  if (d.spawn.detectTab.size() < 4) d.spawn.detectTab.resize(4, 0);
+  d.spawn.detectTab[1] = 0x2A;
+  d.hasStart = true;
+  d.start[0] = 0x120;
+  d.start[1] = 0x180;
+  d.music = 5;
+  d.mapBlocksWide += 2;
+  d.mapA.resize(static_cast<size_t>(d.mapBlocksWide) *
+                    d.mapBlocksDeep * 2,
+                0);
   if (!SavePack(d)) {
     std::fprintf(stderr, "selftest: save failed\n");
     return 1;
@@ -661,6 +1002,9 @@ int SelfTest(const char* romPath) {
                   back.spawn.defs.size() == d.spawn.defs.size() &&
                   back.spawn.dats.size() == d.spawn.dats.size() &&
                   back.spawn.detectTab == d.spawn.detectTab &&
+                  back.hasStart == d.hasStart &&
+                  back.start[0] == d.start[0] &&
+                  back.start[1] == d.start[1] && back.music == d.music &&
                   (d.spawn.defs.empty() ||
                    (back.spawn.defs[0].x == d.spawn.defs[0].x &&
                     back.spawn.defs[0].typ == d.spawn.defs[0].typ));
@@ -676,6 +1020,7 @@ int main(int argc, char** argv) {
   std::string romPath = "Cliffhanger (USA).md";
   std::string shotPath;
   bool startEnemy = false;
+  int startMode = 0;
   int startLevel = 0;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
@@ -687,6 +1032,10 @@ int main(int argc, char** argv) {
       shotPath = argv[++i];
     else if (a == "--enemy")
       startEnemy = true;
+    else if (a == "--collision")
+      startMode = 1;
+    else if (a == "--start")
+      startMode = 2;
     else if (a.rfind("--level=", 0) == 0)
       startLevel = std::atoi(a.c_str() + 8);
     else if (!a.empty() && a[0] != '-')
@@ -694,6 +1043,7 @@ int main(int argc, char** argv) {
   }
 
   Editor e;
+  e.romPath = romPath;
   if (!e.rom.Load(romPath)) {
     std::fprintf(stderr, "OpenStalloneEditor: cannot load ROM '%s'\n",
                  romPath.c_str());
@@ -708,6 +1058,11 @@ int main(int argc, char** argv) {
     e.enemyMode = true;
     const auto types = e.SpawnTypes();
     if (!types.empty()) e.selType = types[0];
+  }
+  if (startMode == 1) e.collisionMode = true;
+  if (startMode == 2) {
+    e.startMode = true;
+    e.SetStartAt(4, 10);
   }
 
   if (!shotPath.empty()) {
@@ -733,6 +1088,7 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) {
         e.painting = false;
         e.draggingSpawn = false;
+        e.strokePushed = false;
       }
       if (ev.type == SDL_EVENT_MOUSE_MOTION && e.draggingSpawn &&
           e.selSpawn >= 0) {
@@ -746,10 +1102,15 @@ int main(int argc, char** argv) {
         }
       }
       if (ev.type == SDL_EVENT_MOUSE_MOTION && e.painting) {
-        int bx, by;
-        if (MouseToMap(e, static_cast<int>(ev.motion.x),
-                       static_cast<int>(ev.motion.y), bx, by))
-          e.PaintAt(bx, by);
+        const int mx = static_cast<int>(ev.motion.x);
+        const int my = static_cast<int>(ev.motion.y);
+        if (e.tileMode && mx >= 84 && mx < 116 && my >= kTopY + 96 &&
+            my < kTopY + 128) {
+          e.PaintPixel((mx - 84) / 4, (my - kTopY - 96) / 4);
+        } else if (!e.fillMode && !e.collisionMode && !e.startMode) {
+          int bx, by;
+          if (MouseToMap(e, mx, my, bx, by)) e.PaintAt(bx, by);
+        }
       }
       if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
         const int dir = ev.wheel.y > 0 ? -1 : 1;
@@ -768,6 +1129,9 @@ int main(int argc, char** argv) {
         if (k == SDLK_2) e.plane = 1;
         if (k == SDLK_TAB) e.plane = 1 - e.plane;
         if (k == SDLK_T) e.tileMode = !e.tileMode;
+        if (k == SDLK_C) e.collisionMode = !e.collisionMode;
+        if (k == SDLK_P) e.startMode = !e.startMode;
+        if (k == SDLK_F) e.fillMode = !e.fillMode;
         if (k == SDLK_E) {
           e.enemyMode = !e.enemyMode;
           if (e.enemyMode && e.selType < 0) {
@@ -775,21 +1139,120 @@ int main(int argc, char** argv) {
             if (!types.empty()) e.selType = types[0];
           }
         }
-        if (k == SDLK_DELETE && e.enemyMode) e.DeleteSpawn(e.selSpawn);
-        if (k == SDLK_Q && e.enemyMode && e.selSpawn >= 0)
-          e.data.spawn.defs[e.selSpawn].nrg--;
-        if (k == SDLK_W && e.enemyMode && e.selSpawn >= 0)
-          e.data.spawn.defs[e.selSpawn].nrg++;
+        if (k == SDLK_Z && ctrl) e.Undo();
+        if (k == SDLK_Y && ctrl) e.Redo();
+        if (k == SDLK_N) {
+          e.PushUndo();
+          e.AddTile();
+        }
+        if (k == SDLK_M) {
+          e.PushUndo();
+          e.AddBlock();
+        }
+        if (k == SDLK_F5) {
+          if (SavePack(e.data)) {
+            e.data.dirty = false;
+            const char* base = SDL_GetBasePath();
+            std::string exe = base ? base : "";
+#ifdef _WIN32
+            exe += "OpenStallone.exe";
+#else
+            exe += "OpenStallone";
+#endif
+            const char* args[3] = {exe.c_str(), e.romPath.c_str(),
+                                   nullptr};
+            if (SDL_CreateProcess(args, false))
+              e.status = "playtest launched";
+            else
+              e.status = "playtest launch failed";
+          }
+        }
+        // Palette channel edit: 7/8/9 = R/G/B +1 (Shift -1).
+        if (k == SDLK_7 || k == SDLK_8 || k == SDLK_9) {
+          e.PushUndo();
+          const int shift = (k == SDLK_7) ? 0 : (k == SDLK_8) ? 4 : 8;
+          const int delta = (ev.key.mod & SDL_KMOD_SHIFT) ? -1 : 1;
+          uint8_t* p =
+              &e.data.paletteBytes[(e.selPalBank * 16 + e.selPalIdx) * 2];
+          uint16_t w = BE16(p);
+          int v = std::clamp(((w >> shift) & 0xF) + delta, 0, 14);
+          w = static_cast<uint16_t>((w & ~(0xF << shift)) |
+                                    (v << shift));
+          PutBE16(p, w);
+          e.data.dirty = true;
+        }
+        if (e.startMode && k == SDLK_COMMA) {
+          e.PushUndo();
+          e.data.music = e.data.music <= -1 ? 8 : e.data.music - 1;
+          e.data.dirty = true;
+        }
+        if (e.startMode && k == SDLK_PERIOD) {
+          e.PushUndo();
+          e.data.music = e.data.music >= 8 ? -1 : e.data.music + 1;
+          e.data.dirty = true;
+        }
+        if (k == SDLK_DELETE && e.enemyMode) {
+          e.PushUndo();
+          e.DeleteSpawn(e.selSpawn);
+        }
+        if (e.enemyMode && e.selSpawn >= 0 &&
+            e.selSpawn < static_cast<int>(e.data.spawn.defs.size())) {
+          auto& d = e.data.spawn.defs[e.selSpawn];
+          if (k == SDLK_Q) d.nrg--;
+          if (k == SDLK_W) d.nrg++;
+          if (k == SDLK_A) d.varia--;
+          if (k == SDLK_D) d.varia++;
+          if (k == SDLK_Z && !ctrl) d.pal--;
+          if (k == SDLK_X) d.pal++;
+          if (k == SDLK_COMMA) d.typ--;
+          if (k == SDLK_PERIOD) d.typ++;
+          if (k >= SDLK_F1 && k <= SDLK_F4)
+            e.datField = static_cast<int>(k - SDLK_F1);
+          if (k == SDLK_F6) e.datField = (e.datField + 1) % 10;
+          if (k == SDLK_EQUALS && (ev.key.mod & SDL_KMOD_ALT))
+            e.AdjustDat(1);
+          if (k == SDLK_MINUS && (ev.key.mod & SDL_KMOD_ALT))
+            e.AdjustDat(-1);
+          e.data.dirty = true;
+        }
         if (k == SDLK_G) e.grid = !e.grid;
-        if (k == SDLK_B && e.tileMode) e.CycleQuadBank();
-        if (k == SDLK_H && e.tileMode) e.ToggleQuadFlip(true);
-        if (k == SDLK_V && e.tileMode) e.ToggleQuadFlip(false);
-        if (k == SDLK_EQUALS) e.zoom = std::min(4, e.zoom + 1);
-        if (k == SDLK_MINUS) e.zoom = std::max(1, e.zoom - 1);
-        if (k == SDLK_LEFT) e.scrollX = std::max(0, e.scrollX - 1);
-        if (k == SDLK_RIGHT) e.scrollX++;
-        if (k == SDLK_UP) e.scrollY = std::max(0, e.scrollY - 1);
-        if (k == SDLK_DOWN) e.scrollY++;
+        if (k == SDLK_B && e.tileMode) {
+          e.PushUndo();
+          e.CycleQuadBank();
+        }
+        if (k == SDLK_H && e.tileMode) {
+          e.PushUndo();
+          e.ToggleQuadFlip(true);
+        }
+        if (k == SDLK_V && e.tileMode) {
+          e.PushUndo();
+          e.ToggleQuadFlip(false);
+        }
+        if (k == SDLK_EQUALS && !(ev.key.mod & SDL_KMOD_ALT))
+          e.zoom = std::min(4, e.zoom + 1);
+        if (k == SDLK_MINUS && !(ev.key.mod & SDL_KMOD_ALT))
+          e.zoom = std::max(1, e.zoom - 1);
+        const bool shift = (ev.key.mod & SDL_KMOD_SHIFT) != 0;
+        if (k == SDLK_LEFT && shift) {
+          e.PushUndo();
+          e.ResizeMap(-1, 0);
+        } else if (k == SDLK_LEFT)
+          e.scrollX = std::max(0, e.scrollX - 1);
+        if (k == SDLK_RIGHT && shift) {
+          e.PushUndo();
+          e.ResizeMap(1, 0);
+        } else if (k == SDLK_RIGHT)
+          e.scrollX++;
+        if (k == SDLK_UP && shift) {
+          e.PushUndo();
+          e.ResizeMap(0, -1);
+        } else if (k == SDLK_UP)
+          e.scrollY = std::max(0, e.scrollY - 1);
+        if (k == SDLK_DOWN && shift) {
+          e.PushUndo();
+          e.ResizeMap(0, 1);
+        } else if (k == SDLK_DOWN)
+          e.scrollY++;
         if (k == SDLK_LEFTBRACKET)
           LoadLevel(e, std::max(0, e.data.level - 1));
         if (k == SDLK_RIGHTBRACKET)
