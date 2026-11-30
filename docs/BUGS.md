@@ -400,3 +400,8 @@ recovery is visible in openstallone-audio.log. Verified
 headlessly: song 1 + sequence 47 recovers and keeps
 playing, repeated 47s recover repeatedly, and healthy
 playback is bit-identical (audiotest hashes unchanged).
+FOLLOW-UP (marked for a fix): the watchdog above is a
+mitigation, not the root-cause fix. The zero-length
+refill still needs its emulation cause found and fixed;
+tracked as issue #2 ("Root-cause fix still needed: GEMS
+DAC chunk refill computes copy length 0").
