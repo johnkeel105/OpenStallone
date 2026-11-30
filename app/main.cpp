@@ -686,13 +686,14 @@ void PumpFrame() {
           std::snprintf(
               line, sizeof(line),
               "render rms=%.0f peak=%d sound=%d music=%d pending=%d "
-              "gate=%d fluff=%d",
+              "gate=%d fluff=%d wedge=%d",
               rms, gAudioPeak,
               gWorldPtr && gWorldPtr->soundOn ? 1 : 0,
               gWorldPtr ? static_cast<int>(gWorldPtr->lastMusic) : -99,
               gWorldPtr ? static_cast<int>(gWorldPtr->musicNumber) : -99,
               gWorldPtr ? static_cast<int>(gWorldPtr->segasonyFlg) : -1,
-              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1);
+              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1,
+              gPlayer.WedgeRecoveries());
           AudioLog(line);
           gAudioSumSq = 0;
           gAudioSamples = 0;
@@ -978,7 +979,7 @@ void PlayMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music start %d", id);
   AudioLog(line);
-  gPlayer.StartSong(id);
+  gPlayer.StartMusic(id);
 }
 void StopSfx(int id) {
   char line[48];

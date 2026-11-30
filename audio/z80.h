@@ -76,6 +76,7 @@ class Z80 {
   uint16_t SP() const { return sp_; }
   uint8_t A() const { return a_; }
   bool Halted() const { return halted_; }
+  bool InterruptsEnabled() const { return iff1_; }
 
  private:
   // ---- register file -------------------------------------------------
