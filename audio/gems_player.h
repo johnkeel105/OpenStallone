@@ -42,10 +42,24 @@ class GemsPlayer {
   bool Ready() const { return ready_; }
 
   void StartSong(int id);  // gemsstartsong
+  // Like StartSong, but remembered as the current music: if
+  // the driver wedges (see WedgeRecoveries) and is reset, the
+  // music restarts from its beginning so the session's sound
+  // survives. StopSong/StopAll clear the remembered id when
+  // they stop it.
+  void StartMusic(int id);
   void StopSong(int id);   // gemsstopsong
   void PauseAll();         // gemspauseall
   void ResumeAll();        // gemsresumeall
   void StopAll();          // gemsstopall
+
+  // How many times Render() has found the driver wedged
+  // (no sign of life for half a second of rendered audio:
+  // heartbeat tick unaccepted, Z80 halted with interrupts
+  // disabled, or execution in the ROM bank window) and
+  // reset it. Zero in healthy playback; the shell logs it
+  // so a wedged run is visible.
+  int WedgeRecoveries() const { return wedgeRecoveries_; }
 
   // Render `frames` interleaved stereo samples at the YM2612
   // native rate (53,267 Hz).
@@ -54,6 +68,8 @@ class GemsPlayer {
  private:
   uint8_t ReadMem(uint16_t addr);
   void WriteMem(uint16_t addr, uint8_t value);
+  bool LoadDriver();       // (re)load + init the Z80 driver
+  void RecoverFromWedge();  // reset a wedged driver, restart music
   void FifoWrite(uint8_t value);  // GEMS.S stdwrite
   void PutPtr(uint32_t ptr);      // GEMS.S gemsputptr (24-bit LE)
   void Command(uint8_t cmd);
@@ -99,6 +115,20 @@ class GemsPlayer {
   bool tickPending_ = false;
   int64_t tickAcc_ = 0;
   bool ready_ = false;
+  // Driver image length and the four bank pointers (absolute
+  // ROM addresses) from the GEMS block header, kept so
+  // LoadDriver() can reload the driver after a wedge.
+  uint32_t drvLen_ = 0;
+  uint32_t bankPtr_[4] = {};
+  // The music sequence most recently started via
+  // StartMusic() and not yet stopped; restarted by
+  // RecoverFromWedge(). -1 = no music playing.
+  int currentMusic_ = -1;
+  // Consecutive rendered samples with no sign of driver
+  // life (see Render), and how many wedge resets Render()
+  // has performed.
+  int wedgeSamples_ = 0;
+  int wedgeRecoveries_ = 0;
 };
 
 }  // namespace openstallone::audio

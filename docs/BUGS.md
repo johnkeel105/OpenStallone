@@ -351,3 +351,52 @@ mechanisms in the shell audio path (real-device only):
   increment scaling + triangle AMS, keycode detune
   table. Remaining clean-room limits: SSG-EG cycle
   semantics and CSM keying not fully modeled.
+
+## P-43 — sound dies in game, ~a minute into level 1 (2026-11-30)
+
+John's report: music and all effects stop once into the
+game, about a minute into the first level; the game plays
+on. Reproduced headlessly with the repo's own audio code
+plus an instruction trace, no shell or SDL involved:
+
+- Song 1 (level 1 music) alone plays indefinitely. One
+  start of sequence 47 — woodbreak_s, the crate/wood
+  break effect — wedges the GEMS driver within a second,
+  alone or over music, on both YM cores. In level 1 the
+  first broken crate is roughly a minute in.
+- Mechanism, from the trace: the driver's DAC chunk
+  refill (at 0x0261-0x0283 in driver RAM) computes a
+  copy length of 0 and still executes its LDIR. BC=0
+  copies 65,536 bytes: the sweep writes through RAM
+  (mirrored), the YM ports and the bank register, over
+  the driver's own code, data and stack. Execution then
+  runs away through the ROM bank window and stops on a
+  HALT byte inside sample data — PC in data, interrupts
+  disabled, the heartbeat tick latched forever. Nothing
+  can revive it; later start/stop commands queue into a
+  dead FIFO. Music and effects die together, permanently,
+  exactly as reported.
+- Why the length computes to 0 in the port but not on
+  hardware is NOT isolated: the driver is the retail
+  binary, so an emulation-fidelity gap remains somewhere
+  in the sample-start path (the refill's branch is gated
+  by a channel flag byte that is never written during
+  the sequence's run here). Recorded as an open question,
+  not guessed at.
+
+Fix (this round): GemsPlayer watches for the dead state
+itself — half a second of rendered audio with no sign
+of driver life (heartbeat tick unaccepted, Z80 halted
+with interrupts disabled, or execution in the ROM bank
+window; a live driver shows none of these for more
+than a sample or two). On detection it reloads the
+driver and restarts the current music
+(tracked via the new StartMusic; StopSong/StopAll clear
+it). A woodbreak now costs a glitch and a music restart
+instead of the session's sound, and any other sequence
+that ever reaches the same state is covered too. The
+per-second audio log line gains wedge=<count> so a
+recovery is visible in openstallone-audio.log. Verified
+headlessly: song 1 + sequence 47 recovers and keeps
+playing, repeated 47s recover repeatedly, and healthy
+playback is bit-identical (audiotest hashes unchanged).
