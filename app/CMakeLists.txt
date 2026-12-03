@@ -28,6 +28,59 @@ set_target_properties(openstallone_app PROPERTIES
 target_link_libraries(openstallone_app PRIVATE
   openstallone_game openstallone_audio daybreak_blast16 SDL3::SDL3)
 
+# Optional OpenAL Soft playback backend (the --audio-backend
+# option in main.cpp; the default backend at runtime when
+# built in). Same policy as SDL3 above: a system/package
+# install when available, else vendored from source. Turn
+# off with -DOPENSTALLONE_OPENAL=OFF — the shell then builds
+# SDL-only and --audio-backend=openal falls back with a
+# warning. Skipped under the Vita toolchain.
+option(OPENSTALLONE_OPENAL "Build the OpenAL audio backend option" ON)
+if(OPENSTALLONE_OPENAL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Vita")
+  find_package(OpenAL CONFIG QUIET)
+  if(NOT TARGET OpenAL::OpenAL AND NOT OPENAL_LIBRARY)
+    find_package(OpenAL MODULE QUIET)
+  endif()
+  if(NOT TARGET OpenAL::OpenAL AND NOT OPENAL_LIBRARY)
+    include(FetchContent)
+    set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(OpenALSoft
+      GIT_REPOSITORY https://github.com/kcat/openal-soft.git
+      GIT_TAG 1.24.3
+      GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(OpenALSoft)
+  endif()
+  if(TARGET OpenAL::OpenAL)
+    target_link_libraries(openstallone_app PRIVATE OpenAL::OpenAL)
+    target_compile_definitions(openstallone_app PRIVATE
+      OPENSTALLONE_HAVE_OPENAL=1)
+    message(STATUS "OpenStallone: OpenAL backend enabled")
+  elseif(OPENAL_LIBRARY)
+    target_include_directories(openstallone_app PRIVATE
+      ${OPENAL_INCLUDE_DIR})
+    target_link_libraries(openstallone_app PRIVATE ${OPENAL_LIBRARY})
+    target_compile_definitions(openstallone_app PRIVATE
+      OPENSTALLONE_HAVE_OPENAL=1)
+    message(STATUS "OpenStallone: OpenAL backend enabled")
+  else()
+    message(STATUS
+      "OpenStallone: OpenAL not found; SDL backend only")
+  endif()
+  # Ship a vendored shared OpenAL Soft beside the exe on
+  # Windows (same reason as the SDL3.dll copy below).
+  if(WIN32 AND TARGET OpenAL)
+    get_target_property(_openal_type OpenAL TYPE)
+    if(_openal_type STREQUAL "SHARED_LIBRARY")
+      add_custom_command(TARGET openstallone_app POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          $<TARGET_FILE:OpenAL>
+          $<TARGET_FILE_DIR:openstallone_app>)
+    endif()
+  endif()
+endif()
+
 # Ship a self-contained exe: with llvm-mingw the C++ runtime
 # otherwise arrives as libc++.dll / libunwind.dll, which end
 # users don't have (v0.1.0 shipped without them — the exe

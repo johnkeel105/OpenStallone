@@ -405,3 +405,27 @@ mitigation, not the root-cause fix. The zero-length
 refill still needs its emulation cause found and fixed;
 tracked as issue #2 ("Root-cause fix still needed: GEMS
 DAC chunk refill computes copy length 0").
+
+P-44 — OpenAL playback backend option, default on
+(2026-12-02). At John's direction the shell's audio output
+is now selectable: --audio-backend=openal|sdl (also
+"--audio-backend openal"). OpenAL Soft is the default when
+the build has it (app/CMakeLists: OPENSTALLONE_OPENAL,
+system/package install else vendored openal-soft 1.24.3;
+skipped under the Vita toolchain); the SDL stream remains
+available and is the automatic fallback — an OpenAL start
+failure logs and falls back instead of silencing the
+session, and a build without OpenAL warns and uses SDL.
+The GEMS player is untouched: both backends consume the
+same rendered stream, the per-frame top-up and the
+render/state log lines are backend-neutral (the state
+line reports backend=openal with queue/playing), and the
+P-43 wedge watchdog is unaffected — OpenAL is a playback
+layer and cannot fix the driver-internal wedge (issue
+#2). Motivation: the P-28..P-42 dropout rounds were
+shell/SDL device-layer failures; OpenAL Soft is the
+output stack RAT-Engine already runs. Verified here:
+the backend class (app/openal_out.h) compiles warning-
+free and streams against the system OpenAL Soft library
+headlessly; the full app build and an on-device listen
+are John's PC gate.
