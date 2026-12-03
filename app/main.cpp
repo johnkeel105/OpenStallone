@@ -25,6 +25,7 @@
 //
 // Usage:
 //   OpenStallone [rom.md] [--wide] [--ym-core=ymfm|cleanroom]
+//                [--audio-backend=openal|sdl]
 //                [--headless N [--dump f.bmp]]
 //
 // Controls (Genesis pad on the keyboard) load from
@@ -47,6 +48,9 @@
 #include <vector>
 
 #include "audio/gems_player.h"
+#ifdef OPENSTALLONE_HAVE_OPENAL
+#include "openal_out.h"
+#endif
 #include "game/clifhang_data.h"
 #include "game/enemies.h"
 #include "game/frmdat.h"
@@ -156,6 +160,19 @@ os::RomImage gRom;
 Blast16Renderer gFx;
 openstallone::audio::GemsPlayer gPlayer;
 SDL_AudioStream* gAudioStream = nullptr;
+// Playback backend (--audio-backend): OpenAL Soft is the
+// default when the build has it (John's call, 2026-12-02 —
+// the SDL stream layer is where this shell's dropout
+// history lived, P-28..P-42); the SDL stream remains one
+// flag away and is the automatic fallback when OpenAL is
+// absent or fails to start.
+enum class AudioBackend { OpenAl, Sdl };
+#ifdef OPENSTALLONE_HAVE_OPENAL
+AudioBackend gAudioBackend = AudioBackend::OpenAl;
+OpenAlOut gOpenAl;
+#else
+AudioBackend gAudioBackend = AudioBackend::Sdl;
+#endif
 int gAudioAcc = 0;  // fractional samples-per-frame accumulator
 SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
@@ -398,6 +415,23 @@ void ReopenAudioStream() {
   gWdLastQueued = 0;
   gWdStuck = 0;
   AudioLog("stream rebuild ok");
+}
+
+// Backend-neutral views of the playback device for the
+// frame pump: whether anything is live, and how many
+// frames sit queued on it.
+bool AudioDeviceLive() {
+#ifdef OPENSTALLONE_HAVE_OPENAL
+  if (gAudioBackend == AudioBackend::OpenAl) return gOpenAl.Ok();
+#endif
+  return gAudioStream != nullptr;
+}
+int AudioQueuedFrames() {
+#ifdef OPENSTALLONE_HAVE_OPENAL
+  if (gAudioBackend == AudioBackend::OpenAl)
+    return gOpenAl.QueuedFrames();
+#endif
+  return gAudioStream ? SDL_GetAudioStreamQueued(gAudioStream) / 4 : 0;
 }
 
 
@@ -672,13 +706,16 @@ void PumpFrame() {
     // advance the sound driver in real time; the queue
     // drains back to the target on its own.
     const bool soundOnTop = !gWorldPtr || gWorldPtr->soundOn;
-    if (!gHeadless && gAudioStream && soundOnTop) {
-      const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
+    if (!gHeadless && AudioDeviceLive() && soundOnTop) {
+      const int queued = AudioQueuedFrames();
       if (queued < 2667) frames += 2667 - std::max(queued, 0);
     }
     // Retry a failed (re)open once a second: a transient
-    // device failure must not silence the session.
-    if (!gHeadless && !gAudioStream && (gPumpFrames % 60) == 0)
+    // device failure must not silence the session. (SDL
+    // backend only: an OpenAL start failure already fell
+    // back to SDL at startup.)
+    if (!gHeadless && gAudioBackend == AudioBackend::Sdl &&
+        !gAudioStream && (gPumpFrames % 60) == 0)
       ReopenAudioStream();
     static std::array<int16_t, 2 * 8192> buf;
     if (frames <= 8192) {
@@ -697,13 +734,14 @@ void PumpFrame() {
           std::snprintf(
               line, sizeof(line),
               "render rms=%.0f peak=%d sound=%d music=%d pending=%d "
-              "gate=%d fluff=%d",
+              "gate=%d fluff=%d wedge=%d",
               rms, gAudioPeak,
               gWorldPtr && gWorldPtr->soundOn ? 1 : 0,
               gWorldPtr ? static_cast<int>(gWorldPtr->lastMusic) : -99,
               gWorldPtr ? static_cast<int>(gWorldPtr->musicNumber) : -99,
               gWorldPtr ? static_cast<int>(gWorldPtr->segasonyFlg) : -1,
-              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1);
+              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1,
+              gPlayer.WedgeRecoveries());
           AudioLog(line);
           gAudioSumSq = 0;
           gAudioSamples = 0;
@@ -756,11 +794,18 @@ void PumpFrame() {
           }
         }
       }
+#ifdef OPENSTALLONE_HAVE_OPENAL
+      if (gAudioBackend == AudioBackend::OpenAl &&
+          (gPumpFrames % 60) == 0)
+        gOpenAl.Housekeep();
+#endif
       // Options page sound toggle: render-and-discard keeps
       // the GEMS driver's state advancing exactly as when on.
       const bool soundOn = !gWorldPtr || gWorldPtr->soundOn;
       gRenderedFrames += frames;
-      if (soundOn && gAudioStream &&
+      bool fed = false;
+      if (soundOn && gAudioBackend == AudioBackend::Sdl &&
+          gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
               openstallone::audio::YM2612::kNativeRate * 4) {
         gQueuedFrames += frames;
@@ -777,27 +822,53 @@ void PumpFrame() {
             ReopenAudioStream();
           }
         }
-      } else {
-        gDiscardedFrames += frames;
+        fed = true;
       }
+#ifdef OPENSTALLONE_HAVE_OPENAL
+      else if (soundOn && gAudioBackend == AudioBackend::OpenAl &&
+               gOpenAl.Ok() &&
+               gOpenAl.QueuedFrames() <
+                   openstallone::audio::YM2612::kNativeRate * 4) {
+        if (gOpenAl.Feed(buf.data(), frames))
+          gQueuedFrames += frames;
+        fed = true;
+      }
+#endif
+      if (!fed) gDiscardedFrames += frames;
       if (gAudioLog && (gPumpFrames % 60) == 0) {
         char line[224];
-        std::snprintf(line, sizeof(line),
-                      "state queued=%d device=%u paused=%d "
-                      "rendered=%lld queuedframes=%lld discarded=%lld",
-                      gAudioStream ? SDL_GetAudioStreamQueued(gAudioStream)
-                                   : -1,
-                      gAudioStream
-                          ? static_cast<unsigned>(
-                                SDL_GetAudioStreamDevice(gAudioStream))
-                          : 0u,
-                      (gAudioStream &&
-                       SDL_AudioStreamDevicePaused(gAudioStream))
-                          ? 1
-                          : 0,
-                      static_cast<long long>(gRenderedFrames),
-                      static_cast<long long>(gQueuedFrames),
-                      static_cast<long long>(gDiscardedFrames));
+        if (gAudioBackend == AudioBackend::OpenAl) {
+          std::snprintf(line, sizeof(line),
+                        "state backend=openal queued=%d playing=%d "
+                        "rendered=%lld queuedframes=%lld discarded=%lld",
+                        AudioQueuedFrames(),
+#ifdef OPENSTALLONE_HAVE_OPENAL
+                        gOpenAl.Playing() ? 1 : 0,
+#else
+                        0,
+#endif
+                        static_cast<long long>(gRenderedFrames),
+                        static_cast<long long>(gQueuedFrames),
+                        static_cast<long long>(gDiscardedFrames));
+        } else {
+          std::snprintf(line, sizeof(line),
+                        "state queued=%d device=%u paused=%d "
+                        "rendered=%lld queuedframes=%lld discarded=%lld",
+                        gAudioStream
+                            ? SDL_GetAudioStreamQueued(gAudioStream)
+                            : -1,
+                        gAudioStream
+                            ? static_cast<unsigned>(
+                                  SDL_GetAudioStreamDevice(gAudioStream))
+                            : 0u,
+                        (gAudioStream &&
+                         SDL_AudioStreamDevicePaused(gAudioStream))
+                            ? 1
+                            : 0,
+                        static_cast<long long>(gRenderedFrames),
+                        static_cast<long long>(gQueuedFrames),
+                        static_cast<long long>(gDiscardedFrames));
+        }
         AudioLog(line);
         gRenderedFrames = 0;
         gQueuedFrames = 0;
@@ -999,7 +1070,7 @@ void PlayMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music start %d", id);
   AudioLog(line);
-  gPlayer.StartSong(id);
+  gPlayer.StartMusic(id);
 }
 void StopSfx(int id) {
   char line[48];
@@ -1624,6 +1695,20 @@ int main(int argc, char** argv) {
                      "OpenStallone: unknown --ym-core '%s' "
                      "(want ymfm or cleanroom); using ymfm\n",
                      v.c_str());
+    } else if (a.rfind("--audio-backend=", 0) == 0 ||
+               a == "--audio-backend") {
+      const std::string v = a == "--audio-backend"
+                                ? (i + 1 < argc ? argv[++i] : "")
+                                : a.substr(16);
+      if (v == "openal")
+        gAudioBackend = AudioBackend::OpenAl;
+      else if (v == "sdl")
+        gAudioBackend = AudioBackend::Sdl;
+      else
+        std::fprintf(stderr,
+                     "OpenStallone: unknown --audio-backend '%s' "
+                     "(want openal or sdl); keeping the default\n",
+                     v.c_str());
     } else if (a == "--headless" && i + 1 < argc) {
       gHeadless = true;
       headlessFrames = std::atoi(argv[++i]);
@@ -1704,22 +1789,52 @@ int main(int argc, char** argv) {
       return 1;
     }
     // Audio out: the player renders at the YM2612's native
-    // rate; SDL resamples to the device. Failure just means
-    // a silent window — the game still runs.
-    SDL_AudioSpec spec{};
-    spec.format = SDL_AUDIO_S16;
-    spec.channels = 2;
-    spec.freq = openstallone::audio::YM2612::kNativeRate;
-    gAudioStream = SDL_OpenAudioDeviceStream(
-        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (gAudioStream) {
-      SDL_ResumeAudioStreamDevice(gAudioStream);
-    } else {
-      char line[192];
-      std::snprintf(line, sizeof(line), "audio out unavailable: %s",
-                    SDL_GetError());
-      AudioLog(line);
-      std::fprintf(stderr, "%s\n", line);
+    // rate; the backend resamples to the device. Backend per
+    // --audio-backend (default openal when built in, else
+    // sdl). An OpenAL start failure falls back to the SDL
+    // stream — a bad device must never silence the session.
+    bool openAlLive = false;
+#ifdef OPENSTALLONE_HAVE_OPENAL
+    if (gAudioBackend == AudioBackend::OpenAl) {
+      if (gOpenAl.Start(openstallone::audio::YM2612::kNativeRate)) {
+        openAlLive = true;
+        std::printf("audio: playback backend openal (device: %s)\n",
+                    gOpenAl.DeviceName().c_str());
+        AudioLog("audio backend openal");
+      } else {
+        std::fprintf(stderr,
+                     "audio: OpenAL start failed (%s); falling "
+                     "back to the SDL stream\n",
+                     gOpenAl.Error().c_str());
+        AudioLog("openal start FAILED; falling back to sdl");
+        gAudioBackend = AudioBackend::Sdl;
+      }
+    }
+#else
+    if (gAudioBackend == AudioBackend::OpenAl) {
+      std::fprintf(stderr,
+                   "audio: this build has no OpenAL; using the "
+                   "SDL stream\n");
+      gAudioBackend = AudioBackend::Sdl;
+    }
+#endif
+    if (!openAlLive) {
+      SDL_AudioSpec spec{};
+      spec.format = SDL_AUDIO_S16;
+      spec.channels = 2;
+      spec.freq = openstallone::audio::YM2612::kNativeRate;
+      gAudioStream = SDL_OpenAudioDeviceStream(
+          SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+      if (gAudioStream) {
+        SDL_ResumeAudioStreamDevice(gAudioStream);
+        AudioLog("audio backend sdl");
+      } else {
+        char line[192];
+        std::snprintf(line, sizeof(line), "audio out unavailable: %s",
+                      SDL_GetError());
+        AudioLog(line);
+        std::fprintf(stderr, "%s\n", line);
+      }
     }
   }
 
