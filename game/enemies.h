@@ -487,7 +487,7 @@ struct EnemyWorld {
   // the clear range.
   uint8_t cycNum = 0;        // cyc_num
   uint8_t cycDel = 0;        // cyc_del
-  int16_t lastRcol = -1;     // rcol_lv2 band memory (tst_cycles)
+  int16_t lastRcol = 0;      // rcol_lv2 band memory (tst_cycles)
   uint8_t canNum = 0;        // can_num
   uint8_t charAnNum = 0;     // char_an_num
   // Map geometry from set_dims/set_maplines.
@@ -993,6 +993,7 @@ void FindCarrier(EnemyWorld& w);
 bool OtherLifts(EnemyWorld& w, int self);
 // One-shot palette load for the kungfu boss (kyn_pal).
 void SetKynettePalette(EnemyWorld& w);
+void SetKynettePaletteLive(EnemyWorld& w);
 // Chopper hit-flash palette swap (pal2 <- chop_pal /
 // chop_pal_f): flash=true loads the flash palette.
 void SetChopPalette(EnemyWorld& w, bool flash);

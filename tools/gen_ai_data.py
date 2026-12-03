@@ -96,6 +96,8 @@ for ln in open(base + '/CAIDATA.S', errors='ignore'):
         s = ln.strip()
         if s.startswith('dc.b'):
             _av += [int(t) for t in s[4:].split(';')[0].split(',') if t.strip()]
+        elif s.startswith(';'):
+            continue  # blank/comment lines inside the run
         elif s:
             break
 avalanch_vals = _av

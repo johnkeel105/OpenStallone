@@ -596,6 +596,7 @@ void TidyVars(EnemyWorld& w) {
   w.invincible = 0;
   w.second = 0;
   w.panDex = 0;
+  w.lastRcol = 0;
   w.deadFlag = 0;
   w.linker = 0;
   w.xjmpFlg = 0;
@@ -1165,6 +1166,11 @@ MainFlow DemoExit(EnemyWorld& w) {
   if (w.demoDex == 4) {  // .ab
     w.skipLogos = 0;
     w.demoDex = 0;
+    w.xtraCnt = 0;  // my_restart clears work RAM
+    w.chopLanded = 0;
+    w.chopNme = 0;
+    w.plrHasDied = false;
+    w.kynetteFlg = 0;
     w.segasonyFlg = 0xFF;
     w.musicNumber = 0;
     w.lastMusic = -1;
@@ -1285,6 +1291,11 @@ MainFlow ChangeLevel(EnemyWorld& w) {
     w.lastMusic = -1;
     w.demoMode = false;  // my_restart clears work RAM
     w.demoDex = 0;
+    w.xtraCnt = 0;
+    w.chopLanded = 0;
+    w.chopNme = 0;
+    w.plrHasDied = false;
+    w.kynetteFlg = 0;
     GemsStopAll(w);
     return MainFlow::FullRestart;
   }
@@ -1397,6 +1408,11 @@ MainFlow GameOverPhase(EnemyWorld& w) {
   w.lastMusic = -1;
   w.demoMode = false;  // my_restart clears work RAM
   w.demoDex = 0;
+  w.xtraCnt = 0;
+  w.chopLanded = 0;
+  w.chopNme = 0;
+  w.plrHasDied = false;
+  w.kynetteFlg = 0;
   GemsStopAll(w);
   return MainFlow::FullRestart;
 }

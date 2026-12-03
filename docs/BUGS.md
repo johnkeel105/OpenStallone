@@ -352,80 +352,87 @@ mechanisms in the shell audio path (real-device only):
   table. Remaining clean-room limits: SSG-EG cycle
   semantics and CSM keying not fully modeled.
 
-## P-43 — sound dies in game, ~a minute into level 1 (2026-11-30)
+## P-43 — avalanche backdrop (2026-11-29)
 
-John's report: music and all effects stop once into the
-game, about a minute into the first level; the game plays
-on. Reproduced headlessly with the repo's own audio code
-plus an instruction trace, no shell or SDL involved:
+Tyler reported the avalanche looked see-through on
+test.33. UploadAvalancheBg was a no-op: set_avalanche
+blits char12ba to the scroll-B charset and prints the
+avalanche blocks/map (map12ba, 510 of 512 blocks
+nonzero) over plane B, but the port left the level
+background in place. Implemented for real.
 
-- Song 1 (level 1 music) alone plays indefinitely. One
-  start of sequence 47 — woodbreak_s, the crate/wood
-  break effect — wedges the GEMS driver within a second,
-  alone or over music, on both YM cores. In level 1 the
-  first broken crate is roughly a minute in.
-- Mechanism, from the trace: the driver's DAC chunk
-  refill (at 0x0261-0x0283 in driver RAM) computes a
-  copy length of 0 and still executes its LDIR. BC=0
-  copies 65,536 bytes: the sweep writes through RAM
-  (mirrored), the YM ports and the bank register, over
-  the driver's own code, data and stack. Execution then
-  runs away through the ROM bank window and stops on a
-  HALT byte inside sample data — PC in data, interrupts
-  disabled, the heartbeat tick latched forever. Nothing
-  can revive it; later start/stop commands queue into a
-  dead FIFO. Music and effects die together, permanently,
-  exactly as reported.
-- Why the length computes to 0 in the port but not on
-  hardware is NOT isolated: the driver is the retail
-  binary, so an emulation-fidelity gap remains somewhere
-  in the sample-start path (the refill's branch is gated
-  by a channel flag byte that is never written during
-  the sequence's run here). Recorded as an open question,
-  not guessed at.
+## P-44 — fifth source audit sweep (2026-11-29)
 
-Fix (this round): GemsPlayer watches for the dead state
-itself — half a second of rendered audio with no sign
-of driver life (heartbeat tick unaccepted, Z80 halted
-with interrupts disabled, or execution in the ROM bank
-window; a live driver shows none of these for more
-than a sample or two). On detection it reloads the
-driver and restarts the current music
-(tracked via the new StartMusic; StopSong/StopAll clear
-it). A woodbreak now costs a glitch and a music restart
-instead of the session's sound, and any other sequence
-that ever reaches the same state is covered too. The
-per-second audio log line gains wedge=<count> so a
-recovery is visible in openstallone-audio.log. Verified
-headlessly: song 1 + sequence 47 recovers and keeps
-playing, repeated 47s recover repeatedly, and healthy
-playback is bit-identical (audiotest hashes unchanged).
-FOLLOW-UP (marked for a fix): the watchdog above is a
-mitigation, not the root-cause fix. The zero-length
-refill still needs its emulation cause found and fixed;
-tracked as issue #2 ("Root-cause fix still needed: GEMS
-DAC chunk refill computes copy length 0").
+Six confirmed mismatches; fixed:
 
-P-44 — OpenAL playback backend option, default on
-(2026-12-02). At John's direction the shell's audio output
-is now selectable: --audio-backend=openal|sdl (also
-"--audio-backend openal"). OpenAL Soft is the default when
-the build has it (app/CMakeLists: OPENSTALLONE_OPENAL,
-system/package install else vendored openal-soft 1.24.3;
-skipped under the Vita toolchain); the SDL stream remains
-available and is the automatic fallback — an OpenAL start
-failure logs and falls back instead of silencing the
-session, and a build without OpenAL warns and uses SDL.
-The GEMS player is untouched: both backends consume the
-same rendered stream, the per-frame top-up and the
-render/state log lines are backend-neutral (the state
-line reports backend=openal with queue/playing), and the
-P-43 wedge watchdog is unaffected — OpenAL is a playback
-layer and cannot fix the driver-internal wedge (issue
-#2). Motivation: the P-28..P-42 dropout rounds were
-shell/SDL device-layer failures; OpenAL Soft is the
-output stack RAT-Engine already runs. Verified here:
-the backend class (app/openal_out.h) compiles warning-
-free and streams against the system OpenAL Soft library
-headlessly; the full app build and an on-device listen
-are John's PC gate.
+- P-43's avalanche charset span was half the blit
+  (blit_vr length is words): tiles 128-159 now upload.
+- xtra_cnt survived full restarts, so earned extra
+  lives stayed consumed across games in one process.
+- Enemy sprite DMA now models the original's per-id
+  slots: last writer wins per slot, only slots 0-4
+  execute (id-5 explosions render stale tiles, as on
+  hardware).
+- Kynette's spawn palette copy goes to game_palette,
+  not live CRAM; the live write stays on the chopper
+  landing path.
+- H32 sprite limits enabled (256 sprite px/line).
+- GEMS driver copy guard rejects drvLen >= 0x2000 and
+  checks the ROM bound.
+- Sound hardening from the sweep's unproven list:
+  persistent audio-log handle, ~50 ms queue cushion,
+  watchdog rebuilds against partially-stalled devices,
+  Put-failure reopen throttled to once a second.
+
+## P-45 — sixth source audit sweep (2026-11-29)
+
+Seven confirmed mismatches; fixed:
+
+- kAvalanchAi was truncated to 72 of the avalanche
+  speed script's 162 bytes (the generator stopped at a
+  commented label line), so the avalanche's second half
+  read past the table. Generator parser fixed; table
+  regenerated in full.
+- chop_landed/chop_nme/plr_has_died/kynette_flg leaked
+  across full restarts into the next game (ladder
+  mounting stayed gated after a chopper-level game
+  over). Reset at the my_restart sites only.
+- jud_over_del was one byte short of its frame count;
+  the original reads the ROM alignment pad (0). Delay
+  tables now pad to frame count with 0.
+- last_rcol is cleared by tidy_vars and defaults to 0.
+- Blast16 sprite pixel budget now clips the crossing
+  sprite at the budget instead of dropping it whole
+  (Daybreak blast16_renderer).
+- YM timer flags are no longer cleared on Z80 vblank
+  IRQ accept; the GEMS driver resets them itself via
+  reg $27, as on hardware (DAC pacing jitter).
+- Game-mode H-scroll is per-line with lines 0-31 of
+  plane B frozen, matching the vblank DMA that writes
+  only lines 32-223 of the scroll table.
+
+## P-46 — seventh source audit sweep (2026-11-30)
+
+Ten confirmed mismatches; fixed:
+
+- Editor campfires used type 24 (avalanche head) with a
+  zeroed dat; now type 25 with the t_campfire dat, and
+  the spawn type names 24-28/48-51 corrected.
+- A truncated .oslevel pack polluted the ROM fallback
+  (ROM art + pack spawns + zeroed collision); the pack
+  now parses into a temporary and commits only on full
+  success, the spawn-count check is 64-bit, and OSE
+  SavePack checks its writes.
+- Editor collision mode is gated to plane A.
+- kAvalanchAi extended to 256 ROM bytes so the
+  unbounded speed-script index reads defined bytes.
+- Options DIFF Right no longer resets the attract
+  timer (original .right does not).
+- Clean-room YM core: Timer A/B periods corrected
+  (DAC samples were ~33% sharp), ch3 special-mode
+  operator frequencies unrotated, EG rate 0 no longer
+  progresses under key scaling, AMS triangle fixed.
+  (Correction to P-18's rationale: the retail driver
+  does program Timer A, for DAC pacing.)
+- NmeAnimater no longer reads a delay byte at the
+  terminator index; spawncheck boss numbering fixed.

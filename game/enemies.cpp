@@ -649,9 +649,9 @@ void NmeAnimater(EnemyWorld& w, int i) {
   // nan1: step the sequence; control codes chain within the call.
   for (;;) {
     const int idx = LoByte(ob.tmp7[i]);
-    SetHiByte(ob.tmp7[i], ob.del[i][idx]);
     const int frame = ob.anm[i][idx];
     if (frame >= 0) {
+      SetHiByte(ob.tmp7[i], ob.del[i][idx]);
       SetLoByte(ob.tmp7[i], static_cast<uint8_t>(idx + 1));
       NmeAnim(w, i, frame);
       w.yesFlag |= 0x80;  // tas yes
@@ -9691,7 +9691,7 @@ void Nr48Kfuboss(EnemyWorld& w, int i) {
     w.musicNumber = kMusicBoss;  // music macro: dispatcher starts it
     if (w.kynetteFlg == 0) {
       w.kynetteFlg = 0xff;
-      SetKynettePalette(w);  // kyn_pal -> pal4, once ever
+      SetKynettePaletteLive(w);  // kyn_pal -> pal4, once ever
     }
     return;
   }

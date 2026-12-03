@@ -586,8 +586,7 @@ TitleExit Intro(EnemyWorld& w) {
                              : static_cast<uint8_t>(w.difficulty - 1);
           continue;
         }
-        if ((w.dJoy1 & (1 << kJoyRight)) != 0) {  // .right
-          w.demoTimeout = 10 * kHz5060;
+        if ((w.dJoy1 & (1 << kJoyRight)) != 0) {  // .right (no timeout reset)
           w.difficulty = w.difficulty == 2
                              ? 0
                              : static_cast<uint8_t>(w.difficulty + 1);

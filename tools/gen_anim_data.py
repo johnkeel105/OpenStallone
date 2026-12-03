@@ -169,6 +169,8 @@ for nm in anm_names:
     has_del=any(l.startswith(dellabel) for l in nan)
     if has_del:
         dvals=get_dcb(dellabel, nan)
+        frames=vals.index(-1) if -1 in vals else len(vals)
+        while len(dvals)<frames: dvals.append(0)  # ROM pad byte
         out.append(f'inline constexpr uint8_t kAnimDel_{dellabel}[] = {{{", ".join(str(v & 0xff) for v in dvals)}}};')
 print('nanimdat sequences:', len(anm_names)-len(skipped), 'skipped (unresolved frame equates):', len(skipped))
 

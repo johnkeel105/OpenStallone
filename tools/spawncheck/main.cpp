@@ -39,12 +39,12 @@ struct Live { int id, x, y, typ, ttl; };
 const char* TypeName(int t) {
   switch (t) {
     case 3: return "ScrollLock"; case 29: return "Qualen";
-    case 41: return "Chopper"; case 49: return "Strngboss";
-    case 50: return "Kfuboss"; case 51: return "Boxboss";
-    case 52: return "Levchange"; default: return "";
+    case 41: return "Chopper"; case 48: return "Strngboss";
+    case 49: return "Kfuboss"; case 50: return "Boxboss";
+    case 51: return "Levchange"; default: return "";
   }
 }
-bool IsBoss(int t) { return t == 29 || t == 41 || t == 49 || t == 50 || t == 51; }
+bool IsBoss(int t) { return t == 23 || t == 29 || t == 30 || t == 41 || t == 48 || t == 49 || t == 50; }
 }  // namespace
 
 int main(int argc, char** argv) {
