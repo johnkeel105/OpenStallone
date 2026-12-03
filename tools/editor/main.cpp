@@ -106,14 +106,18 @@ std::string PackPath(int level) {
 bool SavePack(const LevelData& d) {
   FILE* f = std::fopen(PackPath(d.level).c_str(), "wb");
   if (!f) return false;
+  bool ok = true;
+  auto wr = [&](const void* p, size_t n) {
+    if (std::fwrite(p, 1, n, f) != n) ok = false;
+  };
   auto u32 = [&](uint32_t v) {
     const uint8_t b[4] = {static_cast<uint8_t>(v),
                           static_cast<uint8_t>(v >> 8),
                           static_cast<uint8_t>(v >> 16),
                           static_cast<uint8_t>(v >> 24)};
-    std::fwrite(b, 1, 4, f);
+    wr(b, 4);
   };
-  std::fwrite("OSLV", 1, 4, f);
+  wr("OSLV", 4);
   u32(3);
   u32(static_cast<uint32_t>(d.level));
   u32(static_cast<uint32_t>(d.mapBlocksWide));
@@ -121,8 +125,8 @@ bool SavePack(const LevelData& d) {
   const std::vector<uint8_t>* blobs[6] = {&d.patA, &d.blkA, &d.mapA,
                                           &d.patB, &d.blkB, &d.mapB};
   for (const auto* b : blobs) u32(static_cast<uint32_t>(b->size()));
-  for (const auto* b : blobs) std::fwrite(b->data(), 1, b->size(), f);
-  std::fwrite(d.paletteBytes.data(), 1, 128, f);
+  for (const auto* b : blobs) wr(b->data(), b->size());
+  wr(d.paletteBytes.data(), 128);
   // Spawn tables (v2): count, defs (8 bytes BE each), dats
   // (14 bytes BE each), detect table.
   u32(static_cast<uint32_t>(d.spawn.defs.size()));
@@ -134,7 +138,7 @@ bool SavePack(const LevelData& d) {
     PutBE16(b + 4, static_cast<uint16_t>(def.y));
     b[6] = def.nrg;
     b[7] = def.varia;
-    std::fwrite(b, 1, 8, f);
+    wr(b, 8);
   }
   for (const auto& dat : d.spawn.dats) {
     uint8_t b[14];
@@ -144,21 +148,21 @@ bool SavePack(const LevelData& d) {
     PutBE16(b + 6, dat.ram);
     b[8] = dat.tmp1; b[9] = dat.tmp1a; b[10] = dat.tmp2;
     b[11] = dat.tmp2a; b[12] = dat.tmp3; b[13] = dat.tmp3a;
-    std::fwrite(b, 1, 14, f);
+    wr(b, 14);
   }
   u32(static_cast<uint32_t>(d.spawn.detectTab.size()));
-  std::fwrite(d.spawn.detectTab.data(), 1, d.spawn.detectTab.size(), f);
+  wr(d.spawn.detectTab.data(), d.spawn.detectTab.size());
   // v3: start override flag + six i16, music i16.
   auto i16 = [&](int16_t v) {
     const uint8_t b[2] = {static_cast<uint8_t>(v),
                           static_cast<uint8_t>(v >> 8)};
-    std::fwrite(b, 1, 2, f);
+    wr(b, 2);
   };
   u32(d.hasStart ? 1 : 0);
   for (int i = 0; i < 6; ++i) i16(d.start[i]);
   i16(static_cast<int16_t>(d.music));
-  std::fclose(f);
-  return true;
+  if (std::fclose(f) != 0) ok = false;
+  return ok;
 }
 
 bool LoadPack(int level, LevelData& out) {
@@ -434,8 +438,8 @@ struct Editor {
         types.push_back(d.typ);
     // Campfires are always placeable, even on levels whose
     // ROM data has none.
-    if (std::find(types.begin(), types.end(), 24) == types.end())
-      types.push_back(24);
+    if (std::find(types.begin(), types.end(), 25) == types.end())
+      types.push_back(25);
     return types;
   }
 
@@ -461,10 +465,16 @@ struct Editor {
       def = data.spawn.defs[src];
       if (src < static_cast<int>(data.spawn.dats.size()))
         dat = data.spawn.dats[src];
-    } else if (selType == 24) {
-      // Campfire: no source spawn needed — a lit fire is a
-      // zeroed def/dat (varia 0 = burning).
-      def.typ = 24;
+    } else if (selType == 25) {
+      // Campfire (a_campfire = 25): synthesize the
+      // t_campfire dat (TRIGEQUS.S) — varia 0 = burning.
+      def.typ = 25;
+      dat.st = 0x0102;   // s_on+s_fly, s_shd_y
+      dat.st1 = 0x084A;  // s_inv, s_ignore+s_notect+s_isproj
+      dat.st2 = 0x0030;  // s_zero, s_shd2 (id cleared below)
+      dat.ram = 0x80;    // cmp_len
+      dat.tmp1 = 1; dat.tmp1a = 0xF0;  // tmp 1,-$10,0,0,0
+      dat.tmp3a = 2;     // palette3
     } else {
       return;
     }
@@ -666,13 +676,13 @@ const char* TypeName(int t) {
     case 14: return "Knifeman"; case 16: return "Rockman";
     case 19: return "Uziman"; case 21: return "Enemy";
     case 22: return "Knifeman 2"; case 23: return "Avalanche";
-    case 24: return "Campfire";
-    case 25: return "Strongman"; case 26: return "Boxer";
-    case 27: return "Judo"; case 29: return "Qualen (boss)";
+    case 24: return "Avalanche head"; case 25: return "Campfire";
+    case 26: return "Strongman"; case 27: return "Boxer";
+    case 28: return "Judo"; case 29: return "Qualen (boss)";
     case 30: return "Travers"; case 31: return "Rifleman 2";
-    case 41: return "Chopper (boss)"; case 49: return "Strong boss";
-    case 50: return "KungFu boss"; case 51: return "Boxer boss";
-    case 52: return "Level change";
+    case 41: return "Chopper (boss)"; case 48: return "Strong boss";
+    case 49: return "KungFu boss"; case 50: return "Boxer boss";
+    case 51: return "Level change";
     default: return "Other";
   }
 }
@@ -966,7 +976,7 @@ void Render(Editor& e) {
       DrawText(e, x + 2, y + 2, nb);
     }
   }
-  if (e.collisionMode) {
+  if (e.collisionMode && e.plane == 0) {
     for (int r = 0; r < rows; ++r)
       for (int c = 0; c < cols; ++c) {
         const int b = e.MapBlockAt(e.scrollX + c, e.scrollY + r);
@@ -1080,7 +1090,7 @@ void HandleClick(Editor& e, int mx, int my, bool right) {
       }
       return;
     }
-    if (e.collisionMode) {
+    if (e.collisionMode && e.plane == 0) {
       const int b = e.MapBlockAt(bx, by);
       if (b >= 0) {
         e.selBlock = b;
@@ -1337,7 +1347,7 @@ int main(int argc, char** argv) {
           e.tileView = (e.tileView + 1) % 3;
           e.palScroll = 0;
         }
-        if (k == SDLK_C) e.collisionMode = !e.collisionMode;
+        if (k == SDLK_C) { e.collisionMode = !e.collisionMode; if (e.collisionMode) e.plane = 0; }
         if (k == SDLK_P) e.startMode = !e.startMode;
         if (k == SDLK_F) e.fillMode = !e.fillMode;
         if (k == SDLK_E) {

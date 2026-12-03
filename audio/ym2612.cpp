@@ -130,7 +130,7 @@ void YM2612::RefreshIncrements(Channel& ch) {
   const bool special = (&ch == &ch_[2]) && ch3Mode_ != 0;
   for (int i = 0; i < 4; ++i) {
     int fnum = ch.fnum, block = ch.block;
-    if (special && i > 0) {
+    if (special && i < 3) {  // op4 keeps the normal freq
       fnum = ch.fnum3[i];
       block = ch.block3[i];
     }
@@ -174,15 +174,15 @@ void YM2612::WriteReg(int part, int reg, uint8_t v) {
         break;
       case 0x24:  // Timer A bits 9..2
         timerAValue_ = (timerAValue_ & 0x3) | (v << 2);
-        timerAPeriod_ = 18 * (1024 - timerAValue_);
+        timerAPeriod_ = 24 * (1024 - timerAValue_);
         break;
       case 0x25:  // Timer A bits 1..0
         timerAValue_ = (timerAValue_ & 0x3FC) | (v & 0x3);
-        timerAPeriod_ = 18 * (1024 - timerAValue_);
+        timerAPeriod_ = 24 * (1024 - timerAValue_);
         break;
       case 0x26:
         timerBValue_ = v;
-        timerBPeriod_ = 288 * (256 - timerBValue_);
+        timerBPeriod_ = 384 * (256 - timerBValue_);
         break;
       case 0x27: {
         ch3Mode_ = (v >> 6) & 3;
@@ -264,9 +264,9 @@ void YM2612::WriteReg(int part, int reg, uint8_t v) {
       ch.fnum = (ch.fnum & 0xFF) | ((v & 7) << 8);
       RefreshIncrements(ch);
       break;
-    case 0xA8: {  // ch3 special freqs (part 1, ch 3): ops 2,3,4
+    case 0xA8: {  // ch3 special freqs (part 1, ch 3)
       if (part != 0) break;
-      const int oi = (reg & 3) + 1;  // 0xA8->op2, A9->op3, AA->op4
+      const int oi = (reg & 3) == 0 ? 2 : (reg & 3) - 1;  // A8->op3, A9->op1, AA->op2
       if (oi <= 3) {
         ch_[2].fnum3[oi] = (ch_[2].fnum3[oi] & 0x700) | v;
         RefreshIncrements(ch_[2]);
@@ -274,7 +274,7 @@ void YM2612::WriteReg(int part, int reg, uint8_t v) {
       break;
     }
     case 0xAC: {
-      const int oi = (reg & 3) + 1;
+      const int oi = (reg & 3) == 0 ? 2 : (reg & 3) - 1;
       if (oi <= 3) {
         ch_[2].block3[oi] = (v >> 3) & 7;
         ch_[2].fnum3[oi] = (ch_[2].fnum3[oi] & 0xFF) | ((v & 7) << 8);
@@ -314,6 +314,7 @@ void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
       break;
     }
     case 1: {  // decay -> sustain level (or SSG cycle end)
+      if (op.dr == 0) break;  // rate 0 never progresses
       const int r = std::min(63, 2 * op.dr + rsOff);
       op.egFrac += t.egInc[r];
       const int add = static_cast<int>(op.egFrac);
@@ -340,6 +341,7 @@ void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
     }
     case 2: {  // sustain
       if (op.ssgEg & 8) break;  // SSG holds its pinned level
+      if (op.sr == 0) break;  // rate 0 never progresses
       const int r = std::min(63, 2 * op.sr + rsOff);
       op.egFrac += t.egInc[r];
       const int add = static_cast<int>(op.egFrac);
@@ -368,8 +370,8 @@ void YM2612::EgAdvance(Channel& ch, Operator& op, int keycode) {
 int32_t YM2612::OpOutput(Channel& ch, int opIdx, int32_t phaseMod) {
   Operator& op = ch.ops[opIdx];
   const bool special = (&ch == &ch_[2]) && ch3Mode_ != 0;
-  const int fnum = (special && opIdx > 0) ? ch.fnum3[opIdx] : ch.fnum;
-  const int block = (special && opIdx > 0) ? ch.block3[opIdx] : ch.block;
+  const int fnum = (special && opIdx < 3) ? ch.fnum3[opIdx] : ch.fnum;
+  const int block = (special && opIdx < 3) ? ch.block3[opIdx] : ch.block;
   const int keycode = KeycodeOf(block, fnum);
   EgAdvance(ch, op, keycode);
   // LFO pitch modulation scales the phase increment
@@ -391,8 +393,8 @@ int32_t YM2612::OpOutput(Channel& ch, int opIdx, int32_t phaseMod) {
   if (lfoOn_ && op.am && ch.ams) {
     const uint32_t lp = static_cast<uint32_t>(lfoPhase_);
     const int tri = lp < 0x80000000u
-                        ? static_cast<int>(lp >> 24)
-                        : 255 - static_cast<int>((lp - 0x80000000u) >> 24);
+                        ? static_cast<int>(lp >> 23)
+                        : 255 - static_cast<int>((lp - 0x80000000u) >> 23);
     att += (tri * kAmsDepth[ch.ams]) >> 8;
   }
   if (att > 2047) att = 2047;

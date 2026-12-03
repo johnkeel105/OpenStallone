@@ -8,8 +8,8 @@ TrigObs/TrigIt (TRIGGER.S) and the ROM tables.
 Each level has an ordered spawn list (trigger_tab) with a
 parallel data list (trigger_tab_dat). A def is
 {pal, typ, x, y, nrg, varia}; typ is the actor type
-(3 = scroll lock, 29 Qualen, 41 Chopper, 49 Strngboss,
-50 Kfuboss, 51 Boxboss, 52 Levchange). The list ends with
+(3 = scroll lock, 29 Qualen, 41 Chopper, 48 Strngboss,
+49 Kfuboss, 50 Boxboss, 51 Levchange). The list ends with
 pal/typ = -1/0xFF.
 
 ## The walk

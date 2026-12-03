@@ -25,7 +25,6 @@
 //
 // Usage:
 //   OpenStallone [rom.md] [--wide] [--ym-core=ymfm|cleanroom]
-//                [--audio-backend=openal|sdl]
 //                [--headless N [--dump f.bmp]]
 //
 // Controls (Genesis pad on the keyboard) load from
@@ -40,6 +39,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
+#include <optional>
 #include <cstdio>
 #include <filesystem>
 #include <cstring>
@@ -47,9 +47,6 @@
 #include <vector>
 
 #include "audio/gems_player.h"
-#ifdef OPENSTALLONE_HAVE_OPENAL
-#include "openal_out.h"
-#endif
 #include "game/clifhang_data.h"
 #include "game/enemies.h"
 #include "game/frmdat.h"
@@ -159,19 +156,6 @@ os::RomImage gRom;
 Blast16Renderer gFx;
 openstallone::audio::GemsPlayer gPlayer;
 SDL_AudioStream* gAudioStream = nullptr;
-// Playback backend (--audio-backend): OpenAL Soft is the
-// default when the build has it (John's call, 2026-12-02 —
-// the SDL stream layer is where this shell's dropout
-// history lived, P-28..P-42); the SDL stream remains one
-// flag away and is the automatic fallback when OpenAL is
-// absent or fails to start.
-enum class AudioBackend { OpenAl, Sdl };
-#ifdef OPENSTALLONE_HAVE_OPENAL
-AudioBackend gAudioBackend = AudioBackend::OpenAl;
-OpenAlOut gOpenAl;
-#else
-AudioBackend gAudioBackend = AudioBackend::Sdl;
-#endif
 int gAudioAcc = 0;  // fractional samples-per-frame accumulator
 SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
@@ -200,11 +184,11 @@ void AudioLog(const char* what) {
       return std::string(base) + "openstallone-audio.log";
     return std::string("openstallone-audio.log");
   }();
-  FILE* f = std::fopen(path.c_str(), "a");
+  static FILE* f = std::fopen(path.c_str(), "a");
   if (!f) return;
   std::fprintf(f, "frame %llu %s\n",
                static_cast<unsigned long long>(gPumpFrames), what);
-  std::fclose(f);
+  std::fflush(f);
 }
 
 // Rendered-audio level accumulators for the per-second log
@@ -250,7 +234,11 @@ struct TileDma {
   int dstTile;
   size_t bytes;
 };
-std::vector<TileDma> gDmaPlr, gDmaNme;
+std::vector<TileDma> gDmaPlr;
+// nme_anim programs one DMA slot per nme id (ob_stat2_a
+// & $f); dma_nme services only slots 0-4, one per frame
+// in slot order, last writer wins within a slot.
+std::optional<TileDma> gDmaNmeSlots[8];
 
 // Owned copies for ROM word data served to the game.
 std::vector<uint16_t> gWordPool;  // scratch for swapped words
@@ -317,6 +305,7 @@ void Present() {
     // scroll table values are negated into sampling offsets.
     // Passing them raw ran the story scroller backwards and
     // wrapped a duplicated sliver onto the title's left edge.
+    gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::Full);
     gFx.SetScroll(Plane::A, -static_cast<int16_t>(w.pixXCopy >> 16),
                   static_cast<int16_t>(w.pixYCopy >> 16));
     gFx.SetScroll(Plane::B, -static_cast<int16_t>(w.pixXCopy & 0xFFFF),
@@ -329,10 +318,15 @@ void Present() {
     // are negated here.
     // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
-    gFx.SetScroll(Plane::A, -static_cast<int16_t>(w.pixXCopy >> 16),
-                  static_cast<int16_t>(w.pixYCopy >> 16));
-    gFx.SetScroll(Plane::B, -static_cast<int16_t>(w.pixXCopy & 0xFFFF),
-                  static_cast<int16_t>(w.pixYCopy & 0xFFFF));
+    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16);
+    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF);
+    gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
+    gFx.SetScroll(Plane::B, hB, static_cast<int16_t>(w.pixYCopy & 0xFFFF));
+    // Game mode is per-line H-scroll, but the vblank DMA
+    // writes only lines 32-223 of the table; lines 0-31
+    // (behind the panel window) keep stale values.
+    gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::PerLine);
+    for (int y = 0; y < 224; ++y) gFx.SetLineScroll(y, hA, y < 32 ? 0 : hB);
   }
 
   // HUD window plane.
@@ -404,23 +398,6 @@ void ReopenAudioStream() {
   gWdLastQueued = 0;
   gWdStuck = 0;
   AudioLog("stream rebuild ok");
-}
-
-// Backend-neutral views of the playback device for the
-// frame pump: whether anything is live, and how many
-// frames sit queued on it.
-bool AudioDeviceLive() {
-#ifdef OPENSTALLONE_HAVE_OPENAL
-  if (gAudioBackend == AudioBackend::OpenAl) return gOpenAl.Ok();
-#endif
-  return gAudioStream != nullptr;
-}
-int AudioQueuedFrames() {
-#ifdef OPENSTALLONE_HAVE_OPENAL
-  if (gAudioBackend == AudioBackend::OpenAl)
-    return gOpenAl.QueuedFrames();
-#endif
-  return gAudioStream ? SDL_GetAudioStreamQueued(gAudioStream) / 4 : 0;
 }
 
 
@@ -695,16 +672,13 @@ void PumpFrame() {
     // advance the sound driver in real time; the queue
     // drains back to the target on its own.
     const bool soundOnTop = !gWorldPtr || gWorldPtr->soundOn;
-    if (!gHeadless && AudioDeviceLive() && soundOnTop) {
-      const int queued = AudioQueuedFrames();
-      if (queued < 1600) frames += 1600 - std::max(queued, 0);
+    if (!gHeadless && gAudioStream && soundOnTop) {
+      const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
+      if (queued < 2667) frames += 2667 - std::max(queued, 0);
     }
     // Retry a failed (re)open once a second: a transient
-    // device failure must not silence the session. (SDL
-    // backend only: an OpenAL start failure already fell
-    // back to SDL at startup.)
-    if (!gHeadless && gAudioBackend == AudioBackend::Sdl &&
-        !gAudioStream && (gPumpFrames % 60) == 0)
+    // device failure must not silence the session.
+    if (!gHeadless && !gAudioStream && (gPumpFrames % 60) == 0)
       ReopenAudioStream();
     static std::array<int16_t, 2 * 8192> buf;
     if (frames <= 8192) {
@@ -723,14 +697,13 @@ void PumpFrame() {
           std::snprintf(
               line, sizeof(line),
               "render rms=%.0f peak=%d sound=%d music=%d pending=%d "
-              "gate=%d fluff=%d wedge=%d",
+              "gate=%d fluff=%d",
               rms, gAudioPeak,
               gWorldPtr && gWorldPtr->soundOn ? 1 : 0,
               gWorldPtr ? static_cast<int>(gWorldPtr->lastMusic) : -99,
               gWorldPtr ? static_cast<int>(gWorldPtr->musicNumber) : -99,
               gWorldPtr ? static_cast<int>(gWorldPtr->segasonyFlg) : -1,
-              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1,
-              gPlayer.WedgeRecoveries());
+              gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1);
           AudioLog(line);
           gAudioSumSq = 0;
           gAudioSamples = 0;
@@ -775,24 +748,19 @@ void PumpFrame() {
             lastQueued = queued;
           } else if (queued <= halfSecond) {
             // Draining again after a clear: the device
-            // recovered, stand down.
-            stuckSamples = 0;
+            // recovered, stand down. Only a queue back
+            // near the target counts as recovered, so a
+            // partially-stalled device still rebuilds.
+            if (queued < 6400) stuckSamples = 0;
             lastQueued = queued;
           }
         }
       }
-#ifdef OPENSTALLONE_HAVE_OPENAL
-      if (gAudioBackend == AudioBackend::OpenAl &&
-          (gPumpFrames % 60) == 0)
-        gOpenAl.Housekeep();
-#endif
       // Options page sound toggle: render-and-discard keeps
       // the GEMS driver's state advancing exactly as when on.
       const bool soundOn = !gWorldPtr || gWorldPtr->soundOn;
       gRenderedFrames += frames;
-      bool fed = false;
-      if (soundOn && gAudioBackend == AudioBackend::Sdl &&
-          gAudioStream &&
+      if (soundOn && gAudioStream &&
           SDL_GetAudioStreamQueued(gAudioStream) <
               openstallone::audio::YM2612::kNativeRate * 4) {
         gQueuedFrames += frames;
@@ -801,55 +769,35 @@ void PumpFrame() {
           // The device stream died (device change, driver
           // reset): rebuild it so sound recovers instead of
           // staying silent for the rest of the session.
-          ReopenAudioStream();
+          // Throttled: a persistently failing Put must not
+          // reopen (and log) every frame.
+          static uint64_t lastReopenFrame = 0;
+          if (gPumpFrames - lastReopenFrame >= 60) {
+            lastReopenFrame = gPumpFrames;
+            ReopenAudioStream();
+          }
         }
-        fed = true;
+      } else {
+        gDiscardedFrames += frames;
       }
-#ifdef OPENSTALLONE_HAVE_OPENAL
-      else if (soundOn && gAudioBackend == AudioBackend::OpenAl &&
-               gOpenAl.Ok() &&
-               gOpenAl.QueuedFrames() <
-                   openstallone::audio::YM2612::kNativeRate * 4) {
-        if (gOpenAl.Feed(buf.data(), frames))
-          gQueuedFrames += frames;
-        fed = true;
-      }
-#endif
-      if (!fed) gDiscardedFrames += frames;
       if (gAudioLog && (gPumpFrames % 60) == 0) {
         char line[224];
-        if (gAudioBackend == AudioBackend::OpenAl) {
-          std::snprintf(line, sizeof(line),
-                        "state backend=openal queued=%d playing=%d "
-                        "rendered=%lld queuedframes=%lld discarded=%lld",
-                        AudioQueuedFrames(),
-#ifdef OPENSTALLONE_HAVE_OPENAL
-                        gOpenAl.Playing() ? 1 : 0,
-#else
-                        0,
-#endif
-                        static_cast<long long>(gRenderedFrames),
-                        static_cast<long long>(gQueuedFrames),
-                        static_cast<long long>(gDiscardedFrames));
-        } else {
-          std::snprintf(line, sizeof(line),
-                        "state queued=%d device=%u paused=%d "
-                        "rendered=%lld queuedframes=%lld discarded=%lld",
-                        gAudioStream
-                            ? SDL_GetAudioStreamQueued(gAudioStream)
-                            : -1,
-                        gAudioStream
-                            ? static_cast<unsigned>(
-                                  SDL_GetAudioStreamDevice(gAudioStream))
-                            : 0u,
-                        (gAudioStream &&
-                         SDL_AudioStreamDevicePaused(gAudioStream))
-                            ? 1
-                            : 0,
-                        static_cast<long long>(gRenderedFrames),
-                        static_cast<long long>(gQueuedFrames),
-                        static_cast<long long>(gDiscardedFrames));
-        }
+        std::snprintf(line, sizeof(line),
+                      "state queued=%d device=%u paused=%d "
+                      "rendered=%lld queuedframes=%lld discarded=%lld",
+                      gAudioStream ? SDL_GetAudioStreamQueued(gAudioStream)
+                                   : -1,
+                      gAudioStream
+                          ? static_cast<unsigned>(
+                                SDL_GetAudioStreamDevice(gAudioStream))
+                          : 0u,
+                      (gAudioStream &&
+                       SDL_AudioStreamDevicePaused(gAudioStream))
+                          ? 1
+                          : 0,
+                      static_cast<long long>(gRenderedFrames),
+                      static_cast<long long>(gQueuedFrames),
+                      static_cast<long long>(gDiscardedFrames));
         AudioLog(line);
         gRenderedFrames = 0;
         gQueuedFrames = 0;
@@ -894,6 +842,7 @@ bool LoadLevelPack(int level) {
   while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
     all.insert(all.end(), buf, buf + n);
   std::fclose(f);
+  LevelCache tmp;
   if (all.size() < 4 + 4 * 10 + 128 || std::memcmp(all.data(), "OSLV", 4))
     return false;
   auto u32 = [&](size_t off) {
@@ -903,9 +852,9 @@ bool LoadLevelPack(int level) {
            (static_cast<uint32_t>(all[off + 3]) << 24);
   };
   if (static_cast<int>(u32(8)) != level) return false;
-  std::vector<uint8_t>* blobs[6] = {&gLevel.patA, &gLevel.blkA,
-                                    &gLevel.mapA, &gLevel.patB,
-                                    &gLevel.blkB, &gLevel.mapB};
+  std::vector<uint8_t>* blobs[6] = {&tmp.patA, &tmp.blkA,
+                                    &tmp.mapA, &tmp.patB,
+                                    &tmp.blkB, &tmp.mapB};
   size_t off = 4 + 4 * 10;
   for (int i = 0; i < 6; ++i) {
     const uint32_t sz = u32(20 + 4 * i);
@@ -914,14 +863,14 @@ bool LoadLevelPack(int level) {
     off += sz;
   }
   if (off + 128 > all.size()) return false;
-  std::memcpy(gLevel.paletteBytes.data(), all.data() + off, 128);
+  std::memcpy(tmp.paletteBytes.data(), all.data() + off, 128);
   for (int i = 0; i < 64; ++i)
-    gLevel.palettes[i] = Swap16(&gLevel.paletteBytes[2 * i]);
+    tmp.palettes[i] = Swap16(&tmp.paletteBytes[2 * i]);
   off += 128;
   if (u32(4) >= 2 && off + 4 <= all.size()) {
     const uint32_t count = u32(off);
     off += 4;
-    if (off + count * 8 + count * 14 + 4 > all.size()) return false;
+    if (off + static_cast<size_t>(count) * 22 + 4 > all.size()) return false;
     // Stored terminators (pal == -1) are dropped: the walk
     // stops at the first one, stranding any spawn saved
     // after it. The final terminator is appended below.
@@ -936,7 +885,7 @@ bool LoadLevelPack(int level) {
       def.nrg = b[6];
       def.varia = b[7];
       if (def.pal == -1) { keep[i] = 0; continue; }
-      gLevel.spawn.defs.push_back(def);
+      tmp.spawn.defs.push_back(def);
     }
     off += count * 8;
     for (uint32_t i = 0; i < count; ++i) {
@@ -947,33 +896,34 @@ bool LoadLevelPack(int level) {
       dat.st2 = Swap16(b + 4); dat.ram = Swap16(b + 6);
       dat.tmp1 = b[8]; dat.tmp1a = b[9]; dat.tmp2 = b[10];
       dat.tmp2a = b[11]; dat.tmp3 = b[12]; dat.tmp3a = b[13];
-      gLevel.spawn.dats.push_back(dat);
+      tmp.spawn.dats.push_back(dat);
     }
     // The walk ends on the pal/typ == -1 terminator.
-    gLevel.spawn.defs.push_back(os::TriggerDef{-1, 0xff, 0, 0, 0, 0});
-    gLevel.spawn.dats.push_back(os::TriggerDat{});
+    tmp.spawn.defs.push_back(os::TriggerDef{-1, 0xff, 0, 0, 0, 0});
+    tmp.spawn.dats.push_back(os::TriggerDat{});
     off += count * 14;
     const uint32_t detSize = u32(off);
     off += 4;
     if (off + detSize > all.size()) return false;
-    gLevel.spawn.detectTab.assign(all.begin() + off,
+    tmp.spawn.detectTab.assign(all.begin() + off,
                                   all.begin() + off + detSize);
     off += detSize;
   }
-  gLevel.packDims = true;
-  gLevel.packWide = static_cast<int>(u32(12));
-  gLevel.packDeep = static_cast<int>(u32(16));
+  tmp.packDims = true;
+  tmp.packWide = static_cast<int>(u32(12));
+  tmp.packDeep = static_cast<int>(u32(16));
   if (u32(4) >= 3 && off + 4 + 12 + 2 <= all.size()) {
     auto i16 = [&](size_t o) {
       return static_cast<int16_t>(static_cast<uint16_t>(
           all[o] | (all[o + 1] << 8)));
     };
-    gLevel.packHasStart = u32(off) != 0;
+    tmp.packHasStart = u32(off) != 0;
     off += 4;
-    for (int i = 0; i < 6; ++i) gLevel.packStart[i] = i16(off + 2 * i);
+    for (int i = 0; i < 6; ++i) tmp.packStart[i] = i16(off + 2 * i);
     off += 12;
-    gLevel.packMusic = i16(off);
+    tmp.packMusic = i16(off);
   }
+  gLevel = tmp;  // commit only on full success
   std::printf("OpenStallone: level %d art override from %s\n", level,
               path);
   return true;
@@ -1049,7 +999,7 @@ void PlayMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music start %d", id);
   AudioLog(line);
-  gPlayer.StartMusic(id);
+  gPlayer.StartSong(id);
 }
 void StopSfx(int id) {
   char line[48];
@@ -1255,9 +1205,19 @@ void SetScrlB(EnemyWorld& w) {
   const int base = static_cast<int>(lv.patA.size() / 32);
   BuildPlane(gFx, Plane::B, art, 32, base);
 }
-void UploadAvalancheBg(EnemyWorld&) {
-  // The avalanche backdrop rides on the level's plane B
-  // charset, which SetCharsetB already uploaded.
+void UploadAvalancheBg(EnemyWorld& w) {
+  // set_avalanche (MAIN.S:1412): blit char12ba to the
+  // scroll-B charset base, then prnt_scrl_b with the
+  // avalanche blocks/map — plane B becomes the snow wall.
+  // The old no-op left the level background showing
+  // through where the avalanche should be.
+  LevelCache& lv = LoadLevel(w.levnum);
+  const std::span<const uint8_t> rom = gRom.Data();
+  const int base = static_cast<int>(lv.patA.size() / 32);
+  const LevelArt art{rom.subspan(0x45282, 0x2000),  // blit_vr length is words
+                     rom.subspan(0xc1c58, 0x260),
+                     rom.subspan(0xc1eb8, 0x400), lv.paletteBytes};
+  BuildPlane(gFx, Plane::B, art, 32, base);
 }
 void UploadAnimTile(EnemyWorld&, int, int) {
   // anim_chars is a dead feature in the shipped game
@@ -1330,7 +1290,16 @@ void DmaPlr(EnemyWorld& w) {
   FlushDma(gDmaPlr);
   w.animPlrFlag = 0;  // dma_plr clears anim_plr_flag (MAIN.S)
 }
-void DmaNme(EnemyWorld&) { FlushDma(gDmaNme); }
+void DmaNme(EnemyWorld&) {
+  for (int id = 0; id < 5; ++id) {
+    if (!gDmaNmeSlots[id]) continue;
+    const TileDma& d = *gDmaNmeSlots[id];
+    if (d.bytes != 0)
+      gFx.LoadTiles(static_cast<uint32_t>(d.dstTile), RomPtr(d.srcRom),
+                    d.bytes);
+    gDmaNmeSlots[id].reset();
+  }
+}
 
 // ---- frame.cpp hooks ----
 void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
@@ -1403,9 +1372,11 @@ void NmeAnim(EnemyWorld& w, int i, int frame) {
   const FrmInfo info = kNmeFrmdat[table][frame];
   const int wc = info.dims >> 8, dc = info.dims & 0xFF;
   if (wc == 0 || dc == 0) return;
-  gDmaNme.push_back(TileDma{kFrmspr[table] + info.tileOff * 32,
-                            w.ob.ram[i] >> 5,
-                            static_cast<size_t>(wc * dc * 32)});
+  const int id = w.ob.stat2[i] & 0xF;
+  if (id < 8)
+    gDmaNmeSlots[id] = TileDma{kFrmspr[table] + info.tileOff * 32,
+                               w.ob.ram[i] >> 5,
+                               static_cast<size_t>(wc * dc * 32)};
 }
 // plr_anim (GAME.S:4579): same for the player, from the
 // player art blob + the cumulative plr_frm_offs table.
@@ -1428,6 +1399,12 @@ void PlrAnim(EnemyWorld& w, int frame) {
   w.animPlrFlag = 0xff;  // st.b anim_plr_flag (GAME.S plr_anim)
 }
 void SetKynettePalette(EnemyWorld& w) {
+  // Spawn-time copy goes to game_palette (the fade
+  // source), not live CRAM (TRIGGER.S:167-175).
+  for (int i = 0; i < 16; ++i)
+    w.gamePalette[48 + i] = gRom.Read16(kAddrKynPal + 2 * i);
+}
+void SetKynettePaletteLive(EnemyWorld& w) {
   for (int i = 0; i < 16; ++i)
     w.pal1[48 + i] = gRom.Read16(kAddrKynPal + 2 * i);
 }
@@ -1647,20 +1624,6 @@ int main(int argc, char** argv) {
                      "OpenStallone: unknown --ym-core '%s' "
                      "(want ymfm or cleanroom); using ymfm\n",
                      v.c_str());
-    } else if (a.rfind("--audio-backend=", 0) == 0 ||
-               a == "--audio-backend") {
-      const std::string v = a == "--audio-backend"
-                                ? (i + 1 < argc ? argv[++i] : "")
-                                : a.substr(16);
-      if (v == "openal")
-        gAudioBackend = AudioBackend::OpenAl;
-      else if (v == "sdl")
-        gAudioBackend = AudioBackend::Sdl;
-      else
-        std::fprintf(stderr,
-                     "OpenStallone: unknown --audio-backend '%s' "
-                     "(want openal or sdl); keeping the default\n",
-                     v.c_str());
     } else if (a == "--headless" && i + 1 < argc) {
       gHeadless = true;
       headlessFrames = std::atoi(argv[++i]);
@@ -1703,6 +1666,7 @@ int main(int argc, char** argv) {
   // bounds at 18..232). The wide mode widens the view.
   cfg.displayWidth =
       wide ? daybreak::render::blast16::kWideWidth : 256;
+  cfg.strictSpriteLimits = true;  // H32: 256 sprite px/line
   gFx.Reset(cfg);
 
   if (!gHeadless) {
@@ -1740,52 +1704,22 @@ int main(int argc, char** argv) {
       return 1;
     }
     // Audio out: the player renders at the YM2612's native
-    // rate; the backend resamples to the device. Backend per
-    // --audio-backend (default openal when built in, else
-    // sdl). An OpenAL start failure falls back to the SDL
-    // stream — a bad device must never silence the session.
-    bool openAlLive = false;
-#ifdef OPENSTALLONE_HAVE_OPENAL
-    if (gAudioBackend == AudioBackend::OpenAl) {
-      if (gOpenAl.Start(openstallone::audio::YM2612::kNativeRate)) {
-        openAlLive = true;
-        std::printf("audio: playback backend openal (device: %s)\n",
-                    gOpenAl.DeviceName().c_str());
-        AudioLog("audio backend openal");
-      } else {
-        std::fprintf(stderr,
-                     "audio: OpenAL start failed (%s); falling "
-                     "back to the SDL stream\n",
-                     gOpenAl.Error().c_str());
-        AudioLog("openal start FAILED; falling back to sdl");
-        gAudioBackend = AudioBackend::Sdl;
-      }
-    }
-#else
-    if (gAudioBackend == AudioBackend::OpenAl) {
-      std::fprintf(stderr,
-                   "audio: this build has no OpenAL; using the "
-                   "SDL stream\n");
-      gAudioBackend = AudioBackend::Sdl;
-    }
-#endif
-    if (!openAlLive) {
-      SDL_AudioSpec spec{};
-      spec.format = SDL_AUDIO_S16;
-      spec.channels = 2;
-      spec.freq = openstallone::audio::YM2612::kNativeRate;
-      gAudioStream = SDL_OpenAudioDeviceStream(
-          SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-      if (gAudioStream) {
-        SDL_ResumeAudioStreamDevice(gAudioStream);
-        AudioLog("audio backend sdl");
-      } else {
-        char line[192];
-        std::snprintf(line, sizeof(line), "audio out unavailable: %s",
-                      SDL_GetError());
-        AudioLog(line);
-        std::fprintf(stderr, "%s\n", line);
-      }
+    // rate; SDL resamples to the device. Failure just means
+    // a silent window — the game still runs.
+    SDL_AudioSpec spec{};
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = 2;
+    spec.freq = openstallone::audio::YM2612::kNativeRate;
+    gAudioStream = SDL_OpenAudioDeviceStream(
+        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (gAudioStream) {
+      SDL_ResumeAudioStreamDevice(gAudioStream);
+    } else {
+      char line[192];
+      std::snprintf(line, sizeof(line), "audio out unavailable: %s",
+                    SDL_GetError());
+      AudioLog(line);
+      std::fprintf(stderr, "%s\n", line);
     }
   }
 
