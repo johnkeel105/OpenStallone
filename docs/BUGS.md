@@ -617,3 +617,14 @@ Strongman stand-window hits, the knife guy and first
 punching guy landing on their shadows after a KO,
 Escape backing out of menus and out of play, and the
 options labels.
+
+## P-51 — Story panel hides the lives readout (2026-12-04)
+
+Story mode has unlimited lives, so the panel no longer
+shows the X<digit> lives readout beside GABE (Tyler,
+2026-12-04): d_lives blanks the layout's X cell and the
+digit cell on Story when no gun is held. The ammo count
+still replaces the readout while a gun is held, and
+Normal/Easy keep the shipped lives display. Verified in
+a headless demo capture: the panel reads GABE with no
+X6. Tyler's box check still owed.

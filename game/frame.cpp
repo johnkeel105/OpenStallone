@@ -879,12 +879,20 @@ void CByte(EnemyWorld& w, int cell, int value, int skip) {
 }
 
 // d_lives (GAME.S:4297): with a gun, the panel shows the ammo count;
-// otherwise lives minus one (the life in play).
+// otherwise lives minus one (the life in play). Story has
+// unlimited lives, so its panel shows no X<digit> readout at
+// all — just GABE (Tyler, 2026-12-04): blank the layout's X
+// cell (49) and the digit cell (50) with the panel interior
+// tile the layout itself carries there.
 void DLives(EnemyWorld& w) {
   const int cell = (64 + 32) / 2;  // pan_dbase+64+32 -> cell 48
   if (w.gunAmmo != 0)
     CByte(w, cell, w.ammoCnt, 1);
-  else
+  else if (w.difficulty == 2) {
+    const uint16_t blank = static_cast<uint16_t>(0x400c + kPanOff + 0x8000);
+    PanelWrite(w, cell + 1, blank);
+    PanelWrite(w, cell + 2, blank);
+  } else
     CByte(w, cell, w.lives - 1, 2);
 }
 
