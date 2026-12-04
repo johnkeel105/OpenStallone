@@ -513,3 +513,25 @@ Ten confirmed mismatches; fixed:
   does program Timer A, for DAC pacing.)
 - NmeAnimater no longer reads a delay byte at the
   terminator index; spawncheck boss numbering fixed.
+
+## P-49 — GEMS wedge root cause: Z80 SBC/ADC Z flag (2026-12-04)
+
+Tyler's v1.01 report: music no longer stops, but slows
+when a rifleman shoots in level 1. Probe: song 1 plus
+sequence 63 (gun_d_s) wedged the driver on every shot
+(9 watchdog recoveries in 20 s; song alone 0) — each
+recovery restarts the music, heard as slowing. Traced
+to the DAC refill: at the final chunk the handler's
+SBC HL,BC (remaining 0x0100 - 0x80 = 0x0080) took the
+JR Z final-chunk path with L=0x80, producing copy
+length 0. Cause: our Z80 Adc16/Sbc16 built flags from
+Sz53(high byte), which sets Z when the high byte is 0
+regardless of the low byte; the 16-bit Z must come
+from the full result. Fixed by masking Z out of the
+Sz53 result in both. This was issue #2's emulation
+gap (sequence 47 wedged the same way). Verified:
+song 1 + sequence 63 and song 1 + sequence 47 both
+run 20 s with zero wedge recoveries; enemytest ALL
+PASS, romtest ok, audiotest NON-SILENT, 20,000-frame
+headless demo exit 0. The P-43 watchdog stays as a
+safety net.

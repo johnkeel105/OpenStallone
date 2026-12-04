@@ -202,7 +202,8 @@ uint16_t Z80::Adc16(uint16_t x, uint16_t y) {
   const int c = (f_ & kC) ? 1 : 0;
   const int res = x + y + c;
   const uint16_t r16 = static_cast<uint16_t>(res);
-  uint8_t nf = Sz53(static_cast<uint8_t>(r16 >> 8));
+  // Z comes from the full 16-bit result, not Sz53's high-byte test.
+  uint8_t nf = static_cast<uint8_t>(Sz53(static_cast<uint8_t>(r16 >> 8)) & ~kZ);
   if (r16 == 0) nf |= kZ;
   if (((x & 0xFFF) + (y & 0xFFF) + c) > 0xFFF) nf |= kH;
   if ((~(x ^ y) & (x ^ r16)) & 0x8000) nf |= kPV;
@@ -215,7 +216,7 @@ uint16_t Z80::Sbc16(uint16_t x, uint16_t y) {
   const int c = (f_ & kC) ? 1 : 0;
   const int res = x - y - c;
   const uint16_t r16 = static_cast<uint16_t>(res);
-  uint8_t nf = static_cast<uint8_t>(kN | Sz53(static_cast<uint8_t>(r16 >> 8)));
+  uint8_t nf = static_cast<uint8_t>(kN | (Sz53(static_cast<uint8_t>(r16 >> 8)) & ~kZ));
   if (r16 == 0) nf |= kZ;
   if (static_cast<int>(x & 0xFFF) - static_cast<int>(y & 0xFFF) - c < 0) nf |= kH;
   if (((x ^ y) & (x ^ r16)) & 0x8000) nf |= kPV;

@@ -75,6 +75,9 @@ class Z80 {
   uint16_t PC() const { return pc_; }
   uint16_t SP() const { return sp_; }
   uint8_t A() const { return a_; }
+  uint16_t BC() const { return static_cast<uint16_t>((b_ << 8) | c_); }
+  uint16_t DE() const { return static_cast<uint16_t>((d_ << 8) | e_); }
+  uint16_t HL() const { return static_cast<uint16_t>((h_ << 8) | l_); }
   bool Halted() const { return halted_; }
   bool InterruptsEnabled() const { return iff1_; }
 
