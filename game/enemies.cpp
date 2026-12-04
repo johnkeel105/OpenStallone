@@ -10771,6 +10771,13 @@ bool SubPNrg(EnemyWorld& w, int i) {
   const int blockFlag = d7 & 0xc0;
   d7 = static_cast<uint8_t>(d7 & 0x3f);
   w.nfFlg = 0;
+  // Avalanche head (ndt_15, idx 14): the original's 57 is
+  // max health (56) + 1 — contact kills outright. The
+  // port's Easy/Story health tiers (112/168) would let
+  // Gabe survive under the wall while it rolls on
+  // (Tyler, 2026-12-04: white screen, Gabe not dead), so
+  // the head stays lethal at every difficulty.
+  if (idx == 14) return SubPlrNrg(w, 255);
   if (w.levnum == 2) return SubPlrNrg(w, d7);
   if (!(w.gabeAction & kCbGabeBlock)) return SubPlrNrg(w, d7);
   if (!PFacing(w, i)) {

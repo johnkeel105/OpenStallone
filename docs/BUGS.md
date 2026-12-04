@@ -628,3 +628,27 @@ still replaces the readout while a gun is held, and
 Normal/Easy keep the shipped lives display. Verified in
 a headless demo capture: the panel reads GABE with no
 X6. Tyler's box check still owed.
+
+## P-52 — Avalanche head stays lethal on Easy/Story (2026-12-04)
+
+Tyler reported a white screen in the avalanche level:
+the avalanche kept going because Gabe was not dead.
+The avalanche head's damage is 57 in the original —
+max health (56) + 1, so contact kills outright and
+the death fade ends the run. The port's Easy/Story
+health tiers (112/168) let Gabe survive the hit, get
+up under the wall, and pace it with the camera, so
+the wall covered the screen and kept moving. The
+head hit (ndt_15) is lethal again at every
+difficulty; ordinary level-2 damage is unchanged.
+Probe: a Story-health (168) head hit kills, a normal
+6-damage hit does not. The avalanche's own stop
+(avaPos >= 0xc0, edge past the screen's right side)
+was already in place. Tyler's box check: let the
+avalanche catch Gabe on Story — he should die and
+the level restart instead of the white screen
+persisting. The left-side pixel gap Tyler reported
+the same day is not reproduced locally yet; camera,
+streaming and avalanche scroll all match the
+original, and captures show the wall filling the
+left edge.
