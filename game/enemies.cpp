@@ -3326,6 +3326,7 @@ void Nr22Avalanche(EnemyWorld& w, int i) {
     w.pixYB = static_cast<int16_t>(0xfff8);
     w.avaAx = 0;
     w.avaBx = 0;
+    w.avaSlowAcc = 0;
     SetSfx(w, 58);  // avalanche_s
     return;
   }
@@ -3348,6 +3349,25 @@ void Nr22Avalanche(EnemyWorld& w, int i) {
   const int spd = kAvalanchAi[HiByte(ob.tmp2[i])];
   w.avaSpeed = static_cast<uint8_t>(spd);
   if (spd == 0) return;
+  // Port (Tyler, 2026-12-04): the avalanche runs slower
+  // on Easy and Story. The script pace (spd 1 = a move
+  // every 3rd frame, 2 = every 2nd, 3 = 1, 4 = 2,
+  // 5 = 3 moves a frame) is scaled to 3/4 on Easy and
+  // 1/2 on Story through a fractional accumulator; the
+  // catch-up loop above still keeps the wall from
+  // falling behind the camera anchor. Normal keeps the
+  // original dispatch below untouched.
+  if (w.difficulty != 0) {
+    static constexpr int kRate24[6] = {0, 8, 12, 24, 48, 72};
+    const int rate = (spd >= 1 && spd <= 5) ? kRate24[spd] : 24;
+    w.avaSlowAcc = static_cast<int16_t>(
+        w.avaSlowAcc + (w.difficulty == 1 ? rate * 3 / 4 : rate / 2));
+    while (w.avaSlowAcc >= 24) {
+      w.avaSlowAcc = static_cast<int16_t>(w.avaSlowAcc - 24);
+      AvaMove(w, i);
+    }
+    return;
+  }
   if (spd == 1) {
     if (HiByte(ob.tmp3[i]) < 2) return;
     SetHiByte(ob.tmp3[i], 0);

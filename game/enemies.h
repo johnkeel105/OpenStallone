@@ -124,6 +124,7 @@ struct EnemyWorld {
   bool dnldAva = false;
   uint8_t avaSpeed = 0, bFxNum = 0;
   int16_t avaAx = 0, avaBx = 0, avaX = 0, avaY = 0, avaPos = 0;
+  int16_t avaSlowAcc = 0;  // port: Easy/Story avalanche pace accumulator
   uint16_t avaScrlB = 0;
   // Lift / player-carry state (GAME.S globals).
   bool plrFalldeath = false, disabLeftright = false;
