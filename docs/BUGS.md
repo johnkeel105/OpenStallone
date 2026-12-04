@@ -535,3 +535,85 @@ run 20 s with zero wedge recoveries; enemytest ALL
 PASS, romtest ok, audiotest NON-SILENT, 20,000-frame
 headless demo exit 0. The P-43 watchdog stays as a
 safety net.
+
+## P-50 — v1.03 tuning and hit-lockout fixes (2026-12-04)
+
+Tyler's v1.01/v1.02 reports and tuning calls:
+
+- Defaults: Story difficulty and skipped boot logos are
+  now the fresh-install defaults (a saved
+  openstallone.ini still wins). Story deaths no longer
+  spend a life, so Story never reaches game over by
+  deaths. Bullets do 16 damage (32 on Story); the
+  thrown knife keeps the shipped 8.
+- Gabe's shadow flicker now offsets relative to the
+  object instead of forcing the x low bit. The shipped
+  absolute-parity flicker blurs the dithered shadow
+  standing still but cancels at the 1px/frame walk
+  speed, leaving a moving checkerboard; the relative
+  offset keeps the flicker-blur while characters move
+  (Tyler, 2026-12-04). Probe: at 1px/frame the shadow
+  offset alternates 0/1 every frame.
+- The title screen sits at scroll 0 instead of the
+  front-end -4/-4 shift, so the 32-cell title art fills
+  the width and the right-edge black strip is gone.
+- Level Select now offers the seven main levels only
+  (Tyler, 2026-12-04), starting at each main level's
+  first segment with its intro (the first main level
+  keeps its two story screens), matching the campfire
+  arrival route. Mid-segment starts such as 1-2/1-3 are
+  no longer offered. The pick path also hardens pack
+  dims and ROM pointer bounds; sanitizer runs on the
+  retail ROM with no packs pick cleanly.
+- Cutscene pictures no longer repeat: the fluff picture
+  loader alternates its two word stores, so loading a
+  new picture cannot overwrite the saved old picture
+  that frame_print_old re-stamps during the crossfade.
+- The machine-gun man must step fully on-screen before
+  firing: the Uzi AI range band can sit past the
+  playfield edge, so he walks in first instead of
+  shooting from off-screen. This is a deliberate
+  deviation from the shipped AI, at Tyler's request.
+- Enemy sprite DMA now follows the sprite family the
+  *_anim routine selected (nme_handles), not only the
+  declared type, so hybrid families such as the
+  strongman upload the table their current frames use.
+- Hit lockout bug: nme_hitdn is a byte field, but both
+  hit paths wrote it as a word, leaving the byte at 0
+  and clearing the Hit bit next frame. A second hit
+  could interrupt a KO arc while ypos was above feet,
+  leaving the body floating above its shadow (Tyler's
+  knife-guy report), and hit reactions restarted
+  mid-animation. Both writes are byte writes now.
+  Verified by probe: a landed projectile and a landed
+  boss jab both leave HitDn at 0x40 with Hit set, a
+  second projectile during the lockout does no damage,
+  and the Knifeman2 KO arc finishes with ypos == feet.
+  The Strongman damage path itself probes clean: jabs
+  land in his stand window; charge invulnerability,
+  block, halved boss damage, and the 7-cell meter are
+  shipped behaviour.
+
+- Escape backs out one menu level instead of closing
+  the game (Tyler, 2026-12-04): in the front-end it
+  presses B (Options page 2 -> page 1 -> title, Level
+  Select -> title); during play it returns to the title
+  menu. The window close button still quits.
+- Options labels use the full words DIFFICULTY, SOUND,
+  FULLSCREEN and LOGOS (Tyler, 2026-12-04). The title
+  font carries only glyphs 0-39 (letters, digits, . * + ,)
+  — verified against the title chr — so labels carry no
+  colon or dash punctuation; the garbled dash tile in
+  the old segment Level Select is gone with the segment
+  display itself.
+
+Verified locally: enemytest ALL PASS, romtest ok,
+spawncheck OK (every boss and lock triggers),
+audiotest NON-SILENT. Tyler's box checks still owed:
+fresh defaults, Story deaths, bullet damage, moving
+shadow blur, title width, Level Select starts and
+intros, cutscene picture crossfades, Uzi stepping out,
+Strongman stand-window hits, the knife guy and first
+punching guy landing on their shadows after a KO,
+Escape backing out of menus and out of play, and the
+options labels.

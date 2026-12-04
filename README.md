@@ -21,7 +21,7 @@ Unzip, put your `Cliffhanger (USA).md` next to
 `OpenStallone.exe` (keep `SDL3.dll` beside it too), and run.
 
 Controls: Arrows/WASD move · Z = B · C = C · X = A ·
-Enter = Start · F = fullscreen · Esc = quit.
+Enter = Start · F = fullscreen · Esc = back / title menu.
 Add `--wide` for the 400px widescreen mode.
 
 ## Status

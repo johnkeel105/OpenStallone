@@ -214,7 +214,7 @@ void BootDefaults(EnemyWorld& w) {
   w.buttonA = 6;  // but_a
   w.buttonB = 4;  // but_b
   w.buttonC = 5;  // but_c
-  w.difficulty = 0;
+  w.difficulty = 2;  // port default: Story (Tyler, 2026-12-04)
   // skipper (MAIN.S:36-46) + begin (MAIN.S:48-55): the
   // music dispatch starts gated off (segasony_flg raised)
   // so the logos stay silent; the title routine clears
@@ -265,10 +265,27 @@ void StartGame(EnemyWorld& w) {
   }
   // .d2 (MAIN.S:98-105): the two story screens precede the
   // first level — fluff 0, then fluff 1. Demo mode skips them
-  // (.ack branches straight to .d1).
+  // (.ack branches straight to .d1). Port extension (Tyler,
+  // 2026-12-04): a Level Select start plays the intro of
+  // the main level it lands in — the same screen the
+  // campfire route shows on arrival (FluffDispatch's map),
+  // with the first main level keeping its two screens.
   if (!w.demoMode) {
-    FluffScreen(w, 0);
-    FluffScreen(w, 1);
+    const int start = w.cheatLevnum;
+    const int groupStart = start <= 2    ? 0
+                           : start == 3  ? 3
+                           : start <= 6  ? 4
+                           : start <= 10 ? 7
+                           : start == 11 ? 11
+                           : start <= 13 ? 12
+                                         : 14;
+    if (groupStart == 0) {
+      FluffScreen(w, 0);
+      FluffScreen(w, 1);
+    } else {
+      w.newLevel = static_cast<uint16_t>(groupStart);
+      FluffDispatch(w);
+    }
   }
 
   // .d1 setup.
@@ -1478,6 +1495,21 @@ MainFlow MainStep(EnemyWorld& w) {
 
 // The MAIN_LOOP dispatch on nmi_phase.
 MainFlow MainPhase(EnemyWorld& w) {
+  // Port (Tyler, 2026-12-04): Escape during play backs out
+  // to the title menu instead of closing the game — the
+  // demo-exit cleanup, then a full restart into Intro.
+  if (w.escapeToTitle) {
+    w.escapeToTitle = false;
+    w.skipLogos = 0xFF;
+    DarkFader(w);
+    KillSfx(w);
+    DemoFadeWait(w);
+    w.demoMode = false;
+    w.musicNumber = 0;
+    w.lastMusic = -1;
+    GemsStopAll(w);
+    return MainFlow::FullRestart;
+  }
   switch (w.nmiPhase) {
     case 0: return MainStep(w);
     case 1: WaitPhase(w); return MainFlow::Normal;

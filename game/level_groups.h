@@ -14,6 +14,9 @@ inline constexpr int kLevelMain[15] = {1, 1, 1, 2, 3, 3, 3, 4,
 // Sublevel number (1-based) within its main level.
 inline constexpr int kLevelSub[15] = {1, 2, 3, 1, 1, 2, 3, 1,
                                       2, 3, 4, 1, 1, 2, 1};
+// First internal levnum of each main level (the story
+// screen boundaries above).
+inline constexpr int kMainLevelStart[7] = {0, 3, 4, 7, 11, 12, 14};
 // Manual headings, shortened for small displays.
 inline constexpr const char* kMainLevelShort[7] = {
     "ESCAPE",       "SECOND CASE", "TRAVERS CABIN", "CHOPPER",

@@ -709,6 +709,7 @@ bool GetAbovBelo(const EnemyWorld& w, int i) {
 
 // ---- Riflemen ----
 void RflAnim(EnemyWorld& w, int i, const int16_t* anm) {
+  w.spriteSet = kSprRfl;
   w.curAnm = anm;
   Nme1Frame(w, i, anm);
 }
@@ -738,7 +739,10 @@ void RflFire(EnemyWorld& w, int i) {
     }
     break;
   }
-  if (w.curAnm != nullptr) NmeAnim(w, i, w.curAnm[1]);  // recoil
+  if (w.curAnm != nullptr) {
+    w.spriteSet = kSprRfl;
+    NmeAnim(w, i, w.curAnm[1]);  // recoil
+  }
   SetHiByte(ob.tmp3[i], 6);
   const int b = GetFreeOb(w);
   if (b < 0) return;
@@ -1216,6 +1220,25 @@ void UziAnim2(EnemyWorld& w, int i, const int16_t* anm) {
 }
 
 namespace {
+// Port rule (Tyler, 2026-12-04): the machine-gun man must
+// step on-screen before firing. Visibility uses the same
+// sprite geometry Frame() draws with (map-relative x, the
+// frame handle, and the renderer's -128 sprite bias), and
+// requires the whole sprite inside the 256px playfield.
+bool UziVisible(EnemyWorld& w, int i) {
+  int wc = 0, dc = 0;
+  if (!NmeFrmInfo(kFrmUzi, w.ob.frm[i], wc, dc)) return false;
+  int left = w.ob.xpos[i] - w.mapXP;
+  if (!HiBit(w.ob.stat[i], obstat::XFlip)) {
+    left -= w.ob.xoff[i];
+  } else {
+    const int d1 = static_cast<uint8_t>((wc << 3) - w.ob.xoff[i]);
+    left -= d1;
+    if (wc > 4) left += (wc - 4) * 8;
+  }
+  left -= 0x80;
+  return left >= 0 && left + (wc << 3) <= 256;
+}
 void UziClr(EnemyWorld& w, int i) {
   NmeClr(w, i);
   SetHiBit(w.ob.stat1[i], obstat1::Hit, false);
@@ -1270,7 +1293,8 @@ void UziHurt(EnemyWorld& w, int i) {
 }
 void UziFireC(EnemyWorld& w, int i) {
   UziAnim(w, i);
-  if (HiByte(w.ob.tmp7[i]) == 0 && LoByte(w.ob.tmp7[i]) == 4)
+  if (HiByte(w.ob.tmp7[i]) == 0 && LoByte(w.ob.tmp7[i]) == 4 &&
+      UziVisible(w, i))
     SetUziBullet(w, i);
   if (static_cast<int8_t>(LoByte(w.ob.tmp7[i])) >= 0) return;
   UziClr(w, i);
@@ -1320,6 +1344,23 @@ void UziStand(EnemyWorld& w, int i) {
   if (w.ob.frm[i] != 25) UziAnim2(w, i, kAnim_uzi_stnd_anm);
   MakeFace(w, i);
   NmeDetEndD0(w, i);
+}
+void UziStepOutC(EnemyWorld& w, int i) {
+  if (UziVisible(w, i)) {
+    UziClr(w, i);
+    return;
+  }
+  NmeRecord& rec = NmeDataFor(w, i);
+  if (rec.Byte(nme_rec::kWalkS) == 0) {
+    rec.SetByte(nme_rec::kWalkS, 0xff);
+    SetNmeAnim2(w, i, kAnim_uzi_walk_anm, kAnimDel_uzi_walk_del);
+  }
+  const int wspd = static_cast<int16_t>(rec.Word(nme_rec::kKfuWspd));
+  if (KfuXmove(w, i, wspd > 0 ? wspd : 1)) {
+    UziClr(w, i);  // blocked by terrain/screen bound: back to AI
+    return;
+  }
+  UziAnim(w, i);
 }
 }  // namespace
 
@@ -1408,6 +1449,7 @@ void Nr19Uziman(EnemyWorld& w, int i) {
     case 4: UziDeadC(w, i); return;
     case 5:
     case 6: UziDrawAwayC(w, i); return;
+    case 7: UziStepOutC(w, i); return;  // port: step on-screen
     default: break;
   }
   // s_uzi_ai
@@ -1454,6 +1496,14 @@ void Nr19Uziman(EnemyWorld& w, int i) {
   }
   rec.SetByte(nme_rec::kAttking, 0xff);
   if ((w.nmeJoy >> kJoyButA) & 1) {
+    if (!UziVisible(w, i)) {
+      // Step out toward the player instead of firing from
+      // off-screen; the AI range edge can sit past the
+      // playfield edge, so walk-to alone would stop short.
+      SetLoByte(ob.tmp1[i], 7);
+      UziStepOutC(w, i);
+      return;
+    }
     SetUziFire(w, i);
     return;
   }
@@ -10686,8 +10736,9 @@ bool SubNmeNrg(EnemyWorld& w, int i) {
   return Dnrg(w, i, dmg);
 }
 
-// sub_nme_nrg1 (DETECT.S): fixed-damage entry (projectiles
-// pass 8) — straight into dnrg, no blocked test.
+// sub_nme_nrg1 (DETECT.S): fixed-damage entry — straight
+// into dnrg, no blocked test. (The shipped projectiles
+// pass 8; the port's bullet tuning passes more.)
 bool SubNmeNrg1(EnemyWorld& w, int i, int dmg) {
   return Dnrg(w, i, dmg);
 }
@@ -10939,7 +10990,7 @@ void Plr2NmeHit(EnemyWorld& w) {
     ob.tmp4[s] = static_cast<uint16_t>(
         (ob.tmp4[s] & 0xff00) | 4);  // ob_tmp4a = 4
     NmeRecord& rec = NmeDataFor(w, s);
-    rec.SetWord(nme_rec::kHitDn, kNmeHitClr);
+    rec.SetByte(nme_rec::kHitDn, kNmeHitClr);
     SetHiBit(ob.stat1[s], obstat1::Hit, true);
     if (SubNmeNrg(w, s))
       SetHiBit(ob.stat[s], obstat::Ouch, true);
@@ -11091,7 +11142,7 @@ void Nme2PlrHit(EnemyWorld& w) {
 // (bullet1, knife) against every enemy. Each live projectile
 // becomes the "player" of a nested test (tstit): its body
 // box and feet-z band go into the p_* scratch, and the first
-// enemy it meets takes a fixed 8 damage via sub_nme_nrg1
+// enemy it meets takes projectile damage via sub_nme_nrg1
 // (whose result the source ignores — the ouch is set
 // regardless), after which the projectile is consumed.
 void Prj2NmeHit(EnemyWorld& w) {
@@ -11156,9 +11207,16 @@ void Prj2NmeHit(EnemyWorld& w) {
       ob.tmp4[s] = static_cast<uint16_t>(
           (ob.tmp4[s] & 0xff00) | 4);  // ob_tmp4a = 4
       NmeRecord& rec = NmeDataFor(w, s);
-      rec.SetWord(nme_rec::kHitDn, kNmeHitClr);
+      rec.SetByte(nme_rec::kHitDn, kNmeHitClr);
       SetHiBit(ob.stat1[s], obstat1::Hit, true);
-      SubNmeNrg1(w, s, 8);  // result ignored, as shipped
+      // Port tuning (Tyler, 2026-12-04): the gun's limited ammo
+      // should count — bullets do 16 (double the shipped 8), and
+      // 32 on Story. The thrown knife keeps the shipped 8.
+      const int prjDmg =
+          jtype == static_cast<uint8_t>(ActorType::Bullet1)
+              ? (w.difficulty == 2 ? 32 : 16)
+              : 8;
+      SubNmeNrg1(w, s, prjDmg);  // result ignored, as shipped
       SetLoBit(ob.stat[s], obstat_a::XHit, !WhichSide(w, s));
       SetHiBit(ob.stat[s], obstat::Ouch, true);
       ob.stat[j] = 0;
@@ -11274,7 +11332,10 @@ void FillUndGridAt(EnemyWorld& w, int x, int y) {
 // it and then return their own tas result. max_lives is 0, so the
 // lives decrement is assembled in.
 void DeadFin(EnemyWorld& w) {
-  w.lives = static_cast<uint8_t>(w.lives - 1);
+  // Story difficulty: unlimited lives (Tyler, 2026-12-04) — the
+  // life is never spent, so game over never arrives by deaths.
+  if (w.difficulty != 2)
+    w.lives = static_cast<uint8_t>(w.lives - 1);
   w.nmiPhase = (w.lives == 0) ? 4 : 3;  // 4 = game over, 3 = lose life
   DarkFader(w);
 }
@@ -12897,7 +12958,7 @@ void Shadows(EnemyWorld& w) {
 // b_stat starts at $51 (bon | flown | set). The position
 // is the object's feet/x centred by the signed tmp8
 // offsets (spawn data, planted by set_shadow: high byte
-// = y, low byte = x), with the x LSB flickering every
+// = y, low byte = x), with a 1px flicker offset every
 // frame (the btmp1 high byte toggles). The shadow is
 // then hidden (bnull) unless the map cell under it
 // (+$24, -4, via gundob) is one of the ground/water
@@ -12917,13 +12978,17 @@ void ShadControl(EnemyWorld& w, int i) {
       ob.feet[i] + static_cast<int8_t>(HiByte(ob.tmp8[i])));
   bob.xpos[i] = static_cast<int16_t>(
       ob.xpos[i] + static_cast<int8_t>(LoByte(ob.tmp8[i])));
-  // Flicker: toggle b_tmp1's high byte; the result steers
-  // b_xpos's low bit.
+  // Flicker: toggle b_tmp1's high byte and offset the
+  // shadow by it. The shipped code forces b_xpos's low
+  // bit to the toggle (eor.b #1,b_tmp1), which blurs the
+  // dithered shadow when standing still but cancels out
+  // at the 1px/frame walk speed — the shadow then reads
+  // as a moving checkerboard (Tyler, 2026-12-04).
+  // Offsetting relative to the object keeps the
+  // flicker-blur while characters move.
   bob.tmp1[i] = static_cast<uint16_t>(bob.tmp1[i] ^ 0x0100);
   if ((bob.tmp1[i] >> 8) != 0)
-    bob.xpos[i] = static_cast<int16_t>(bob.xpos[i] | 1);
-  else
-    bob.xpos[i] = static_cast<int16_t>(bob.xpos[i] & ~1);
+    bob.xpos[i] = static_cast<int16_t>(bob.xpos[i] + 1);
   const int attr = Gundob(w, bob.xpos[i] + 0x24, bob.ypos[i] - 4);
   switch (attr) {
     case kAttrSpecial1:   // special_1
