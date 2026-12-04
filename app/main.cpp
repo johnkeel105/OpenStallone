@@ -29,7 +29,7 @@
 //                [--headless N [--dump f.bmp]]
 //
 // Controls (Genesis pad on the keyboard) load from
-// controls.txt beside the executable; defaults:
+// openstallone.ini beside the executable; defaults:
 //   Arrows/WASD d-pad  X = A  Z = B  C = C
 //   Enter Start  Esc back/menu  F fullscreen
 
@@ -472,12 +472,15 @@ int AudioQueuedFrames() {
 }
 
 
-// Keyboard controls, loaded from controls.txt beside the
-// executable (or the working directory). Format: one
-// "name = Key, Key" line per action; # starts a comment.
-// Key names are SDL scancode names (Up, W, Z, Return,
-// Space, F11, Escape...). Missing file or lines keep the
-// engine defaults.
+// Keyboard controls, loaded from the [controls] section
+// of openstallone.ini beside the executable (or the
+// working directory) — one settings file for options and
+// controls (Tyler, 2026-12-04). A legacy controls.txt is
+// still read when the ini carries no control lines.
+// Format: one "name = Key, Key" line per action; # starts
+// a comment. Key names are SDL scancode names (Up, W, Z,
+// Return, Space, F11, Escape...). Missing file or lines
+// keep the engine defaults.
 struct Controls {
   std::vector<SDL_Scancode> up{SDL_SCANCODE_UP, SDL_SCANCODE_W};
   std::vector<SDL_Scancode> down{SDL_SCANCODE_DOWN, SDL_SCANCODE_S};
@@ -499,24 +502,22 @@ std::string Trim(const std::string& v) {
   return v.substr(b, e - b + 1);
 }
 
-void LoadControls() {
-  std::string path;
-  if (std::filesystem::exists("controls.txt")) {
-    path = "controls.txt";
-  } else if (const char* base = SDL_GetBasePath()) {
-    path = std::string(base) + "controls.txt";
-  }
+std::string SettingsPath(bool forWrite);  // defined below
+
+std::string ReadTextFile(const std::string& path) {
   std::string text;
-  if (!path.empty()) {
-    if (FILE* f = std::fopen(path.c_str(), "rb")) {
-      char buf[4096];
-      size_t n;
-      while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
-        text.append(buf, n);
-      std::fclose(f);
-    }
+  if (FILE* f = std::fopen(path.c_str(), "rb")) {
+    char buf[4096];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
+      text.append(buf, n);
+    std::fclose(f);
   }
-  if (text.empty()) return;  // no file: engine defaults
+  return text;
+}
+
+bool ParseControls(const std::string& text) {
+  bool found = false;
   size_t pos = 0;
   while (pos < text.size()) {
     const size_t nl = text.find('\n', pos);
@@ -537,7 +538,7 @@ void LoadControls() {
     else if (name == "c") target = &gControls.c;
     else if (name == "start") target = &gControls.start;
     else if (name == "fullscreen") target = &gControls.fullscreen;
-    else if (name == "quit") target = &gControls.quit;
+    else if (name == "quit" || name == "back") target = &gControls.quit;
     if (!target) continue;
     std::vector<SDL_Scancode> keys;
     const std::string rest = line.substr(eq + 1);
@@ -552,15 +553,32 @@ void LoadControls() {
       const SDL_Scancode sc = SDL_GetScancodeFromName(keyName.c_str());
       if (sc != SDL_SCANCODE_UNKNOWN) keys.push_back(sc);
     }
-    if (!keys.empty()) *target = keys;
+    if (!keys.empty()) {
+      *target = keys;
+      found = true;
+    }
   }
+  return found;
 }
 
-// Options persistence: the options page values (difficulty,
-// sound, fullscreen, skip-logos) save to openstallone.ini
-// beside the executable (working directory first, like
-// controls.txt) and reload on the next launch. Saved the
-// moment a value changes, so quitting mid-menu keeps them.
+void LoadControls() {
+  if (ParseControls(ReadTextFile(SettingsPath(false)))) return;
+  // Legacy fallback: a controls.txt from before the merge.
+  std::string path;
+  if (std::filesystem::exists("controls.txt")) {
+    path = "controls.txt";
+  } else if (const char* base = SDL_GetBasePath()) {
+    path = std::string(base) + "controls.txt";
+  }
+  if (!path.empty()) ParseControls(ReadTextFile(path));
+}
+
+// Settings persistence: the options page values
+// (difficulty, sound, fullscreen, skip-logos) and the
+// keyboard controls share openstallone.ini beside the
+// executable (working directory first) and reload on the
+// next launch. Saved the moment a value changes, so
+// quitting mid-menu keeps them.
 std::string SettingsPath(bool /*forWrite*/) {
   // One resolved path for read and write: an existing
   // working-directory ini wins for both.
@@ -584,11 +602,34 @@ void SaveSettings() {
   const EnemyWorld& w = *gWorldPtr;
   const std::string path = SettingsPath(true);
   if (FILE* f = std::fopen(path.c_str(), "wb")) {
-    std::fprintf(f, "# OpenStallone options\n");
+    std::fprintf(f, "# OpenStallone settings\n");
+    std::fprintf(f, "[options]\n");
     std::fprintf(f, "difficulty=%d\n", static_cast<int>(w.difficulty));
     std::fprintf(f, "sound=%d\n", w.soundOn ? 1 : 0);
     std::fprintf(f, "fullscreen=%d\n", w.fullscreenOpt ? 1 : 0);
     std::fprintf(f, "skip_logos=%d\n", w.skipLogosOpt ? 1 : 0);
+    std::fprintf(f, "\n[controls]\n");
+    auto writeKeys = [&](const char* name,
+                         const std::vector<SDL_Scancode>& keys) {
+      std::fprintf(f, "%s = ", name);
+      bool first = true;
+      for (SDL_Scancode sc : keys) {
+        std::fprintf(f, "%s%s", first ? "" : ", ",
+                     SDL_GetScancodeName(sc));
+        first = false;
+      }
+      std::fprintf(f, "\n");
+    };
+    writeKeys("up", gControls.up);
+    writeKeys("down", gControls.down);
+    writeKeys("left", gControls.left);
+    writeKeys("right", gControls.right);
+    writeKeys("a", gControls.a);
+    writeKeys("b", gControls.b);
+    writeKeys("c", gControls.c);
+    writeKeys("start", gControls.start);
+    writeKeys("fullscreen", gControls.fullscreen);
+    writeKeys("back", gControls.quit);
     std::fclose(f);
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,

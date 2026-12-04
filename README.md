@@ -22,7 +22,8 @@ Unzip, put your `Cliffhanger (USA).md` next to
 
 Controls: Arrows/WASD move · Z = B · C = C · X = A ·
 Enter = Start · F = fullscreen · Esc = back / title menu.
-Add `--wide` for the 400px widescreen mode.
+Options and key remapping share `openstallone.ini` beside
+the exe. Add `--wide` for the 400px widescreen mode.
 
 ## Status
 
