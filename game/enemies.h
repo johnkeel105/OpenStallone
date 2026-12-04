@@ -418,10 +418,14 @@ struct EnemyWorld {
   uint8_t difficulty = 0;    // difficulty (options byte)
   bool soundOn = true;       // port options page: sound on/off
   bool fullscreenOpt = false;  // port options page: fullscreen
-  bool skipLogosOpt = false;   // port options page: skip boot logos
+  bool skipLogosOpt = true;    // port options page: skip boot logos (default on, Tyler 2026-12-04)
   bool forceDemo = false;    // port test hook: --demo
                              // (no original counterpart; the
                              // shell silences output when off)
+  bool escapeToTitle = false;  // port: Escape in game returns
+                               // to the title menu (Tyler,
+                               // 2026-12-04); shell-set,
+                               // MainPhase consumes it
   uint8_t continues = 0;     // continues
   int16_t cheatLevnum = 0;   // cheat_levnum (start level)
   bool demoMode = false;     // demo_mode

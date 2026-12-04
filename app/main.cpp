@@ -31,7 +31,7 @@
 // Controls (Genesis pad on the keyboard) load from
 // controls.txt beside the executable; defaults:
 //   Arrows/WASD d-pad  X = A  Z = B  C = C
-//   Enter Start  Esc quit  F fullscreen
+//   Enter Start  Esc back/menu  F fullscreen
 
 #include <SDL3/SDL.h>
 
@@ -94,6 +94,33 @@ int NmeFrmTableFor(int declaredType) {
     case ActorType::Strngboss: return os::kFrmStr;
     case ActorType::Kfuboss: return os::kFrmKfu;
     case ActorType::Boxboss: return os::kFrmBox;
+    default: return -1;
+  }
+}
+
+// The *_anim routines select the sprite family (nme_handles
+// in the source) immediately before nme_anim runs. Hybrid
+// families (the strongman walks on str frames while its
+// declared type is still rockman for one tick) need that
+// selection, not the declared type, to pick the DMA table.
+int NmeFrmTableForSpriteSet(int spriteSet) {
+  switch (spriteSet) {
+    case os::kSprRfl: return os::kFrmRfl;
+    case os::kSprUzi: return os::kFrmUzi;
+    case os::kSprKfu: return os::kFrmKfu;
+    case os::kSprKnf: return os::kFrmKnf;
+    case os::kSprExp: return os::kFrmExp;
+    case os::kSprDyn: return os::kFrmDyn;
+    case os::kSprRok: return os::kFrmRok;
+    case os::kSprCmp: return os::kFrmCmp;
+    case os::kSprLog: return os::kFrmLog;
+    case os::kSprBat: return os::kFrmBat;
+    case os::kSprStr: return os::kFrmStr;
+    case os::kSprBox: return os::kFrmBox;
+    case os::kSprJud: return os::kFrmJud;
+    case os::kSprQua: return os::kFrmQua;
+    case os::kSprTra: return os::kFrmTra;
+    case os::kSprRot: return os::kFrmRot;
     default: return -1;
   }
 }
@@ -186,6 +213,7 @@ int gCaptureEvery = 0;
 
 bool gTrace = false;
 bool gQuit = false;
+bool gBackPress = false;  // Escape in the front-end: one B press
 uint64_t gPumpFrames = 0;      // frames pumped (script clock)
 // Diagnostic audio log (--audio-log): one line per event
 // in openstallone-audio.log beside the executable's
@@ -262,6 +290,11 @@ std::vector<uint16_t> gWordPool;  // scratch for swapped words
 std::array<std::string, 17> gTextStore;
 std::string gCreditStore;
 std::vector<uint16_t> gBlockStore, gPalStore, gPicStore, gTabStore;
+// Fluff pictures alternate between gPicStore and gTabStore:
+// message_scroll saves frame_pnt as o_frame_pnt before
+// loading the next picture, so the new load must not
+// overwrite the store the old picture points into.
+int gPicStoreNext = 0;  // 0 = gPicStore next, 1 = gTabStore
 std::vector<uint8_t> gDemoStore;
 
 const uint8_t* RomPtr(uint32_t addr) { return gRom.Data().data() + addr; }
@@ -274,14 +307,18 @@ uint16_t Swap16(const uint8_t* p) {
 // host-order storage and return a pointer to them.
 const uint16_t* RomWords(uint32_t addr, size_t count,
                          std::vector<uint16_t>& store) {
-  store.resize(count);
+  store.assign(count, 0);
+  if (addr >= gRom.Data().size()) return store.data();
+  const size_t availWords = (gRom.Data().size() - addr) / 2;
+  const size_t n = std::min(count, availWords);
   const uint8_t* p = RomPtr(addr);
-  for (size_t i = 0; i < count; ++i) store[i] = Swap16(p + 2 * i);
+  for (size_t i = 0; i < n; ++i) store[i] = Swap16(p + 2 * i);
   return store.data();
 }
 
 // SWD-decompress the ROM blob at `addr` (self-terminating).
 std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
+  if (addr >= gRom.Data().size()) return {};
   std::vector<uint8_t> out(cap);
   const size_t avail = gRom.Data().size() - addr;
   const int n = os::DecompressSwd(RomPtr(addr), avail, out.data(), out.size());
@@ -641,8 +678,19 @@ void PollInput() {
       AudioLog(line);
     }
     if (ev.type == SDL_EVENT_KEY_DOWN &&
-        AnyPressed(ev.key.scancode, gControls.quit))
-      gQuit = true;
+        AnyPressed(ev.key.scancode, gControls.quit)) {
+      // Escape backs out one menu level instead of closing
+      // the game (Tyler, 2026-12-04): in the front-end it
+      // presses B (Options page -> title, Level Select ->
+      // title); in play it returns to the title menu. The
+      // window close button still quits.
+      if (gWorldPtr && gWorldPtr->fluffFlag != 0)
+        gBackPress = true;
+      else if (gWorldPtr)
+        gWorldPtr->escapeToTitle = true;
+      else
+        gQuit = true;
+    }
     if (ev.type == SDL_EVENT_KEY_DOWN &&
         AnyPressed(ev.key.scancode, gControls.fullscreen)) {
       if (gWorldPtr) gWorldPtr->fullscreenOpt = !gWorldPtr->fullscreenOpt;
@@ -664,6 +712,10 @@ void PollInput() {
   if (AnyDown(keys, gControls.c)) bits |= 0x20;
   if (AnyDown(keys, gControls.a)) bits |= 0x40;
   if (AnyDown(keys, gControls.start)) bits |= 0x80;
+  if (gBackPress) {  // Escape in the front-end = B (back)
+    bits |= 0x10;
+    gBackPress = false;
+  }
   gPadBits[0] = bits;
   gPadBits[1] = 0;
 }
@@ -983,6 +1035,9 @@ bool LoadLevelPack(int level) {
   tmp.packDims = true;
   tmp.packWide = static_cast<int>(u32(12));
   tmp.packDeep = static_cast<int>(u32(16));
+  if (tmp.packWide <= 0 || tmp.packWide > 1024 ||
+      tmp.packDeep <= 0 || tmp.packDeep > 1024 || tmp.mapA.empty())
+    return false;
   if (u32(4) >= 3 && off + 4 + 12 + 2 <= all.size()) {
     auto i16 = [&](size_t o) {
       return static_cast<int16_t>(static_cast<uint16_t>(
@@ -1009,6 +1064,7 @@ LevelCache& LoadLevel(int level) {
   const os::LevelVectors v = os::ReadLevelVectors(gRom, level);
   auto unpack = [](uint32_t addr) {
     std::vector<uint8_t> out;
+    if (addr >= gRom.Data().size()) return out;
     // Packed size = distance to the next asset is unknown;
     // SWD self-terminates, so feed it the ROM tail.
     out.resize(0x40000);
@@ -1028,7 +1084,8 @@ LevelCache& LoadLevel(int level) {
     const uint32_t palAddr = gRom.Read32(kAddrPalVector + 4 * level);
     for (int i = 0; i < 64; ++i)
       gLevel.palettes[i] = gRom.Read16(palAddr + 2 * i);
-    std::memcpy(gLevel.paletteBytes.data(), RomPtr(palAddr), 128);
+    if (palAddr + 128 <= gRom.Data().size())
+      std::memcpy(gLevel.paletteBytes.data(), RomPtr(palAddr), 128);
   }
   // map_buff is 39,424 cleared bytes in the original; pad so
   // edge/detect reads past the map return 0.
@@ -1171,7 +1228,7 @@ uint8_t PadReadRaw(EnemyWorld&, int port) {
   PollInput();
   return gPadBits[port & 1];
 }
-void WaitFrame(EnemyWorld&) { PumpFrame(); }
+void WaitFrame(EnemyWorld& w) { PumpFrame(); }
 bool FrameDelay(EnemyWorld& w, int frames) {
   // frame_delay (MAIN.S): dbra runs frames+1 waits and
   // exits the frame Start is pressed. Tests joy1, which
@@ -1325,6 +1382,7 @@ void DnldDynaLevel(EnemyWorld& w) {
     // dat table: 4-byte records until a negative word.
     for (int r = 0; r < 64; ++r) {
       const uint32_t a = datPtrs[s] + 4 * r;
+      if (a + 4 > gRom.Data().size()) break;
       if (static_cast<int16_t>(gRom.Read16(a)) < 0) break;
       for (int b = 0; b < 4; ++b) lv.dynDatStore.push_back(gRom.Data()[a + b]);
     }
@@ -1428,7 +1486,8 @@ void UploadDynTiles(EnemyWorld&, int firstTile, const uint8_t* data,
 // art blob into the object's VRAM slot (obram >> 5).
 void NmeAnim(EnemyWorld& w, int i, int frame) {
   w.ob.frm[i] = static_cast<int16_t>(frame);
-  const int table = ::NmeFrmTableFor(w.ob.types[i]);
+  int table = ::NmeFrmTableForSpriteSet(w.spriteSet);
+  if (table < 0) table = ::NmeFrmTableFor(w.ob.types[i]);
   // nme_anim's tail (GAME.S): every call copies the frame's
   // handle pair into ob_xoff/ob_yoff, even for static objects.
   if (table >= 0 && table < 16 && frame >= 0 &&
@@ -1590,7 +1649,9 @@ uint16_t FluffFontTile(EnemyWorld&, int glyph, bool bottomHalf) {
 }
 const uint16_t* FluffPictureData(EnemyWorld&, uint32_t romAddress) {
   if (romAddress == 0 || romAddress >= gRom.Data().size()) return nullptr;
-  return RomWords(romAddress, 4096, gPicStore);
+  std::vector<uint16_t>& store = gPicStoreNext == 0 ? gPicStore : gTabStore;
+  gPicStoreNext ^= 1;
+  return RomWords(romAddress, 4096, store);
 }
 void FluffLoadTables(EnemyWorld& w, int fluffNumber) {
   if (fluffNumber < 0 || fluffNumber > 15) return;
@@ -1598,6 +1659,7 @@ void FluffLoadTables(EnemyWorld& w, int fluffNumber) {
   w.frameChrSet = static_cast<int>(gRom.Read32(kAddrFChr + 4 * fluffNumber));
   const uint32_t pic = gRom.Read32(kAddrFPnts + 4 * fluffNumber);
   w.framePnt = RomWords(pic, 4096, gTabStore);
+  gPicStoreNext = 0;  // first picture record loads into gPicStore
   const uint32_t xy = kAddrFXy + 4 * fluffNumber;
   w.frameX = static_cast<int16_t>(gRom.Read16(xy));
   w.frameY = static_cast<int16_t>(gRom.Read16(xy + 2));

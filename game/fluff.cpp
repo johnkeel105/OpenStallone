@@ -355,7 +355,7 @@ void PrntOptionsLine(EnemyWorld& w) {
 
 void ClearMenuRow(EnemyWorld& w, int row) {
   Printer(w, row, 9, static_cast<uint16_t>(kTitOffset + kCp2),
-          "                ");
+          "                    ");
 }
 
 void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
@@ -365,21 +365,26 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
   };
   if (optPage == 1) {
     Printer(w, 14, 9, base(0),
-            w.fullscreenOpt ? "   FULL ON      " : "   FULL OFF     ");
+            w.fullscreenOpt ? "   FULLSCREEN ON    "
+                            : "   FULLSCREEN OFF   ");
     Printer(w, 16, 9, base(1),
-            w.skipLogosOpt ? "   LOGOS SKIP   " : "   LOGOS SHOW   ");
-    Printer(w, 18, 9, base(2), "   BACK         ");
+            w.skipLogosOpt ? "   LOGOS SKIP       "
+                           : "   LOGOS SHOW       ");
+    Printer(w, 18, 9, base(2), "   BACK             ");
     return;
   }
   // Padded to the row width: Printer writes only the
   // string's length, so a shorter value would leave the
-  // previous value's tail behind.
-  const char* diff = w.difficulty == 0   ? "   DIFF NORMAL  "
-                     : w.difficulty == 1 ? "   DIFF EASY    "
-                                         : "   DIFF STORY   ";
+  // previous value's tail behind. Full label words
+  // (Tyler, 2026-12-04); the title font has no colon or
+  // dash glyph, so labels carry no punctuation.
+  const char* diff = w.difficulty == 0   ? "   DIFFICULTY NORMAL"
+                     : w.difficulty == 1 ? "   DIFFICULTY EASY  "
+                                         : "   DIFFICULTY STORY ";
   Printer(w, 14, 9, base(0), diff);
-  Printer(w, 16, 9, base(1), w.soundOn ? "   SOUND ON     " : "   SOUND OFF    ");
-  Printer(w, 18, 9, base(2), "   MORE         ");
+  Printer(w, 16, 9, base(1),
+          w.soundOn ? "   SOUND ON         " : "   SOUND OFF        ");
+  Printer(w, 18, 9, base(2), "   MORE             ");
 }
 
 void ClearOptionsPage(EnemyWorld& w) {
@@ -389,26 +394,26 @@ void ClearOptionsPage(EnemyWorld& w) {
 }
 
 // Port level-select page (no original counterpart): LEVEL
-// cycles the start level (cheat_levnum), Start on LEVEL
-// begins there, BACK returns. Same printer and palettes.
-void PrntLevelSelectPage(EnemyWorld& w, int sel, int level) {
+// cycles the seven main levels (Tyler, 2026-12-04: main
+// levels only, not the internal segments), Start on LEVEL
+// begins at that main level's first segment, BACK returns.
+// Same printer and palettes.
+void PrntLevelSelectPage(EnemyWorld& w, int sel, int mainLevel) {
   auto base = [&](int row) {
     return static_cast<uint16_t>(kTitOffset +
                                  (sel == row ? kCp3 : kCp2));
   };
   char buf[24];
   // Manual digits: Printer maps '0'-'9' to the font digits.
-  // Levels are shown as main-sublevel (the manual's seven
-  // story levels over the ROM's 15 map segments).
   buf[0] = ' ';
   buf[1] = ' ';
   buf[2] = ' ';
   const char* word = "LEVEL ";
   int p = 3;
   while (*word) buf[p++] = *word++;
-  buf[p++] = static_cast<char>('0' + MainLevelOf(level));
-  buf[p++] = '-';
-  buf[p++] = static_cast<char>('0' + SubLevelOf(level));
+  buf[p++] = static_cast<char>('0' + mainLevel + 1);
+  buf[p++] = ' ';
+  buf[p++] = ' ';
   buf[p] = '\0';
   Printer(w, 14, 9, base(0), buf);
   Printer(w, 16, 9, base(1), "   BACK");
@@ -416,7 +421,7 @@ void PrntLevelSelectPage(EnemyWorld& w, int sel, int level) {
   name[0] = ' ';
   name[1] = ' ';
   name[2] = ' ';
-  const char* shortName = kMainLevelShort[MainLevelOf(level) - 1];
+  const char* shortName = kMainLevelShort[mainLevel];
   int q = 3;
   while (*shortName && q < 19) name[q++] = *shortName++;
   while (q < 19) name[q++] = ' ';  // clear any stale tail
@@ -452,6 +457,11 @@ TitleExit Intro(EnemyWorld& w) {
   // tit1:
   ClrScrlA(w);
   ClrScrlB(w);
+  // Port presentation fix (Tyler, 2026-12-04): the shipped
+  // -4/-4 front-end scroll shifts the 32-cell title art
+  // left and leaves a black strip at the right edge; the
+  // title sits at scroll 0 so the art fills the width.
+  w.pixXCopy = 0;
   DoTitleAb(w);
 
   // titles:
@@ -478,7 +488,7 @@ TitleExit Intro(EnemyWorld& w) {
   int optPage = 0;
   bool inLevelSelect = false;
   int levSel = 0;     // 0 = LEVEL, 1 = BACK
-  int levChoice = 0;  // start level 0-14
+  int levChoice = 0;  // main level 0-6
   for (;;) {
     WaitFrame(w);
     if (inOptions) {
@@ -513,7 +523,7 @@ TitleExit Intro(EnemyWorld& w) {
           w.demoTimeout = 10 * kHz5060;
           continue;
         }
-        w.cheatLevnum = static_cast<int16_t>(levChoice);
+        w.cheatLevnum = static_cast<int16_t>(kMainLevelStart[levChoice]);
         SetLives(w);
         DarkFader(w);
         WaitFade(w);
@@ -628,11 +638,11 @@ TitleExit Intro(EnemyWorld& w) {
       }
       if (levSel == 0) {
         if ((w.dJoy1 & (1 << kJoyLeft)) != 0) {
-          levChoice = levChoice == 0 ? 14 : levChoice - 1;
+          levChoice = levChoice == 0 ? 6 : levChoice - 1;
           w.demoTimeout = 10 * kHz5060;
         }
         else if ((w.dJoy1 & (1 << kJoyRight)) != 0) {
-          levChoice = levChoice == 14 ? 0 : levChoice + 1;
+          levChoice = levChoice == 6 ? 0 : levChoice + 1;
           w.demoTimeout = 10 * kHz5060;
         }
       }
