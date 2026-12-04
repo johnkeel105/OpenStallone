@@ -652,3 +652,22 @@ the same day is not reproduced locally yet; camera,
 streaming and avalanche scroll all match the
 original, and captures show the wall filling the
 left edge.
+
+## P-53 — Avalanche runs slower on Easy/Story (2026-12-04)
+
+Tyler's tuning call: the avalanche should move
+slower on Easy and Story. Measured original pace:
+each AvaMove advances the wall 1–2 px (alternating,
+1.5 px average), and the speed script runs 0.5
+(spd 1), 0.75 (spd 2), 1.5 (spd 3), 3 (spd 4) or
+4.5 (spd 5) px/frame against Gabe's 1 px/frame
+forced run. The script pace is now scaled to 3/4
+on Easy and 1/2 on Story through a fractional
+accumulator; Normal keeps the original dispatch,
+and the catch-up loop still keeps the wall from
+falling behind the camera anchor. Probe (camera at
+1 px/frame): Normal reaches its stop (avaPos 192)
+at frame 223, Easy at frame 334, Story is still
+chasing at frame 600 with avaPos 78. Tyler's box
+check: the Story avalanche should feel clearly
+slower and give more room.
