@@ -739,17 +739,13 @@ void Sframe(EnemyWorld& w, int b) {
   s.attrOff = w.dSprtArea + pals;
   if ((w.bob.stat[b] & 4) != 0) s.attrOff |= 0x1000;  // byflp
   if (w.shadowBlendOpt) {
-    // Port (Tyler, 2026-12-04): draw both flicker
-    // phases (x low bit 0 and 1) in the same frame.
-    // On the original CRT the two phases blended into
-    // a soft shadow; drawing both at once is the flat
-    // panel equivalent — steady, no 30 Hz twitch.
-    const int base = (w.bob.xpos[b] & ~1) - w.mapXP;
-    const int sdefCnt = s.sdefCnt;
-    s.obX = base;
-    Dobbs(w, s, wc, dc);
-    s.sdefCnt = sdefCnt;  // Dobbs advanced it; redraw same tiles
-    s.obX = base + 1;
+    // Port (Tyler, 2026-12-04): hold one flicker
+    // phase steady (x low bit 0) instead of toggling
+    // it each frame. Drawing both phases opaque
+    // filled the dither checkerboard into a solid
+    // blob (Tyler, 2026-12-04); one steady phase
+    // keeps the original dither with no 30 Hz twitch.
+    s.obX = (w.bob.xpos[b] & ~1) - w.mapXP;
     Dobbs(w, s, wc, dc);
     return;
   }
