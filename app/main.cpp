@@ -34,6 +34,13 @@
 //   Enter Start  Esc back/menu  F fullscreen
 
 #include <SDL3/SDL.h>
+#ifdef __vita__
+#include "vita_present.h"
+#include <psp2/ctrl.h>
+#include <psp2/kernel/cpu.h>
+#include <psp2/kernel/threadmgr.h>
+#include <atomic>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -205,8 +212,15 @@ SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gTexture = nullptr;
 bool gHeadless = false;
+#ifdef __vita__
+// Off on Vita: the log path is beside the executable
+// (app0:, read-only) and the per-sample RMS pass costs CPU
+// every frame for nothing. --audio-log still turns it on.
+bool gAudioLog = false;
+#else
 bool gAudioLog = true;  // on by default while the Windows
                         // audio dropout is being hunted
+#endif
 bool gForceDemo = false;
 std::string gCaptureDir;
 int gCaptureEvery = 0;
@@ -248,6 +262,20 @@ int64_t gDiscardedFrames = 0;
 int gAudioPeak = 0;
 
 uint64_t gLastTickNs = 0;      // pacing
+#ifdef __vita__
+// Vita timing instrumentation (vita-perf): per-frame costs
+// accumulated and written once a second to perf.log.
+struct PerfAcc {
+  uint64_t frames = 0;
+  uint64_t gameNs = 0, vblankNs = 0, renderNs = 0, presentNs = 0,
+           audioNs = 0, waitNs = 0, totalNs = 0, maxTotalNs = 0;
+  uint64_t lastEndNs = 0, windowStartNs = 0;
+  int minQueued = 1 << 30;
+  int underruns = 0;
+} gPerf;
+uint64_t gPerfRenderNs = 0;  // set by Present()
+uint64_t gPerfUploadNs = 0;
+#endif
 uint8_t gPadBits[2] = {0, 0};  // raw pad bytes (PadReadRaw layout)
 bool gWindowOn = false;        // HUD window plane visible
 
@@ -355,7 +383,8 @@ void PaintWideMargins(const EnemyWorld& w, int shift, int mapPx) {
   // sprite list cleared supplies the backdrop, so a
   // character standing on the edge is not copied into
   // the side band.
-  std::vector<uint8_t> backdrop;
+  static std::vector<uint8_t> backdrop;  // reused: no per-frame malloc
+  backdrop.clear();
   if (w.levnum != 14) {
     gFx.ClearSprites();
     gFx.Render();
@@ -400,13 +429,15 @@ void RenderPresented(const EnemyWorld& w) {
   }
   const int pw = gFx.PlaneWidthCells();
   const int ph = gFx.PlaneHeightCells();
-  std::vector<uint16_t> saved(static_cast<size_t>(pw) * ph);
+  static std::vector<uint16_t> saved;  // reused: no per-frame malloc
+  saved.resize(static_cast<size_t>(pw) * ph);
   for (int y = 0; y < ph; ++y)
     for (int x = 0; x < pw; ++x)
       saved[static_cast<size_t>(y) * pw + x] = gFx.GetCell(Plane::B, x, y);
     gFx.FillPlane(Plane::B, openstallone::kEmptyName);
     gFx.Render();
-    std::vector<uint8_t> noSnow(gFx.FrameData(), gFx.FrameData() + bytes);
+    static std::vector<uint8_t> noSnow;
+    noSnow.assign(gFx.FrameData(), gFx.FrameData() + bytes);
   for (int y = 0; y < ph; ++y)
     for (int x = 0; x < pw; ++x)
       gFx.SetCell(Plane::B, x, y, saved[static_cast<size_t>(y) * pw + x]);
@@ -445,10 +476,12 @@ void Present() {
         SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
                                          classic ? 192 : 224,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
+#ifndef __vita__
         if (!gWorldPtr->fullscreenOpt) {
           SDL_SetWindowSize(gWindow, want * 3,
                             classic ? want * 3 * 3 / 4 : 224 * 3);
         }
+#endif
       }
     }
   }
@@ -602,8 +635,15 @@ void Present() {
     }
   };
   uploadSprites();
+#ifdef __vita__
+  const uint64_t renderStart = SDL_GetTicksNS();
+#endif
   RenderPresented(w);
   PaintWideMargins(w, wideShift, wideMapPx);
+#ifdef __vita__
+  const uint64_t uploadStart = SDL_GetTicksNS();
+  gPerfRenderNs = uploadStart - renderStart;
+#endif
   if (gHeadless) return;
   const int width = gFx.DisplayWidth();
   const uint8_t* frame = gPresented.data();
@@ -612,10 +652,16 @@ void Present() {
   // after a respawn, the same flash his knocked-out enemies
   // show before they come back (Tyler, 2026-11-29). Render
   // the true phase: flash, then immediately back alive.
+  // Vita included: one 400x224 (or 256x224) upload to the
+  // streaming texture, scaled to 960x544 on the GPU by the
+  // native VITA gxm renderer.
   SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
   SDL_RenderClear(gSdlRenderer);
   SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
   SDL_RenderPresent(gSdlRenderer);
+#ifdef __vita__
+  gPerfUploadNs = SDL_GetTicksNS() - uploadStart;
+#endif
 }
 
 bool WriteBmp(const char* path, const uint8_t* rgba, int width,
@@ -632,6 +678,9 @@ void ReopenAudioStream() {
   spec.format = SDL_AUDIO_S16;
   spec.channels = 2;
   spec.freq = openstallone::audio::YM2612::kNativeRate;
+#ifdef __vita__
+  spec.freq = 48000;
+#endif
   // Open first, swap only on success: destroying the old
   // stream before a failed open left the session silent
   // with no retry path.
@@ -646,11 +695,173 @@ void ReopenAudioStream() {
   }
   if (gAudioStream) SDL_DestroyAudioStream(gAudioStream);
   gAudioStream = fresh;
+#ifdef __vita__
+  {
+    SDL_AudioSpec srcSpec{};
+    srcSpec.format = SDL_AUDIO_S16;
+    srcSpec.channels = 2;
+    srcSpec.freq = openstallone::audio::YM2612::kNativeRate;
+    SDL_SetAudioStreamFormat(gAudioStream, &srcSpec, &spec);
+  }
+#endif
   SDL_ResumeAudioStreamDevice(gAudioStream);
   gWdLastQueued = 0;
   gWdStuck = 0;
   AudioLog("stream rebuild ok");
 }
+
+
+#ifdef __vita__
+// ------------------------------------------------------------------
+// Vita audio worker (vita-perf 8, 2026-12-05). The whole GEMS
+// player -- the Z80 running the ROM's sound driver, the ymfm
+// YM2612 and the PSG, unchanged -- runs on its own thread
+// pinned to CPU core 1, so its ~60% of a core no longer sits
+// in the main loop. The game thread only queues the 68k-side
+// driver commands (start/stop song, pause/resume, stop all)
+// into a lock-free single-producer ring; the worker drains
+// the ring before each 256-sample chunk, writes the commands
+// into the driver FIFO exactly as before, renders, and feeds
+// the SDL stream, keeping ~45 ms queued. Music tempo stays
+// sample-driven (the driver's 59.94 Hz heartbeat is raised
+// from the sample count), so the sound itself is identical;
+// only when a command lands moves, by at most one chunk
+// (~5 ms) relative to the old frame-slice placement.
+// ------------------------------------------------------------------
+enum class SoundOp : uint8_t {
+  StartSong, StartMusic, StopSong, PauseAll, ResumeAll, StopAll
+};
+struct SoundCmd {
+  SoundOp op;
+  int16_t arg;
+};
+struct AudioWorker {
+  static constexpr uint32_t kRing = 256;  // power of two
+  static constexpr int kChunk = 256;      // native frames per render
+  static constexpr int kTarget = 2400;    // ~45 ms queued at 53267 Hz
+  SoundCmd ring[kRing];
+  std::atomic<uint32_t> head{0};  // written by the game thread
+  std::atomic<uint32_t> tail{0};  // written by the worker
+  std::atomic<bool> running{false};
+  std::atomic<bool> soundOn{true};
+  // Stats, read once a second by the perf log.
+  std::atomic<uint64_t> busyNs{0};
+  std::atomic<uint64_t> frames{0};
+  std::atomic<int> minQueued{1 << 30};
+  std::atomic<int> underruns{0};
+  std::atomic<int> cpu{-1};
+  std::atomic<int> putFailures{0};
+  std::atomic<int> ringFull{0};
+  SceUID thread = -1;
+} gAudioWorker;
+
+bool AudioWorkerActive() {
+  return gAudioWorker.running.load(std::memory_order_acquire);
+}
+
+// Game thread: queue one driver command. A full ring (256
+// pending commands, never seen in practice) waits briefly
+// rather than drop a music change.
+void QueueSoundCmd(SoundOp op, int arg) {
+  AudioWorker& w = gAudioWorker;
+  const uint32_t h = w.head.load(std::memory_order_relaxed);
+  for (int spins = 0;
+       h - w.tail.load(std::memory_order_acquire) >= AudioWorker::kRing;
+       ++spins) {
+    if (spins == 0) w.ringFull.fetch_add(1, std::memory_order_relaxed);
+    if (spins > 200) return;  // worker gone: drop
+    sceKernelDelayThread(500);
+  }
+  w.ring[h & (AudioWorker::kRing - 1)] =
+      SoundCmd{op, static_cast<int16_t>(arg)};
+  w.head.store(h + 1, std::memory_order_release);
+}
+
+void ApplySoundCmd(const SoundCmd& c) {
+  switch (c.op) {
+    case SoundOp::StartSong: gPlayer.StartSong(c.arg); break;
+    case SoundOp::StartMusic: gPlayer.StartMusic(c.arg); break;
+    case SoundOp::StopSong: gPlayer.StopSong(c.arg); break;
+    case SoundOp::PauseAll: gPlayer.PauseAll(); break;
+    case SoundOp::ResumeAll: gPlayer.ResumeAll(); break;
+    case SoundOp::StopAll: gPlayer.StopAll(); break;
+  }
+}
+
+int AudioWorkerMain(SceSize, void*) {
+  AudioWorker& w = gAudioWorker;
+  static int16_t buf[2 * AudioWorker::kChunk];
+  static const int16_t silence[2 * AudioWorker::kChunk] = {};
+  uint64_t chunks = 0;
+  while (w.running.load(std::memory_order_acquire)) {
+    // Commands first, in order, so a command queued before
+    // this chunk's samples is in the FIFO when they render.
+    uint32_t t = w.tail.load(std::memory_order_relaxed);
+    const uint32_t h = w.head.load(std::memory_order_acquire);
+    while (t != h) {
+      ApplySoundCmd(w.ring[t & (AudioWorker::kRing - 1)]);
+      ++t;
+    }
+    w.tail.store(t, std::memory_order_release);
+
+    const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
+    if (queued >= AudioWorker::kTarget) {
+      sceKernelDelayThread(1000);
+      continue;
+    }
+    if (chunks > 200) {  // past the start-up fill
+      if (queued < w.minQueued.load(std::memory_order_relaxed))
+        w.minQueued.store(queued, std::memory_order_relaxed);
+      if (queued == 0) w.underruns.fetch_add(1, std::memory_order_relaxed);
+    }
+    const uint64_t t0 = SDL_GetTicksNS();
+    gPlayer.Render(buf, AudioWorker::kChunk);
+    // Sound off (Options): the driver keeps advancing exactly
+    // as when on, and silence keeps the device paced.
+    const bool on = w.soundOn.load(std::memory_order_relaxed);
+    if (!SDL_PutAudioStreamData(gAudioStream, on ? buf : silence,
+                                sizeof(buf)))
+      w.putFailures.fetch_add(1, std::memory_order_relaxed);
+    w.busyNs.fetch_add(SDL_GetTicksNS() - t0, std::memory_order_relaxed);
+    w.frames.fetch_add(AudioWorker::kChunk, std::memory_order_relaxed);
+    if ((chunks++ & 255) == 0)
+      w.cpu.store(sceKernelGetCpuId(), std::memory_order_relaxed);
+  }
+  return 0;
+}
+
+void StopAudioWorker() {
+  AudioWorker& w = gAudioWorker;
+  if (!w.running.exchange(false)) return;
+  if (w.thread >= 0) {
+    sceKernelWaitThreadEnd(w.thread, nullptr, nullptr);
+    sceKernelDeleteThread(w.thread);
+    w.thread = -1;
+  }
+}
+
+// Start once the SDL stream exists. Returns false (and the
+// shell keeps the old main-thread path) if the thread
+// cannot be created.
+bool StartAudioWorker() {
+  if (!gAudioStream || !gPlayer.Ready()) return false;
+  AudioWorker& w = gAudioWorker;
+  w.running.store(true, std::memory_order_release);
+  w.thread = sceKernelCreateThread(
+      "os_audio", AudioWorkerMain, 0x10000100 - 8,  // a little above the default user priority
+      256 * 1024, 0, SCE_KERNEL_CPU_MASK_USER_1, nullptr);
+  if (w.thread < 0 || sceKernelStartThread(w.thread, 0, nullptr) < 0) {
+    w.running.store(false, std::memory_order_release);
+    char line[96];
+    std::snprintf(line, sizeof(line), "audio worker start FAILED 0x%08x",
+                  static_cast<unsigned>(w.thread));
+    VitaBootLog(line);
+    return false;
+  }
+  VitaBootLog("audio worker started on core 1");
+  return true;
+}
+#endif  // __vita__
 
 // Backend-neutral views of the playback device for the
 // frame pump: whether anything is live, and how many
@@ -966,12 +1177,73 @@ void PollInput() {
       if (gWorldPtr) gWorldPtr->fullscreenOpt = !gWorldPtr->fullscreenOpt;
     }
   }
+#ifndef __vita__  // the Vita window is always fullscreen
   if (gWindow && gWorldPtr) {
     const bool fs =
         (SDL_GetWindowFlags(gWindow) & SDL_WINDOW_FULLSCREEN) != 0;
     if (fs != gWorldPtr->fullscreenOpt)
       SDL_SetWindowFullscreen(gWindow, gWorldPtr->fullscreenOpt);
   }
+#endif
+#ifdef __vita__
+  // Front-end vs play is fluffFlag: logos, title, Options,
+  // Level Select, story/fluff screens, continue and credits
+  // set it; gameplay (including pause and the attract demo)
+  // clears it. Menu bindings apply only while it is set.
+  uint8_t vitaBits = VitaPadBits();
+  const uint32_t raw = VitaRawButtons();
+  const bool inFrontEnd = gWorldPtr && gWorldPtr->fluffFlag != 0;
+  // Face and Start bits held in the front-end stay suppressed
+  // after a game starts until each is released, so an X press
+  // that confirms START GAME cannot also kick on the first
+  // play frame (and a held Start cannot immediately pause).
+  static uint8_t suppress = 0;
+  if (inFrontEnd) {
+    suppress = static_cast<uint8_t>(vitaBits & 0xF0);
+    // X = confirm (Genesis Start), including starting a game
+    // from the title and skipping clips that Start can skip.
+    // Triangle is not confirm (it is only a block shortcut
+    // in play); only the physical Cross button counts.
+    if (raw & SCE_CTRL_CROSS) {
+      vitaBits |= 0x80;
+      vitaBits &= static_cast<uint8_t>(~0x10);
+    }
+    // Circle = back one menu (Genesis B). On the title B
+    // does nothing, so Circle is harmless there.
+    if (raw & SCE_CTRL_CIRCLE) {
+      vitaBits |= 0x10;
+      vitaBits &= static_cast<uint8_t>(~0x20);
+    }
+  } else {
+    const uint8_t held = vitaBits;
+    vitaBits = static_cast<uint8_t>(held & ~suppress);
+    suppress = static_cast<uint8_t>(suppress & held);
+  }
+  // Select is not a Genesis button. On a rising edge it
+  // uses the same path as Escape on PC: in the front-end
+  // it presses B (backs out of Options / Level Select; on
+  // the title itself B does nothing), and in play it sets
+  // escapeToTitle, which MainPhase already uses to fade,
+  // stop music through the audio command ring, and
+  // FullRestart into Intro. The pause screen has no quit
+  // option, so Select goes straight to the title.
+  static bool selectHeld = false;
+  const bool selectDown = VitaSelectDown();
+  if (selectDown && !selectHeld) {
+    if (inFrontEnd)
+      gBackPress = true;
+    else if (gWorldPtr)
+      gWorldPtr->escapeToTitle = true;
+  }
+  selectHeld = selectDown;
+  if (gBackPress) {
+    vitaBits |= 0x10;  // B
+    gBackPress = false;
+  }
+  gPadBits[0] = vitaBits;
+  gPadBits[1] = 0;
+  return;
+#endif
   const bool* keys = SDL_GetKeyboardState(nullptr);
   uint8_t bits = 0;
   if (AnyDown(keys, gControls.up)) bits |= 0x01;
@@ -997,6 +1269,11 @@ void PumpFrame() {
                  static_cast<unsigned long long>(gPumpFrames),
                  gWorldPtr->levnum, gWorldPtr->nmiPhase, gWorldPtr->fluffFlag,
                  gWorldPtr->fadedFlg, gWorldPtr->pfader);
+#ifdef __vita__
+  const uint64_t pumpStart = SDL_GetTicksNS();
+  if (gPerf.lastEndNs != 0) gPerf.gameNs += pumpStart - gPerf.lastEndNs;
+  if (gPerf.windowStartNs == 0) gPerf.windowStartNs = pumpStart;
+#endif
   PollInput();
   // The vblank service tick (v_blank): pad reads with
   // debounce, the GEMS sfx/music dispatch, the sprite DMA
@@ -1007,7 +1284,16 @@ void PumpFrame() {
   // pad press and sprite tiles never reach the renderer.
   if (gWorldPtr) os::VBlankService(*gWorldPtr);
   SaveSettingsIfChanged();
+#ifdef __vita__
+  const uint64_t presentStart = SDL_GetTicksNS();
+  gPerf.vblankNs += presentStart - pumpStart;
+#endif
   Present();
+#ifdef __vita__
+  const uint64_t audioStart = SDL_GetTicksNS();
+  gPerf.renderNs += gPerfRenderNs;
+  gPerf.presentNs += gPerfUploadNs;
+#endif
   if (gCaptureEvery > 0 && (gPumpFrames % gCaptureEvery) == 0) {
     char path[512];
     std::snprintf(path, sizeof(path), "%s/frame_%06llu.bmp",
@@ -1020,6 +1306,14 @@ void PumpFrame() {
   // 60 fps, fractionally accumulated). Headless runs render
   // and discard, so the sound driver's state advances exactly
   // as it does windowed.
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    // The worker on core 1 renders and feeds the device;
+    // the main thread only passes on the sound toggle.
+    gAudioWorker.soundOn.store(!gWorldPtr || gWorldPtr->soundOn,
+                               std::memory_order_relaxed);
+  } else
+#endif
   {
     gAudioAcc += openstallone::audio::YM2612::kNativeRate;
     int frames = gAudioAcc / 60;
@@ -1031,7 +1325,17 @@ void PumpFrame() {
     const bool soundOnTop = !gWorldPtr || gWorldPtr->soundOn;
     if (!gHeadless && AudioDeviceLive() && soundOnTop) {
       const int queued = AudioQueuedFrames();
-      if (queued < 2667) frames += 2667 - std::max(queued, 0);
+#ifdef __vita__
+      // ~75 ms: SDL's Vita device pulls 1024 frames at 48 kHz
+      // (~1136 native frames) per period, so 50 ms left too
+      // little margin for one slow frame.
+      constexpr int kQueueTarget = 4000;
+      if (queued < gPerf.minQueued) gPerf.minQueued = queued;
+      if (queued == 0 && gPumpFrames > 120) ++gPerf.underruns;
+#else
+      constexpr int kQueueTarget = 2667;
+#endif
+      if (queued < kQueueTarget) frames += kQueueTarget - std::max(queued, 0);
     }
     // Retry a failed (re)open once a second: a transient
     // device failure must not silence the session. (SDL
@@ -1201,6 +1505,76 @@ void PumpFrame() {
   }
   ++gPumpFrames;
   if (gHeadless) return;
+#ifdef __vita__
+  const uint64_t waitStart = SDL_GetTicksNS();
+  gPerf.audioNs += waitStart - audioStart;
+  // With vsync on, SDL_RenderPresent already waited for the
+  // vblank (59.94 Hz). The deadline sleep below would then
+  // stack on top of it: it releases just after a vblank and
+  // the next present waits a whole extra one, halving the
+  // frame rate. So the Vita paces on vsync alone, and only
+  // falls back to the deadline when vsync is unavailable.
+  static int vsyncOn = -1;
+  if (vsyncOn < 0) {
+    int v = 0;
+    vsyncOn = (gSdlRenderer && SDL_GetRenderVSync(gSdlRenderer, &v) && v != 0)
+                  ? 1 : 0;
+  }
+  if (vsyncOn == 1) {
+    const uint64_t end = SDL_GetTicksNS();
+    const uint64_t total = end - pumpStart;
+    gPerf.totalNs += total;
+    if (total > gPerf.maxTotalNs) gPerf.maxTotalNs = total;
+    ++gPerf.frames;
+    gPerf.lastEndNs = end;
+    if (end - gPerf.windowStartNs >= 1000000000ull) {
+      const double n = static_cast<double>(gPerf.frames ? gPerf.frames : 1);
+      const double secs = (end - gPerf.windowStartNs) / 1e9;
+      // Audio worker (core 1): busy time per 1/60 s of audio
+      // rendered and share of the core, since the last line.
+      const bool awActive = AudioWorkerActive();
+      const uint64_t awBusy = gAudioWorker.busyNs.exchange(0);
+      const uint64_t awFrames = gAudioWorker.frames.exchange(0);
+      const int awMinQ = gAudioWorker.minQueued.exchange(1 << 30);
+      const int awUnder = gAudioWorker.underruns.exchange(0);
+      const int awPutFail = gAudioWorker.putFailures.exchange(0);
+      const int awRingFull = gAudioWorker.ringFull.exchange(0);
+      const int awCore = awActive ? gAudioWorker.cpu.load() : -1;
+      const double awMsPer60th =
+          awFrames ? (awBusy / 1e6) / (awFrames / (53267.0 / 60.0)) : 0.0;
+      const double awLoad = awBusy / 1e7 / secs;  // percent of one core
+      char line[480];
+      std::snprintf(line, sizeof(line),
+                    "t=%llus fps=%.1f ms/frame: game=%.2f vblank=%.2f "
+                    "blast16=%.2f upload+present=%.2f audio=%.2f "
+                    "pump=%.2f max=%.2f | audio queued min=%d underruns=%d "
+                    "| audthread core=%d ms/60th=%.2f load=%.0f%% "
+                    "rendered=%llu putfail=%d ringfull=%d "
+                    "fluff=%d lev=%d wide=%d",
+                    static_cast<unsigned long long>(end / 1000000000ull),
+                    gPerf.frames / secs, gPerf.gameNs / n / 1e6,
+                    gPerf.vblankNs / n / 1e6, gPerf.renderNs / n / 1e6,
+                    gPerf.presentNs / n / 1e6, gPerf.audioNs / n / 1e6,
+                    gPerf.totalNs / n / 1e6, gPerf.maxTotalNs / 1e6,
+                    awActive ? (awMinQ == (1 << 30) ? -1 : awMinQ)
+                             : (gPerf.minQueued == (1 << 30) ? -1
+                                                             : gPerf.minQueued),
+                    awActive ? awUnder : gPerf.underruns,
+                    awCore, awMsPer60th, awLoad,
+                    static_cast<unsigned long long>(awFrames), awPutFail,
+                    awRingFull,
+                    gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1,
+                    gWorldPtr ? static_cast<int>(gWorldPtr->levnum) : -1,
+                    gFx.DisplayWidth() > 256 ? 1 : 0);
+      VitaPerfLog(line);
+      const uint64_t keepLast = gPerf.lastEndNs;
+      gPerf = PerfAcc{};
+      gPerf.lastEndNs = keepLast;
+      gPerf.windowStartNs = end;
+    }
+    return;
+  }
+#endif
   // Pace to ~60 Hz (the game's own waits call this too; a
   // simple deadline keeps the whole shell on one clock).
   const uint64_t now = SDL_GetTicksNS();
@@ -1392,24 +1766,48 @@ void PlaySfx(int id) {
   char line[48];
   std::snprintf(line, sizeof(line), "sfx start %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StartSong, id);
+    return;
+  }
+#endif
   gPlayer.StartSong(id);
 }
 void PlayMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music start %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StartMusic, id);
+    return;
+  }
+#endif
   gPlayer.StartMusic(id);
 }
 void StopSfx(int id) {
   char line[48];
   std::snprintf(line, sizeof(line), "sfx stop %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StopSong, id);
+    return;
+  }
+#endif
   gPlayer.StopSong(id);
 }
 void StopMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music stop %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StopSong, id);
+    return;
+  }
+#endif
   gPlayer.StopSong(id);
 }
 void GemsStopAll(EnemyWorld& w) {
@@ -1420,14 +1818,32 @@ void GemsStopAll(EnemyWorld& w) {
   // for the same song (fluff 1 re-requesting fluff_m after
   // its stop-all) compares equal and never restarts.
   w.lastMusic = -1;
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StopAll, 0);
+    return;
+  }
+#endif
   gPlayer.StopAll();
 }
 void GemsPauseAll(EnemyWorld&) {
   AudioLog("music pause all");
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::PauseAll, 0);
+    return;
+  }
+#endif
   gPlayer.PauseAll();
 }
 void GemsResumeAll(EnemyWorld&) {
   AudioLog("music resume all");
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::ResumeAll, 0);
+    return;
+  }
+#endif
   gPlayer.ResumeAll();
 }
 
@@ -2020,7 +2436,12 @@ void InitAudio(openstallone::audio::YmCore ymCore) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef __vita__
+  VitaBoostClocks();
+  std::string romPath = "ux0:data/openstallone/Cliffhanger (USA).md";
+#else
   std::string romPath = "Cliffhanger (USA).md";
+#endif
   bool wide = false;
   int headlessFrames = 0;
   std::string dumpPath;
@@ -2075,6 +2496,9 @@ int main(int argc, char** argv) {
     }
   }
 
+#ifdef __vita__
+  VitaBootLog("boot: loading ROM");
+#endif
   if (!gRom.Load(romPath)) {
     std::fprintf(stderr, "OpenStallone: cannot load ROM '%s': %s\n",
                  romPath.c_str(), gRom.Error().c_str());
@@ -2104,6 +2528,57 @@ int main(int argc, char** argv) {
   gFx.Reset(cfg);
 
   if (!gHeadless) {
+#ifdef __vita__
+    // Native Sony renderer only (Vita Tower policy): force
+    // the "VITA gxm" driver before any window exists, no
+    // OpenGL window flag, no vitaGL, no runtime shaders.
+    SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "VITA gxm",
+                            SDL_HINT_OVERRIDE);
+    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+      char line[256];
+      std::snprintf(line, sizeof(line), "SDL_Init failed: %s",
+                    SDL_GetError());
+      VitaBootLog(line);
+      return 1;
+    }
+    VitaBootLog("boot: ROM ok, SDL video+audio ok");
+    gWindow = SDL_CreateWindow("OpenStallone", 960, 544,
+                               SDL_WINDOW_FULLSCREEN);
+    if (!gWindow) {
+      char line[256];
+      std::snprintf(line, sizeof(line), "SDL_CreateWindow failed: %s",
+                    SDL_GetError());
+      VitaBootLog(line);
+      return 1;
+    }
+    gSdlRenderer = VitaCreateNativeRenderer(gWindow);
+    if (!gSdlRenderer) return 1;  // logged + message box shown
+    SDL_SetRenderVSync(gSdlRenderer, 1);
+    {
+      // Same picture shapes as before: classic 256 wide is
+      // 4:3 (725x544), wide 400x224 keeps square pixels
+      // (960x537), both centred.
+      const bool classic = gFx.DisplayWidth() == 256;
+      SDL_SetRenderLogicalPresentation(gSdlRenderer, gFx.DisplayWidth(),
+                                       classic ? 192 : 224,
+                                       SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    }
+    gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
+                                 SDL_TEXTUREACCESS_STREAMING,
+                                 gFx.DisplayWidth(), 224);
+    if (!gTexture) {
+      char line[256];
+      std::snprintf(line, sizeof(line), "SDL_CreateTexture failed: %s",
+                    SDL_GetError());
+      VitaBootLog(line);
+      return 1;
+    }
+    SDL_SetTextureScaleMode(gTexture, SDL_SCALEMODE_NEAREST);
+    sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+    VitaBootLog("boot: VITA gxm renderer ready 960x544");
+    LoadControls();
+#else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
       std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
       return 1;
@@ -2137,6 +2612,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "SDL setup: %s\n", SDL_GetError());
       return 1;
     }
+#endif
     // Audio out: the player renders at the YM2612's native
     // rate; the backend resamples to the device. Backend per
     // --audio-backend (default openal when built in, else
@@ -2172,11 +2648,31 @@ int main(int argc, char** argv) {
       spec.format = SDL_AUDIO_S16;
       spec.channels = 2;
       spec.freq = openstallone::audio::YM2612::kNativeRate;
+#ifdef __vita__
+      // SceAudioOut only accepts 48000 Hz; opening at the
+      // YM2612 native rate fails with 80260008. Open at
+      // 48 kHz and let the stream convert from native.
+      spec.freq = 48000;
+#endif
       gAudioStream = SDL_OpenAudioDeviceStream(
           SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
       if (gAudioStream) {
+#ifdef __vita__
+        SDL_AudioSpec srcSpec{};
+        srcSpec.format = SDL_AUDIO_S16;
+        srcSpec.channels = 2;
+        srcSpec.freq = openstallone::audio::YM2612::kNativeRate;
+        SDL_SetAudioStreamFormat(gAudioStream, &srcSpec, &spec);
+#endif
         SDL_ResumeAudioStreamDevice(gAudioStream);
         AudioLog("audio backend sdl");
+#ifdef __vita__
+        // Main/game thread on core 0, sound emulation on
+        // core 1 (SDL's own device thread stays unpinned).
+        sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(),
+                                             SCE_KERNEL_CPU_MASK_USER_0);
+        StartAudioWorker();
+#endif
       } else {
         char line[192];
         std::snprintf(line, sizeof(line), "audio out unavailable: %s",
@@ -2246,6 +2742,9 @@ int main(int argc, char** argv) {
     }
   }
   if (!gHeadless) {
+#ifdef __vita__
+    StopAudioWorker();  // before the stream it feeds goes away
+#endif
     SDL_DestroyTexture(gTexture);
     SDL_DestroyRenderer(gSdlRenderer);
     SDL_DestroyWindow(gWindow);

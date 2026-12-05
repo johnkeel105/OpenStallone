@@ -1,6 +1,24 @@
 cmake_minimum_required(VERSION 3.20)
 project(OpenStallone LANGUAGES CXX)
 
+# Vita builds default to an optimised build (vita-perf,
+# 2026-12-05). The VitaSDK toolchain sets no build type, so
+# a plain configure compiled everything at -O0 with no
+# optimisation at all: VPK tests 1-6 ran the per-pixel
+# renderer and the YM2612/Z80 emulation unoptimised, which
+# is most of why the frame rate was junk and the sound
+# could not keep up.
+if(DEFINED VITASDK AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+if(DEFINED VITASDK)
+  # Cortex-A9 tuning; NEON and the hard-float ABI are the
+  # toolchain defaults, spelled out here for clarity.
+  add_compile_options(-mcpu=cortex-a9 -mtune=cortex-a9 -mfpu=neon
+                      -mfloat-abi=hard)
+  message(STATUS "OpenStallone Vita build type: ${CMAKE_BUILD_TYPE}")
+endif()
+
 # OpenStallone is a Daybreak game project (same shape as
 # Project Pearl): it builds against a daybreak-sdl checkout,
 # which it expects beside this repo or via DAYBREAK_DIR.

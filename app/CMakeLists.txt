@@ -31,6 +31,27 @@ set_target_properties(openstallone_app PROPERTIES
   WIN32_EXECUTABLE OFF)
 target_link_libraries(openstallone_app PRIVATE
   openstallone_game openstallone_audio daybreak_blast16 SDL3::SDL3)
+if(DEFINED VITASDK)
+  include("${VITASDK}/share/vita.cmake")
+  # SDL3's native VITA gxm renderer presents (no vitaGL,
+  # no runtime shader compiler); vita_present.cpp holds the
+  # renderer selection, clocks, pad and logs.
+  target_sources(openstallone_app PRIVATE vita_present.cpp)
+  target_link_libraries(openstallone_app PRIVATE
+    SceGxm_stub SceDisplay_stub SceCtrl_stub ScePower_stub
+    SceAppMgr_stub SceSysmodule_stub SceCommonDialog_stub)
+
+  vita_create_self(openstallone_self OpenStallone)
+  # The velf step depends on the app binary by file only;
+  # make the target order explicit so one
+  # `--target openstallone_vpk-vpk` builds everything.
+  if(TARGET OpenStallone-velf)
+    add_dependencies(OpenStallone-velf openstallone_app)
+  endif()
+  vita_create_vpk(openstallone_vpk OSST00001 openstallone_self
+    VERSION "01.20"
+    NAME "OpenStallone")
+endif()
 
 # Optional OpenAL Soft playback backend (the --audio-backend
 # option in main.cpp; the default backend at runtime when
