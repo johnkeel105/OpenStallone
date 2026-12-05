@@ -454,6 +454,39 @@ void Present() {
     // (behind the panel window) keep stale values.
     gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::PerLine);
     for (int y = 0; y < 224; ++y) gFx.SetLineScroll(y, hA, y < 32 ? 0 : hB);
+    // Centered classic views (Tyler, 2026-12-05): the
+    // side bands render background only — plane A
+    // blanked, plane B extended from the view edge —
+    // instead of stale wrap columns. Cells straddling
+    // the view edge keep their streamed edge pixels.
+    if (qShift != 0) {
+      auto wrapPx = [](int v) {
+        v %= 512;
+        return v < 0 ? v + 512 : v;
+      };
+      const int edgeBL = wrapPx(72 + hB) / 8;
+      const int edgeBR = wrapPx(327 + hB) / 8;
+      for (int r = 0; r < 32; ++r) {
+        for (int x = 0; x < 72; x += 8) {
+          const int pxA = wrapPx(x + hA);
+          if (x - (pxA % 8) + 7 < 72)
+            gFx.SetCell(Plane::A, pxA / 8, r, 0);
+          const int pxB = wrapPx(x + hB);
+          if (x - (pxB % 8) + 7 < 72)
+            gFx.SetCell(Plane::B, pxB / 8, r,
+                        gFx.GetCell(Plane::B, edgeBL, r));
+        }
+        for (int x = 328; x < 400; x += 8) {
+          const int pxA = wrapPx(x + hA);
+          if (x - (pxA % 8) >= 328)
+            gFx.SetCell(Plane::A, pxA / 8, r, 0);
+          const int pxB = wrapPx(x + hB);
+          if (x - (pxB % 8) >= 328)
+            gFx.SetCell(Plane::B, pxB / 8, r,
+                        gFx.GetCell(Plane::B, edgeBR, r));
+        }
+      }
+    }
   }
 
   // HUD window plane.
