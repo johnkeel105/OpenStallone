@@ -172,3 +172,8 @@ Hand-off: any face button or Start held in the front-end
 is ignored in play until it is released, so an X press
 that starts the game cannot also kick on the first play
 frame, and a held Start cannot immediately pause.
+
+Attract demo: X ends the demo like Start (the game's own
+Start-edge exit back to the title). That X stays ignored in
+the front-end until released, so it cannot also confirm
+START GAME.

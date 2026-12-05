@@ -13,7 +13,7 @@ package, used as reference under its educational-use terms).
 
 ## Download
 
-**[Latest release — v1.20](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.20)**
+**[Latest release — v1.25](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.25)** (Windows x64 and PS Vita)
 
 Unzip, put your `Cliffhanger (USA).md` next to
 `OpenStallone.exe`, and run. Keep the DLLs from the zip
@@ -25,6 +25,34 @@ level, or from play back to the title screen.
 Options and key remapping share `openstallone.ini` beside
 the exe. Set `widescreen=1` in `openstallone.ini` (or the WIDESCREEN
 Options toggle) for the 400px widescreen mode.
+
+### PS Vita
+
+v1.25 adds native PS Vita support: `OpenStallone-1.25-vita.vpk`.
+
+1. Install the VPK with VitaShell.
+2. Put your own `Cliffhanger (USA).md` at
+   `ux0:data/openstallone/` (no ROM is included).
+3. Launch OpenStallone. `openstallone.ini` goes in the same folder.
+
+It draws through SDL3's native Sony GXM renderer (no vitaGL, no
+shader module needed) at a locked 60 fps, and runs the sound
+emulation on its own CPU core; the sound itself is unchanged.
+`ux0:data/openstallone/perf.log` and `boot.log` help with bug reports.
+
+| Button | In play | In menus / title |
+|---|---|---|
+| Square | A: punch, pick up, fast climb | - |
+| X | B: kick (hold for spin kick) | Select / confirm (starts the game) |
+| Circle | C: jump, rope grab | Back one menu |
+| Triangle | Block (B+C) | - |
+| Square + X | Super kick | - |
+| X + Circle | Block | - |
+| D-pad | Move | Move |
+| Start | Pause, skip clips | Confirm |
+| Select | Back to the title menu | Back (title: nothing) |
+
+In the attract demo, X ends the demo like Start.
 
 ## Screenshots
 

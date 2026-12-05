@@ -49,7 +49,7 @@ if(DEFINED VITASDK)
     add_dependencies(OpenStallone-velf openstallone_app)
   endif()
   vita_create_vpk(openstallone_vpk OSST00001 openstallone_self
-    VERSION "01.20"
+    VERSION "01.25"
     NAME "OpenStallone")
 endif()
 

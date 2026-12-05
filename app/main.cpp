@@ -1198,15 +1198,23 @@ void PollInput() {
   // that confirms START GAME cannot also kick on the first
   // play frame (and a held Start cannot immediately pause).
   static uint8_t suppress = 0;
+  // An X that ended the attract demo stays dead in the
+  // front-end until released, so it cannot also confirm
+  // START GAME on the title it just returned to.
+  static bool demoXLatch = false;
+  const bool crossDown = (raw & SCE_CTRL_CROSS) != 0;
+  if (!crossDown) demoXLatch = false;
   if (inFrontEnd) {
     suppress = static_cast<uint8_t>(vitaBits & 0xF0);
     // X = confirm (Genesis Start), including starting a game
     // from the title and skipping clips that Start can skip.
     // Triangle is not confirm (it is only a block shortcut
     // in play); only the physical Cross button counts.
-    if (raw & SCE_CTRL_CROSS) {
+    if (crossDown && !demoXLatch) {
       vitaBits |= 0x80;
       vitaBits &= static_cast<uint8_t>(~0x10);
+    } else if (crossDown) {
+      vitaBits &= static_cast<uint8_t>(~0x10);  // latched: no B either
     }
     // Circle = back one menu (Genesis B). On the title B
     // does nothing, so Circle is harmless there.
@@ -1218,6 +1226,15 @@ void PollInput() {
     const uint8_t held = vitaBits;
     vitaBits = static_cast<uint8_t>(held & ~suppress);
     suppress = static_cast<uint8_t>(suppress & held);
+    // Attract demo: X acts as Start, so it ends the demo
+    // through the game's own Start-edge exit (PlayRecordDemo
+    // -> DemoExit, same as pressing Start). The rising edge
+    // comes from the game's debounce of the live pad.
+    if (gWorldPtr && gWorldPtr->demoMode && crossDown) {
+      vitaBits |= 0x80;
+      vitaBits &= static_cast<uint8_t>(~0x10);
+      demoXLatch = true;
+    }
   }
   // Select is not a Genesis button. On a rising edge it
   // uses the same path as Escape on PC: in the front-end
