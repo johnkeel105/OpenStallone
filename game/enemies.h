@@ -25,6 +25,12 @@
 
 namespace openstallone {
 
+// Transparent playfield cell. Tile 2047 is kept all-zero,
+// and palette index 0 is transparent. Name word 0 is the
+// charset's first pattern, so blanking with 0 draws that
+// tile as a strip of pixel junk.
+inline constexpr uint16_t kEmptyName = 0x07FF;
+
 struct EnemyWorld;
 // Actor routine signature (the nme_rout dispatch entries).
 using ActorFn = void (*)(EnemyWorld& w, int i);
@@ -1490,6 +1496,13 @@ void Phmov2a(EnemyWorld& w, int spd);
 void ScrollTail(EnemyWorld& w, int tail);
 void Scrolly2(EnemyWorld& w);
 void MvRte(EnemyWorld& w);
+// Right-scroll limit once the 400px view and the
+// mapXP+16 sampling bias are applied. Classic rteLim
+// when widescreen is off.
+int WideRteLim(const EnemyWorld& w);
+// If the level starts past WideRteLim, pull the camera
+// back before the first plane stream.
+void PinWideCamera(EnemyWorld& w);
 void MvLft(EnemyWorld& w);
 void MvDn(EnemyWorld& w);
 void MvUp(EnemyWorld& w);
