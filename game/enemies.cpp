@@ -1237,7 +1237,8 @@ bool UziVisible(EnemyWorld& w, int i) {
     if (wc > 4) left += (wc - 4) * 8;
   }
   left -= 0x80;
-  return left >= 0 && left + (wc << 3) <= 256;
+  return left >= 0 &&
+         left + (wc << 3) <= (w.widescreenOpt ? 400 : 256);
 }
 void UziClr(EnemyWorld& w, int i) {
   NmeClr(w, i);
@@ -1786,11 +1787,16 @@ bool KfuMove2(EnemyWorld& w, int i, int d7) {
                                              : KfuMlft(w, i, d7, 0x52);
 }
 bool KfuXmoveA(EnemyWorld& w, int i, int d7) {
+  // Wide mode: the enemy screen bound moves out with
+  // the view (Tyler, 2026-12-04 — enemies were caught
+  // on the old 256px boundary).
+  const int rBound = w.widescreenOpt ? 0x168 + 144 : 0x168;
   return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x92)
-                                            : KfuMrte(w, i, d7, 0x168);
+                                            : KfuMrte(w, i, d7, rBound);
 }
 bool KfuMove2A(EnemyWorld& w, int i, int d7) {
-  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, 0x168)
+  const int rBound = w.widescreenOpt ? 0x168 + 144 : 0x168;
+  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, rBound)
                                              : KfuMlft(w, i, d7, 0x92);
 }
 void KfuYmove(EnemyWorld& w, int i, int d7) {
@@ -4631,7 +4637,8 @@ bool InSet(int v, const int (&set)[N]) {
 bool ProbeOffWindow(EnemyWorld& w, int i) {
   if (w.levnum == 11) return false;
   const int rel = w.ob.xpos[i] - w.mapXP;
-  return rel <= 0x92 || rel >= 0x80 + 0xe8;
+  return rel <= 0x92 ||
+         rel >= 0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0);
 }
 }  // namespace
 
@@ -7475,7 +7482,10 @@ void ModLrAddrs(EnemyWorld& w) {
   w.lEdgeAddr1 = d6;
   w.lEdgeAddr2 = static_cast<uint16_t>((d6 + 2) & 0xcfff);
   const int xOff2 =
-      ((static_cast<uint16_t>(w.mapXP + 336) & 0x1ff) >> 4) << 2;
+      ((static_cast<uint16_t>(w.mapXP + (w.widescreenOpt ? 480 : 336)) &
+        0x1ff) >>
+       4)
+      << 2;
   d5 = static_cast<uint16_t>((d5 + xOff2) & 0xcfff);
   w.rEdgeAddr1 = d5;
   w.rEdgeAddr2 = static_cast<uint16_t>((d5 + 2) & 0xcfff);
@@ -7814,7 +7824,8 @@ bool QuaMlft(EnemyWorld& w, int i, int d7) {
 }
 bool QuaMrte(EnemyWorld& w, int i, int d7) {
   Objects& ob = w.ob;
-  if (ob.xpos[i] - w.mapXP > 0x80 + 0xe8) {
+  if (ob.xpos[i] - w.mapXP >
+      0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0)) {
     w.nmeWbail = true;
     return true;
   }
@@ -8108,7 +8119,7 @@ void StrCharge(EnemyWorld& w, int i) {
     if (HiBit(ob.stat[i], obstat::XFlip))
       fin = sx <= 0x92;
     else
-      fin = sx >= 0x80 + 0xe8;
+      fin = sx >= 0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0);
   }
   if (!fin) return;
   SetLoBit(ob.stat1[i], obstat1_a::InvulSpe, false);
