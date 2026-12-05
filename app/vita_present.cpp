@@ -8,6 +8,7 @@
 #include <psp2/kernel/sysmem.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 // Direct Sony sceGxm presentation (Tyler, 2026-12-05):
@@ -38,6 +39,7 @@ struct DisplayBuffer {
 };
 DisplayBuffer gBuffers[2];
 int gBack = 0;
+uint32_t* gStage = nullptr;
 
 void* AllocCdram(size_t size) {
   // CDRAM blocks allocate in 256 KiB units.
@@ -105,6 +107,17 @@ bool VitaPresentInit() {
       return false;
     }
   }
+  // Scale into cached RAM, then let the GXM transfer
+  // engine copy to the CDRAM display buffer: CPU writes
+  // straight into CDRAM crawl.
+  gStage = static_cast<uint32_t*>(
+      std::malloc(kDispW * kDispH * 4));
+  if (!gStage) {
+    VitaBootLog("stage alloc failed");
+    return false;
+  }
+  sceGxmMapMemory(gStage, kDispW * kDispH * 4,
+                  SCE_GXM_MEMORY_ATTRIB_RW);
   VitaBootLog("gxm present ready 960x544");
   return true;
 }
@@ -128,16 +141,23 @@ void VitaPresentFrame(const uint8_t* rgba, int width, int height) {
   const int destY = (kDispH - destH) / 2;
 
   DisplayBuffer& buf = gBuffers[gBack];
-  uint32_t* dst = static_cast<uint32_t*>(buf.mem);
-  std::memset(dst, 0, kDispW * kDispH * 4);
+  std::memset(gStage, 0, kDispW * kDispH * 4);
   const uint32_t* src = reinterpret_cast<const uint32_t*>(rgba);
   int xmap[kDispW];
   for (int x = 0; x < destW; ++x) xmap[x] = x * width / destW;
   for (int y = 0; y < destH; ++y) {
     const uint32_t* srow = src + (y * height / destH) * width;
-    uint32_t* drow = dst + (destY + y) * kDispW + destX;
+    uint32_t* drow = gStage + (destY + y) * kDispW + destX;
     for (int x = 0; x < destW; ++x) drow[x] = srow[xmap[x]];
   }
+  sceGxmTransferCopy(kDispW, kDispH, 0, 0,
+                     SCE_GXM_TRANSFER_COLORKEY_NONE,
+                     SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR,
+                     SCE_GXM_TRANSFER_LINEAR, gStage, 0, 0,
+                     kDispW * 4,
+                     SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR,
+                     SCE_GXM_TRANSFER_LINEAR, buf.mem, 0, 0,
+                     kDispW * 4, buf.sync, 0, nullptr);
   sceGxmDisplayQueueAddEntry(buf.sync, buf.sync, &buf.mem);
   gBack ^= 1;
 }

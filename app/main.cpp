@@ -639,6 +639,9 @@ void ReopenAudioStream() {
   spec.format = SDL_AUDIO_S16;
   spec.channels = 2;
   spec.freq = openstallone::audio::YM2612::kNativeRate;
+#ifdef __vita__
+  spec.freq = 48000;
+#endif
   // Open first, swap only on success: destroying the old
   // stream before a failed open left the session silent
   // with no retry path.
@@ -653,6 +656,15 @@ void ReopenAudioStream() {
   }
   if (gAudioStream) SDL_DestroyAudioStream(gAudioStream);
   gAudioStream = fresh;
+#ifdef __vita__
+  {
+    SDL_AudioSpec srcSpec{};
+    srcSpec.format = SDL_AUDIO_S16;
+    srcSpec.channels = 2;
+    srcSpec.freq = openstallone::audio::YM2612::kNativeRate;
+    SDL_SetAudioStreamFormat(gAudioStream, &srcSpec, &spec);
+  }
+#endif
   SDL_ResumeAudioStreamDevice(gAudioStream);
   gWdLastQueued = 0;
   gWdStuck = 0;
@@ -2204,9 +2216,22 @@ int main(int argc, char** argv) {
       spec.format = SDL_AUDIO_S16;
       spec.channels = 2;
       spec.freq = openstallone::audio::YM2612::kNativeRate;
+#ifdef __vita__
+      // SceAudioOut only accepts 48000 Hz; opening at the
+      // YM2612 native rate fails with 80260008. Open at
+      // 48 kHz and let the stream convert from native.
+      spec.freq = 48000;
+#endif
       gAudioStream = SDL_OpenAudioDeviceStream(
           SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
       if (gAudioStream) {
+#ifdef __vita__
+        SDL_AudioSpec srcSpec{};
+        srcSpec.format = SDL_AUDIO_S16;
+        srcSpec.channels = 2;
+        srcSpec.freq = openstallone::audio::YM2612::kNativeRate;
+        SDL_SetAudioStreamFormat(gAudioStream, &srcSpec, &spec);
+#endif
         SDL_ResumeAudioStreamDevice(gAudioStream);
         AudioLog("audio backend sdl");
       } else {
