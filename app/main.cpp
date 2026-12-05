@@ -405,7 +405,8 @@ void Present() {
       // The title menu (title song) has no story text
       // band, so its sides fill full height (Tyler,
       // 2026-12-05: no black bar at the bottom).
-      const int fillRows = w.musicNumber == 0 ? 32 : 23;
+      const int fillRows =
+          (w.musicNumber == 0 || w.lastMusic == 0) ? 32 : 23;
       for (int r = 0; r < 32; ++r) {
         for (int c = 55; c < 64; ++c) {
           if (r < fillRows) gFx.SetCell(Plane::B, c, r, bgName);
