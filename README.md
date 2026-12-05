@@ -81,16 +81,21 @@ default**, and the logo screens are skipped by default.
 
 The difficulty byte also drives lives and continues, as in
 the original (where the title screen's LIVES line selected
-3, 5 or 7 lives and set continues to 5, 3 or 1):
+3, 5 or 7 lives and set continues to 5, 3 or 1). Our three
+settings are the original's three steps, relabelled; the
+original only changed lives and continues, so the health
+and damage scaling below is OpenStallone's, layered on top:
 
-- **Normal** — the original game, faithful: Gabe has 56
-  health, **3 lives and 5 continues**, original damage and
-  avalanche pace.
-- **Easy** — Gabe has 112 health, **5 lives and 3
-  continues**, and the avalanche runs at 3/4 pace.
-- **Story** — the improvement sandbox, built to make the game
-  beatable: Gabe has 168 health and **unlimited lives** (the
-  panel just reads GABE, no lives counter), bullets do double
+- **Normal** (original hard) — the original game, faithful:
+  Gabe has 56 health, **3 lives and 5 continues**, original
+  damage and avalanche pace.
+- **Easy** (original medium) — Gabe has 112 health, **5
+  lives and 3 continues**, and the avalanche runs at 3/4
+  pace.
+- **Story** (original easy) — the improvement sandbox, built
+  to make the game beatable: Gabe has 168 health and
+  **unlimited lives** (the panel just reads GABE, no lives
+  counter), bullets do double
   damage, thrown knives do double damage to regular enemies
   (the slash is unchanged), and the avalanche runs at 1/2
   pace. An avalanche head hit is still lethal at every
