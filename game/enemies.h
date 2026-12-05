@@ -1654,6 +1654,7 @@ void DnldDyna(EnemyWorld& w, std::span<const DynSpriteSet> sets);
 // plane row (128 bytes) per word. lr = false: buf holds 88 words in
 // row-major halves; the two 44-word rows go to addr1/addr2,
 // contiguous. Cell index on the 64-wide plane = (addr - 0xC000) / 2.
+int WideViewWidth(EnemyWorld& w);
 void BlitEdge(EnemyWorld& w, const uint16_t* buf, bool lr,
               uint16_t addr1, uint16_t addr2);
 
