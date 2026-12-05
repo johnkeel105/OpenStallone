@@ -2,9 +2,7 @@
 
 A clean-room reimplementation of **Cliffhanger** (Sega Genesis,
 1993) on the [Daybreak SDL](https://github.com/johnkeel105/daybreak-sdl)
-engine, rendered by **Blast16**, Daybreak's classic 16-bit tile
-renderer. This fork of Blast16 is called the
-**Sarah 2D Engine**.
+engine, rendered by the **Sarah 2D Engine**.
 
 **Bring your own ROM.** OpenStallone ships no game data. You
 provide your own Cliffhanger Genesis ROM file; the game reads
