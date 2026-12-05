@@ -447,16 +447,20 @@ void UnzipLrEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
 // an 88-word strip: top cell row in words [0..43], bottom row in
 // [44..87].
 void UnzipTbEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
+  // Wide mode (Tyler, 2026-12-04): the top/bottom strips
+  // span 31 blocks so the wide view's right edge is
+  // streamed, not stale.
+  const int blocks = w.widescreenOpt ? 31 : 22;
   if (w.mapBuff == nullptr || w.blockBuffA == nullptr) {
-    for (int k = 0; k < 88; ++k) edge[k] = 0;
+    for (int k = 0; k < 4 * blocks; ++k) edge[k] = 0;
     return;
   }
-  for (int k = 0; k < 22; ++k) {
+  for (int k = 0; k < blocks; ++k) {
     const uint8_t* blk = w.blockBuffA + Be16(w.mapBuff, mapOff);
     edge[2 * k] = Be16(blk, 0);
     edge[2 * k + 1] = Be16(blk, 2);
-    edge[44 + 2 * k] = Be16(blk, 4);
-    edge[44 + 2 * k + 1] = Be16(blk, 6);
+    edge[2 * blocks + 2 * k] = Be16(blk, 4);
+    edge[2 * blocks + 2 * k + 1] = Be16(blk, 6);
     mapOff += 2;
   }
 }
@@ -492,7 +496,9 @@ void TstUnzipRte(EnemyWorld& w) {
 }
 
 void UnzipRight(EnemyWorld& w) {
-  const int off = WorkMapPos(w) + 21 * 2;
+  // Wide mode: the right edge streams from 30 blocks
+  // out so the 400px view never shows stale columns.
+  const int off = WorkMapPos(w) + (w.widescreenOpt ? 30 : 21) * 2;
   UnzipLrEdge(w, off, w.rEdge);
   ModLrAddrs(w);
   w.blitRte = 0xFF;
@@ -571,7 +577,7 @@ void DmaBot(EnemyWorld& w) {
 // edges. map_x_p is restored afterwards.
 void UnzipScrlA(EnemyWorld& w) {
   const int16_t saveX = w.mapXP;  // tmapxp
-  for (int k = 0; k < 22; ++k) {
+  for (int k = 0; k < (w.widescreenOpt ? 31 : 22); ++k) {
     const int off = WorkMapPos(w);
     UnzipLrEdge(w, off, w.lEdge);
     ModLrAddrs(w);

@@ -382,14 +382,21 @@ void Present() {
   // shifted by wherever the camera last was once a game had
   // run (P-17).
   if (w.fluffFlag != 0) {
+    // Wide mode centers the whole front-end stack
+    // (logo, menus, story screens) in the 400px view
+    // (Tyler, 2026-12-04): shift sampling left by the
+    // 72px half-difference.
+    const int centerShift = gFx.DisplayWidth() > 256 ? 72 : 0;
     // Same VDP-subtract conversion as the game branch: the
     // scroll table values are negated into sampling offsets.
     // Passing them raw ran the story scroller backwards and
     // wrapped a duplicated sliver onto the title's left edge.
     gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::Full);
-    gFx.SetScroll(Plane::A, -static_cast<int16_t>(w.pixXCopy >> 16),
+    gFx.SetScroll(Plane::A,
+                  -static_cast<int16_t>(w.pixXCopy >> 16) - centerShift,
                   static_cast<int16_t>(w.pixYCopy >> 16));
-    gFx.SetScroll(Plane::B, -static_cast<int16_t>(w.pixXCopy & 0xFFFF),
+    gFx.SetScroll(Plane::B,
+                  -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - centerShift,
                   static_cast<int16_t>(w.pixYCopy & 0xFFFF));
   } else {
     // The VDP subtracts the horizontal scroll value when
@@ -1547,7 +1554,7 @@ void DmaNme(EnemyWorld&) {
 }
 
 // ---- frame.cpp hooks ----
-void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
+void BlitEdge(EnemyWorld& w, const uint16_t* buf, bool lr, uint16_t addr1,
               uint16_t addr2) {
   // VRAM byte addresses in plane A's 0xC000 page (64-wide).
   auto cellOf = [](int addr) {
@@ -1566,10 +1573,12 @@ void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
     }
   } else {
     // dma_top/dma_bot: two row transfers — words 0..43
-    // along addr1, words 44..87 along addr2 (see UnzipTbEdge).
-    for (int c = 0; c < 44; ++c) {
+    // along addr1, words 44..87 along addr2 (see
+    // UnzipTbEdge; 62-word rows in wide mode).
+    const int words = w.widescreenOpt ? 62 : 44;
+    for (int c = 0; c < words; ++c) {
       gFx.SetCell(Plane::A, (x1 + c) & 63, y1, buf[c]);
-      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[44 + c]);
+      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[words + c]);
     }
   }
 }

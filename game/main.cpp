@@ -748,7 +748,7 @@ void TidyVars(EnemyWorld& w) {
     w.lEdge[k] = 0;
     w.rEdge[k] = 0;
   }
-  for (int k = 0; k < 88; ++k) {
+  for (int k = 0; k < 124; ++k) {
     w.tEdge[k] = 0;
     w.bEdge[k] = 0;
   }

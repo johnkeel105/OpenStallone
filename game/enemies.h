@@ -256,8 +256,8 @@ struct EnemyWorld {
   uint8_t blitLft = 0, blitRte = 0, blitTop = 0, blitBot = 0;
   uint16_t lEdge[64]{};
   uint16_t rEdge[64]{};
-  uint16_t tEdge[88]{};
-  uint16_t bEdge[88]{};
+  uint16_t tEdge[124]{};  // 31 blocks in wide mode
+  uint16_t bEdge[124]{};
   // Plane A block set (block_buff): block word -> 4 name words.
   // Plane B's set is level data the loader already handles.
   const uint8_t* blockBuffA = nullptr;
