@@ -48,9 +48,13 @@ if(DEFINED VITASDK)
   if(TARGET OpenStallone-velf)
     add_dependencies(OpenStallone-velf openstallone_app)
   endif()
+  # LiveArea bubble: 128x128 8-bit indexed icon0.png, made
+  # from the 128x128 frame of openstallone.ico (Gabe's
+  # panel portrait). No bg0/startup — the VPK had none.
   vita_create_vpk(openstallone_vpk OSST00001 openstallone_self
     VERSION "01.25"
-    NAME "OpenStallone")
+    NAME "OpenStallone"
+    FILE ${CMAKE_CURRENT_SOURCE_DIR}/sce_sys/icon0.png sce_sys/icon0.png)
 endif()
 
 # Optional OpenAL Soft playback backend (the --audio-backend

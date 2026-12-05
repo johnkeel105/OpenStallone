@@ -177,3 +177,10 @@ Attract demo: X ends the demo like Start (the game's own
 Start-edge exit back to the title). That X stays ignored in
 the front-end until released, so it cannot also confirm
 START GAME.
+
+## LiveArea icon
+
+The VPK ships `sce_sys/icon0.png` only (128x128, 8-bit
+indexed), made from the 128x128 frame of the Windows
+`app/openstallone.ico` (Gabe's panel portrait). There is
+no LiveArea bg or startup image.
