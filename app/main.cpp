@@ -397,18 +397,14 @@ void Present() {
       // each plane's edge columns outward so the menu
       // sits on its own background (white on the title)
       // instead of black bars.
-      // Plane B rows 23-24 carry the scrolling story
-      // text (Tyler, 2026-12-04): the side fill stops
-      // above them so the text scrolls through the
-      // wide sides untouched.
       const uint16_t bgName = gFx.GetCell(Plane::B, 0, 0);
       for (int r = 0; r < 32; ++r) {
         for (int c = 55; c < 64; ++c) {
-          if (r < 23) gFx.SetCell(Plane::B, c, r, bgName);
+          gFx.SetCell(Plane::B, c, r, bgName);
           gFx.SetCell(Plane::A, c, r, 0);
         }
         for (int c = 32; c < 41; ++c) {
-          if (r < 23) gFx.SetCell(Plane::B, c, r, bgName);
+          gFx.SetCell(Plane::B, c, r, bgName);
           gFx.SetCell(Plane::A, c, r, 0);
         }
       }
@@ -427,50 +423,8 @@ void Present() {
     // are negated here.
     // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
-    int hA = -static_cast<int16_t>(w.pixXCopy >> 16);
-    int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF);
-    if (gFx.DisplayWidth() > 256) {
-      // Wide camera bounds (Tyler, 2026-12-04): never
-      // show more than the original camera could
-      // eventually see. Plane A: when the original
-      // scroll range is under 400px, center it and
-      // extend the edges. Plane B: its parallax view
-      // right edge is capped at the original maximum
-      // (the cave/avalanche backdrop filler sits past
-      // it), with the edge extended into the band.
-      const bool lockedR = w.lockRight || w.tlockRight;
-      const int viewW = WideViewWidth(w);
-      if (viewW < 400) {
-        const int shift = (400 - viewW) / 2;
-        const int leftCol = (hA >> 3) & 63;
-        const int rightCol = ((hA + viewW - 8) >> 3) & 63;
-        hA -= shift;
-        for (int r = 0; r < 32; ++r) {
-          const uint16_t ln = gFx.GetCell(Plane::A, leftCol, r);
-          const uint16_t rn = gFx.GetCell(Plane::A, rightCol, r);
-          for (int c = 1; c <= shift / 8; ++c)
-            gFx.SetCell(Plane::A, (leftCol - c) & 63, r, ln);
-          for (int c = 1; c <= (400 - viewW - shift) / 8; ++c)
-            gFx.SetCell(Plane::A, (rightCol + c) & 63, r, rn);
-        }
-      }
-      const double f =
-          hA != 0 ? static_cast<double>(hB) / static_cast<double>(hA)
-                  : 0.5;
-      const double fc = f < 0.0 ? 0.0 : (f > 1.0 ? 1.0 : f);
-      const int effRte = w.mapXP + viewW - 256;
-      const int excess =
-          144 - static_cast<int>(fc * (effRte - w.mapXP));
-      if (excess > 0) {
-        const int rightCol = ((hB + 400 - excess - 8) >> 3) & 63;
-        hB -= excess;
-        for (int r = 0; r < 32; ++r) {
-          const uint16_t rn = gFx.GetCell(Plane::B, rightCol, r);
-          for (int c = 0; c <= excess / 8; ++c)
-            gFx.SetCell(Plane::B, (rightCol + 1 + c) & 63, r, rn);
-        }
-      }
-    }
+    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16);
+    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF);
     gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
     gFx.SetScroll(Plane::B, hB, static_cast<int16_t>(w.pixYCopy & 0xFFFF));
     // Game mode is per-line H-scroll, but the vblank DMA
