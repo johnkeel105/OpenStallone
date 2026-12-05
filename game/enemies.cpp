@@ -1237,7 +1237,8 @@ bool UziVisible(EnemyWorld& w, int i) {
     if (wc > 4) left += (wc - 4) * 8;
   }
   left -= 0x80;
-  return left >= 0 && left + (wc << 3) <= 256;
+  return left >= 0 &&
+         left + (wc << 3) <= (w.WideGameplay() ? 400 : 256);
 }
 void UziClr(EnemyWorld& w, int i) {
   NmeClr(w, i);
@@ -1774,23 +1775,33 @@ bool KfuMrte(EnemyWorld& w, int i, int d7, int bound) {
 }
 }  // namespace
 bool KfuXmoveF(EnemyWorld& w, int i, int d7) {
-  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMrte(w, i, d7, 0x198)
+  // Wide mode (sweep D3, 2026-12-05): the non-A movers
+  // get the same +144 right bound as the A variants.
+  const int rBound = w.WideGameplay() ? 0x198 + 144 : 0x198;
+  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMrte(w, i, d7, rBound)
                                             : KfuMlft(w, i, d7, 0x52);
 }
 bool KfuXmove(EnemyWorld& w, int i, int d7) {
+  const int rBound = w.WideGameplay() ? 0x198 + 144 : 0x198;
   return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x52)
-                                            : KfuMrte(w, i, d7, 0x198);
+                                            : KfuMrte(w, i, d7, rBound);
 }
 bool KfuMove2(EnemyWorld& w, int i, int d7) {
-  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, 0x198)
+  const int rBound = w.WideGameplay() ? 0x198 + 144 : 0x198;
+  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, rBound)
                                              : KfuMlft(w, i, d7, 0x52);
 }
 bool KfuXmoveA(EnemyWorld& w, int i, int d7) {
+  // Wide mode: the enemy screen bound moves out with
+  // the view (Tyler, 2026-12-04 — enemies were caught
+  // on the old 256px boundary).
+  const int rBound = w.WideGameplay() ? 0x168 + 144 : 0x168;
   return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x92)
-                                            : KfuMrte(w, i, d7, 0x168);
+                                            : KfuMrte(w, i, d7, rBound);
 }
 bool KfuMove2A(EnemyWorld& w, int i, int d7) {
-  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, 0x168)
+  const int rBound = w.WideGameplay() ? 0x168 + 144 : 0x168;
+  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, rBound)
                                              : KfuMlft(w, i, d7, 0x92);
 }
 void KfuYmove(EnemyWorld& w, int i, int d7) {
@@ -2177,7 +2188,10 @@ void Nr3KungFu(EnemyWorld& w, int i) {
 // ---- Knifemen (NMES.S) ----
 bool ChkOffscrn(EnemyWorld& w, int i) {
   const int sx = w.ob.xpos[i] - w.mapXP;
-  return sx > 0x82 && sx < 0x178;
+  // Wide mode (sweep D2, 2026-12-05): throwers engage
+  // across the full wide view, not just the classic
+  // window.
+  return sx > 0x82 && sx < 0x178 + (w.WideGameplay() ? 144 : 0);
 }
 void KnfAnim(EnemyWorld& w, int i) {
   w.spriteSet = kSprKnf;
@@ -3834,7 +3848,10 @@ void Nr36Bat(EnemyWorld& w, int i) {
       SetSfx(w, 45);   // batsleft_s
     }
     w.batsOn = true;
-    ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8);
+    // Wide mode (sweep D10): spawn past the wide
+    // edge instead of popping in at screen 264.
+    ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8 +
+                                      (w.WideGameplay() ? 144 : 0));
     ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - 0x14);
     SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(w.nrndnum) & 3));
     SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
@@ -3845,7 +3862,8 @@ void Nr36Bat(EnemyWorld& w, int i) {
     return;
   }
   int d2 = 2;
-  if (ob.xpos[i] - w.mapXP >= 0x80 + 28 * 8) {  // blt skips the adjust
+  if (ob.xpos[i] - w.mapXP >=
+      0x80 + 28 * 8 + (w.WideGameplay() ? 144 : 0)) {  // blt skips the adjust
     d2 = 1;
     if (w.jumpFlg) d2 += 1;
     d2 += 1;
@@ -4631,7 +4649,8 @@ bool InSet(int v, const int (&set)[N]) {
 bool ProbeOffWindow(EnemyWorld& w, int i) {
   if (w.levnum == 11) return false;
   const int rel = w.ob.xpos[i] - w.mapXP;
-  return rel <= 0x92 || rel >= 0x80 + 0xe8;
+  return rel <= 0x92 ||
+         rel >= 0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0);
 }
 }  // namespace
 
@@ -4752,7 +4771,13 @@ bool TrigIt(EnemyWorld& w) {
   if (w.obsOnOff[w.obNumber] != 0) return next();
   int x = def.x;
   int y = def.y;
-  if (x < w.tAreaX1 || x > w.tAreaX2 || y < w.tAreaY1 || y > w.tAreaY2)
+  // Wide mode (Tyler, 2026-12-04): enemies spawn at the
+  // new right edge, but scroll-lock entries keep the
+  // original bound so the camera still pauses at the
+  // ambush points where it always did.
+  const int x2Bound =
+      isLock ? w.tAreaX2 - (w.WideGameplay() ? 144 : 0) : w.tAreaX2;
+  if (x < w.tAreaX1 || x > x2Bound || y < w.tAreaY1 || y > w.tAreaY2)
     return next();
   const int id = dat.st2 & 0xf;
   if (id != 0) {
@@ -4944,6 +4969,14 @@ void GTrigArea(EnemyWorld& w) {
     w.tAreaX1a = static_cast<int16_t>(w.tAreaX1a - 0x30);
     w.tAreaX2 = static_cast<int16_t>(w.tAreaX2 + 0x30);
     w.tAreaX2a = static_cast<int16_t>(w.tAreaX2a + 0x30);
+  }
+  if (w.WideGameplay()) {
+    // Wide view (400px): the spawn/despawn window's
+    // right edge moves out by the extra 144px so
+    // enemies become visible at the new edge instead
+    // of popping in mid-screen (Tyler, 2026-12-04).
+    w.tAreaX2 = static_cast<int16_t>(w.tAreaX2 + 144);
+    w.tAreaX2a = static_cast<int16_t>(w.tAreaX2a + 144);
   }
   d0 = w.mapYP - 0x20;
   w.tAreaY1a = static_cast<int16_t>(d0);
@@ -6814,7 +6847,7 @@ bool PlrRteOk(EnemyWorld& w) {
   if (i < 0) return false;
   const int16_t d1 =
       static_cast<int16_t>(w.ob.xpos[i] - w.mapXP);
-  return d1 <= 0x80 + 0xe8;
+  return d1 <= 0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0);
 }
 
 // mv_p_l (GAME.S): move the player left by spd, gated on
@@ -7228,7 +7261,11 @@ void WalkRte(EnemyWorld& w) {
     }
     AnimWalk(w);
   };
-  if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) > 0x80 + 0xe8) {
+  // Wide mode: Gabe's right screen bound moves out
+  // with the view (Tyler, 2026-12-04 — invisible walls
+  // at the old 256px bound when the camera is locked).
+  if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) >
+      0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0)) {
     localStandard();
     return;
   }
@@ -7461,7 +7498,10 @@ void ModLrAddrs(EnemyWorld& w) {
   w.lEdgeAddr1 = d6;
   w.lEdgeAddr2 = static_cast<uint16_t>((d6 + 2) & 0xcfff);
   const int xOff2 =
-      ((static_cast<uint16_t>(w.mapXP + 336) & 0x1ff) >> 4) << 2;
+      ((static_cast<uint16_t>(w.mapXP + (w.WideStream() ? 480 : 336)) &
+        0x1ff) >>
+       4)
+      << 2;
   d5 = static_cast<uint16_t>((d5 + xOff2) & 0xcfff);
   w.rEdgeAddr1 = d5;
   w.rEdgeAddr2 = static_cast<uint16_t>((d5 + 2) & 0xcfff);
@@ -7634,7 +7674,8 @@ bool GrabRange(EnemyWorld& w, int i) {
 // the player off-screen), so callers fail when this is true.
 bool GrabSideok(EnemyWorld& w) {
   const int sx = w.ob.xpos[w.plr] - w.mapXP;
-  return sx >= 0x80 + 0xe8 - 0x20 || sx <= 0x92 + 0x20;
+  return sx >= 0x80 + 0xe8 - 0x20 + (w.WideGameplay() ? 144 : 0) ||
+         sx <= 0x92 + 0x20;
 }
 
 // equal_feet: the grabbed player shares the enemy's feet line.
@@ -7800,7 +7841,8 @@ bool QuaMlft(EnemyWorld& w, int i, int d7) {
 }
 bool QuaMrte(EnemyWorld& w, int i, int d7) {
   Objects& ob = w.ob;
-  if (ob.xpos[i] - w.mapXP > 0x80 + 0xe8) {
+  if (ob.xpos[i] - w.mapXP >
+      0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0)) {
     w.nmeWbail = true;
     return true;
   }
@@ -8094,7 +8136,7 @@ void StrCharge(EnemyWorld& w, int i) {
     if (HiBit(ob.stat[i], obstat::XFlip))
       fin = sx <= 0x92;
     else
-      fin = sx >= 0x80 + 0xe8;
+      fin = sx >= 0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0);
   }
   if (!fin) return;
   SetLoBit(ob.stat1[i], obstat1_a::InvulSpe, false);
@@ -10900,7 +10942,11 @@ namespace {
 // object further than $82..$178 from map_x_p is skipped.
 bool InWindow(const EnemyWorld& w, int i) {
   const int rel = w.ob.xpos[i] - w.mapXP;
-  return rel > 0x82 && rel < 0x178;
+  // Wide mode (sweep D1, 2026-12-05): player hits,
+  // body contact, and pickups run across the full
+  // wide view; the classic window left the strip
+  // past screen 248 dead.
+  return rel > 0x82 && rel < 0x178 + (w.WideGameplay() ? 144 : 0);
 }
 }  // namespace
 

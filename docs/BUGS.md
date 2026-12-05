@@ -771,3 +771,68 @@ vertical left of regular enemy bars.
 The Gabe app icon's left/right border is filled
 with a dark background (Tyler approved the
 fill; a brighter mountain fill was rejected).
+
+## P-58 — Widescreen tile junk, climb edge, avalanche seam (2026-12-05)
+
+The 400px view shows 144px more of a nametable that
+was filled for a 256px window. Four symptoms, one
+family:
+
+- Level 7 (levnum 14, the Qualen arena, 272px map).
+  Side bands were painted by rewriting nametable
+  cells, including the cell that straddles the view
+  edge, so the arena's own tiles were replaced and
+  the next map row (streamed just off the classic
+  window) read as a tiled strip. The scroll shift
+  that centers the classic 256px picture is kept.
+  The bands are now cleared in the framebuffer,
+  below the HUD, after the planes have been drawn.
+  Nametable cells are not touched.
+- The Climb (levnum 11) and the other short maps.
+  The wide right limit was `mapWidth - 400`. The
+  sampler starts at mapXP+16, so the view actually
+  ends at mapXP+416 and the last 16px was the next
+  map row. The climb also *starts* on the classic
+  right limit (mapXP 112), past that wide limit, and
+  nothing pinned the camera until the player walked
+  right. Limit is `mapWidth - 416`, and level setup
+  pins before the first stream. Columns past the
+  row, and cells the stream never writes, use tile
+  2047 (kept empty). Name word 0 is the charset's
+  first pattern, which is what the junk strip was.
+- Level 1 avalanche (levnum 2, once the wall is up,
+  bFxNum 3). Plane B is the 512px snow map from
+  map12ba, authored for a 256px window. The extra
+  144px is a different slice of that map, so snow
+  chunks sit past the wall and the heads no longer
+  meet it. That strip is composited from a plane-B-
+  transparent render; the classic 256px keeps the
+  snow. Sprites stay.
+- Any wide level. Sprite x was masked to 9 bits
+  except on WideStream levels, so a sprite past
+  x=511 (screen 383) wrapped to the left edge.
+  The mask is off whenever widescreen is on.
+  Narrow maps other than Qualen center with the
+  same +16 bias the sampler uses, or the centered
+  window hangs 16px off the map. Their side bands
+  mirror a sprite-free render of the planes, so a
+  character on the edge is not duplicated.
+
+Tyler should check, widescreen on: Qualen arena
+centered with black sides and the tiles inside the
+256px picture unchanged; the climb with no column
+of junk on the right, Gabe still on screen; the
+level-1 avalanche with the snow wall and its heads
+together and no extra snow chunks in the new right
+strip; a long level's right edge still framing the
+same map pixel as classic.
+
+## Known widescreen issue: chopper climb flipped edge art
+
+On the chopper climb (levnum 13) the wide side margins
+mirror the backdrop, and the flipped art reads poorly
+(Tyler, 2026-12-05, vita test 14). Fixing it properly
+means rebuilding that edge art or blacking the margins
+out; noted as a known widescreen bug for now. The
+climb edge, avalanche, and Qualen fixes in test 14 are
+box-verified good.

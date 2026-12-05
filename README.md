@@ -13,7 +13,7 @@ package, used as reference under its educational-use terms).
 
 ## Download
 
-**[Latest release — v1.10](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.10)**
+**[Latest release — v1.20](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.20)**
 
 Unzip, put your `Cliffhanger (USA).md` next to
 `OpenStallone.exe`, and run. Keep the DLLs from the zip
@@ -23,7 +23,8 @@ Controls: Arrows/WASD move · Z = B · C/Space = C (jump) ·
 X = A · Enter = Start · F = fullscreen · Esc = back one menu
 level, or from play back to the title screen.
 Options and key remapping share `openstallone.ini` beside
-the exe. Add `--wide` for the 400px widescreen mode.
+the exe. Set `widescreen=1` in `openstallone.ini` (or the WIDESCREEN
+Options toggle) for the 400px widescreen mode.
 
 ## Screenshots
 

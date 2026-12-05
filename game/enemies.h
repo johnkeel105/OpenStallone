@@ -25,6 +25,12 @@
 
 namespace openstallone {
 
+// Transparent playfield cell. Tile 2047 is kept all-zero,
+// and palette index 0 is transparent. Name word 0 is the
+// charset's first pattern, so blanking with 0 draws that
+// tile as a strip of pixel junk.
+inline constexpr uint16_t kEmptyName = 0x07FF;
+
 struct EnemyWorld;
 // Actor routine signature (the nme_rout dispatch entries).
 using ActorFn = void (*)(EnemyWorld& w, int i);
@@ -256,8 +262,8 @@ struct EnemyWorld {
   uint8_t blitLft = 0, blitRte = 0, blitTop = 0, blitBot = 0;
   uint16_t lEdge[64]{};
   uint16_t rEdge[64]{};
-  uint16_t tEdge[88]{};
-  uint16_t bEdge[88]{};
+  uint16_t tEdge[124]{};  // 31 blocks in wide mode
+  uint16_t bEdge[124]{};
   // Plane A block set (block_buff): block word -> 4 name words.
   // Plane B's set is level data the loader already handles.
   const uint8_t* blockBuffA = nullptr;
@@ -421,7 +427,27 @@ struct EnemyWorld {
   bool fullscreenOpt = false;  // port options page: fullscreen
   bool skipLogosOpt = true;    // port options page: skip boot logos (default on, Tyler 2026-12-04)
   bool shadowBlendOpt = false;  // port options page: steady shadow phase (default off; native pixelated flicker is the default, Tyler 2026-12-04)
-  bool widescreenOpt = false;  // port options page: 400px wide view (default off = classic 256, Tyler 2026-12-04)
+  bool widescreenOpt = false;
+  // Wide gameplay applies everywhere except the
+  // Qualen arena (level 14), which centers the
+  // classic view with black sides (Tyler, 2026-12-05).
+  // Levels whose classic scroll range is shorter
+  // than the extra view width (rteLim < 144: climb
+  // levels 8/11/13 and the Qualen arena) center the
+  // classic view instead of widening gameplay
+  // (sweep D4/D6, 2026-12-05).
+  // Tyler, 2026-12-05: climbs get real wide
+  // gameplay; only the Qualen arena centers the
+  // classic view.
+  bool WideStream() const {
+    return widescreenOpt && levnum != 14;
+  }
+  // The attract demo replays recorded inputs, so its
+  // gameplay windows stay classic while the view
+  // streams wide (sweep D12, 2026-12-05).
+  bool WideGameplay() const {
+    return WideStream() && !demoMode;
+  }  // port options page: 400px wide view (default off = classic 256, Tyler 2026-12-04)
   bool cinemaDialogOpt = true;  // port options page: film dialogue text in story screens (default on, Tyler 2026-12-04)
   bool forceDemo = false;    // port test hook: --demo
                              // (no original counterpart; the
@@ -1470,6 +1496,13 @@ void Phmov2a(EnemyWorld& w, int spd);
 void ScrollTail(EnemyWorld& w, int tail);
 void Scrolly2(EnemyWorld& w);
 void MvRte(EnemyWorld& w);
+// Right-scroll limit once the 400px view and the
+// mapXP+16 sampling bias are applied. Classic rteLim
+// when widescreen is off.
+int WideRteLim(const EnemyWorld& w);
+// If the level starts past WideRteLim, pull the camera
+// back before the first plane stream.
+void PinWideCamera(EnemyWorld& w);
 void MvLft(EnemyWorld& w);
 void MvDn(EnemyWorld& w);
 void MvUp(EnemyWorld& w);
@@ -1515,7 +1548,7 @@ void TidyObX(EnemyWorld& w);
 void DmpPanel(EnemyWorld& w);
 
 // ---- FLUFF.S front-end (game/fluff.cpp) ----
-enum class TitleExit : uint8_t { Start, Demo };
+enum class TitleExit : uint8_t { Start, Demo, Quit };
 TitleExit Intro(EnemyWorld& w);
 void DoLegals(EnemyWorld& w);
 void PrntLegal(EnemyWorld& w);

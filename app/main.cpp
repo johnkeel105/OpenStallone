@@ -335,6 +335,90 @@ std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
 // ------------------------------------------------------------------
 EnemyWorld* gWorldPtr = nullptr;  // owned by main()
 
+// Present's composited framebuffer (side bands and the
+// avalanche clip are applied here, not in the nametable).
+std::vector<uint8_t> gPresented;
+
+void PaintWideMargins(const EnemyWorld& w, int shift, int mapPx) {
+  if (shift == 0 || gPresented.empty() || w.fluffFlag != 0) return;
+  const int width = gFx.DisplayWidth();
+  if (width <= 256) return;
+  // Level 14 keeps the classic 256px picture (shift 72).
+  // Other narrow maps center the map; shift includes the
+  // +16 bias, so the map itself starts 16px left of shift.
+  const int viewL = w.levnum == 14 ? shift : shift - 16;
+  const int viewR = w.levnum == 14 ? shift + 256 : viewL + mapPx;
+  auto at = [&](uint8_t* base, int x, int y) {
+    return base + (static_cast<size_t>(y) * width + x) * 4;
+  };
+  // Mirror the planes only. A second render with the
+  // sprite list cleared supplies the backdrop, so a
+  // character standing on the edge is not copied into
+  // the side band.
+  std::vector<uint8_t> backdrop;
+  if (w.levnum != 14) {
+    gFx.ClearSprites();
+    gFx.Render();
+    const size_t bytes = static_cast<size_t>(width) * 224 * 4;
+    backdrop.assign(gFx.FrameData(), gFx.FrameData() + bytes);
+  }
+  for (int y = 32; y < 224; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (x >= viewL && x < viewR) continue;
+      uint8_t* dst = at(gPresented.data(), x, y);
+      if (w.levnum == 14 || backdrop.empty()) {
+        dst[0] = dst[1] = dst[2] = 0;
+        dst[3] = 255;
+        continue;
+      }
+      const int src = x < viewL ? viewL + (viewL - 1 - x)
+                                : viewR - 1 - (x - viewR);
+      if (src < viewL || src >= viewR || src < 0 || src >= width) continue;
+      std::memcpy(dst, at(backdrop.data(), src, y), 4);
+    }
+  }
+}
+
+// The avalanche replaces plane B with a 512px snow map
+// authored for a 256px window. The extra 144px is a
+// different slice of that map (often the wrap), so snow
+// chunks sit where the level should be and the head
+// sprites no longer meet the wall. Keep plane B inside
+// the classic span; the wide strip shows plane A and sprites.
+void RenderPresented(const EnemyWorld& w) {
+  const int width = gFx.DisplayWidth();
+  const int height = 224;
+  const size_t bytes = static_cast<size_t>(width) * height * 4;
+  const uint8_t emptyTile[32] = {};
+  gFx.LoadTiles(2047, emptyTile, 32);
+  const bool clipSnow =
+      w.fluffFlag == 0 && w.bFxNum == 3 && width > 256;
+  if (!clipSnow) {
+    gFx.Render();
+    gPresented.assign(gFx.FrameData(), gFx.FrameData() + bytes);
+    return;
+  }
+  const int pw = gFx.PlaneWidthCells();
+  const int ph = gFx.PlaneHeightCells();
+  std::vector<uint16_t> saved(static_cast<size_t>(pw) * ph);
+  for (int y = 0; y < ph; ++y)
+    for (int x = 0; x < pw; ++x)
+      saved[static_cast<size_t>(y) * pw + x] = gFx.GetCell(Plane::B, x, y);
+    gFx.FillPlane(Plane::B, openstallone::kEmptyName);
+    gFx.Render();
+    std::vector<uint8_t> noSnow(gFx.FrameData(), gFx.FrameData() + bytes);
+  for (int y = 0; y < ph; ++y)
+    for (int x = 0; x < pw; ++x)
+      gFx.SetCell(Plane::B, x, y, saved[static_cast<size_t>(y) * pw + x]);
+  gFx.Render();
+  gPresented.assign(gFx.FrameData(), gFx.FrameData() + bytes);
+  for (int y = 0; y < height; ++y) {
+    std::memcpy(gPresented.data() + (static_cast<size_t>(y) * width + 256) * 4,
+                noSnow.data() + (static_cast<size_t>(y) * width + 256) * 4,
+                static_cast<size_t>(width - 256) * 4);
+  }
+}
+
 void Present() {
   // Widescreen toggle (Tyler, 2026-12-04): switch the
   // display width live, keeping VRAM and game state.
@@ -342,18 +426,30 @@ void Present() {
     const int want = gWorldPtr->widescreenOpt
                          ? daybreak::render::blast16::kWideWidth
                          : 256;
-    if (gFx.DisplayWidth() != want) {
-      gFx.SetDisplayWidth(want);
-      SDL_DestroyTexture(gTexture);
-      gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
-                                   SDL_TEXTUREACCESS_STREAMING, want, 224);
-      SDL_SetTextureScaleMode(gTexture, SDL_SCALEMODE_NEAREST);
-      const bool classic = want == 256;
-      SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
-                                       classic ? 192 : 224,
-                                       SDL_LOGICAL_PRESENTATION_LETTERBOX);
-      SDL_SetWindowSize(gWindow, want * 3,
-                        classic ? want * 3 * 3 / 4 : 224 * 3);
+    static int retryCooldown = 0;
+    if (retryCooldown > 0) --retryCooldown;
+    if (gFx.DisplayWidth() != want && retryCooldown == 0) {
+      // Create the replacement texture first; only swap
+      // on success so a failed create can never leave a
+      // null texture for SDL_UpdateTexture.
+      SDL_Texture* next = SDL_CreateTexture(
+          gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
+          SDL_TEXTUREACCESS_STREAMING, want, 224);
+      if (next == nullptr) retryCooldown = 60;
+      if (next != nullptr) {
+        SDL_SetTextureScaleMode(next, SDL_SCALEMODE_NEAREST);
+        SDL_DestroyTexture(gTexture);
+        gTexture = next;
+        gFx.SetDisplayWidth(want);
+        const bool classic = want == 256;
+        SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
+                                         classic ? 192 : 224,
+                                         SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        if (!gWorldPtr->fullscreenOpt) {
+          SDL_SetWindowSize(gWindow, want * 3,
+                            classic ? want * 3 * 3 / 4 : 224 * 3);
+        }
+      }
     }
   }
   // Palettes: pal1 is the live CRAM buffer blitted each vblank.
@@ -374,15 +470,68 @@ void Present() {
   // the game scrolls during fluff left the legal/title screens
   // shifted by wherever the camera last was once a game had
   // run (P-17).
+  // Game-mode center shift for maps narrower than 400px.
+  // Applied to sprites via NarrowShift and to the planes
+  // here; the side bands are painted on the framebuffer
+  // after Render so a straddling tile is not rewritten.
+  int wideShift = 0;
+  int wideMapPx = 0;
   if (w.fluffFlag != 0) {
+    // Wide mode centers the whole front-end stack
+    // (logo, menus, story screens) in the 400px view
+    // (Tyler, 2026-12-04): shift sampling left by the
+    // 72px half-difference.
+    const int centerShift = gFx.DisplayWidth() > 256 ? 72 : 0;
     // Same VDP-subtract conversion as the game branch: the
     // scroll table values are negated into sampling offsets.
     // Passing them raw ran the story scroller backwards and
     // wrapped a duplicated sliver onto the title's left edge.
     gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::Full);
-    gFx.SetScroll(Plane::A, -static_cast<int16_t>(w.pixXCopy >> 16),
+    if (centerShift != 0) {
+      // Wide front-end sides (Tyler, 2026-12-04): extend
+      // each plane's edge columns outward so the menu
+      // sits on its own background (white on the title)
+      // instead of black bars.
+      // Plane B rows 23-24 carry the scrolling story
+      // text (Tyler, 2026-12-04): the side fill stops
+      // above them so the text scrolls through the
+      // wide sides untouched.
+      // Side bands mirror the background art flipped
+      // (Tyler, 2026-12-05): side cell c copies art
+      // cell 63-c with the horizontal flip toggled, so
+      // the menu background continues seamlessly.
+      auto mirrorName = [](uint16_t n) {
+        return static_cast<uint16_t>(n ^ 0x0800);
+      };
+      // The title menu (title song) has no story text
+      // band, so its sides fill full height (Tyler,
+      // 2026-12-05: no black bar at the bottom).
+      // Only story screens carry the text band;
+      // title, credits, and continue fill full
+      // height (sweep P11).
+      const bool storyText = w.musicNumber == 6 || w.lastMusic == 6 ||
+                             w.musicNumber == 4 || w.lastMusic == 4;
+      const int fillRows = storyText ? 23 : 32;
+      for (int r = 0; r < 32; ++r) {
+        for (int c = 55; c < 64; ++c) {
+          if (r < fillRows)
+            gFx.SetCell(Plane::B, c, r,
+                        mirrorName(gFx.GetCell(Plane::B, 63 - c, r)));
+          gFx.SetCell(Plane::A, c, r, openstallone::kEmptyName);
+        }
+        for (int c = 32; c < 41; ++c) {
+          if (r < fillRows)
+            gFx.SetCell(Plane::B, c, r,
+                        mirrorName(gFx.GetCell(Plane::B, 63 - c, r)));
+          gFx.SetCell(Plane::A, c, r, openstallone::kEmptyName);
+        }
+      }
+    }
+    gFx.SetScroll(Plane::A,
+                  -static_cast<int16_t>(w.pixXCopy >> 16) - centerShift,
                   static_cast<int16_t>(w.pixYCopy >> 16));
-    gFx.SetScroll(Plane::B, -static_cast<int16_t>(w.pixXCopy & 0xFFFF),
+    gFx.SetScroll(Plane::B,
+                  -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - centerShift,
                   static_cast<int16_t>(w.pixYCopy & 0xFFFF));
   } else {
     // The VDP subtracts the horizontal scroll value when
@@ -392,8 +541,19 @@ void Present() {
     // are negated here.
     // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
-    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16);
-    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF);
+    // Qualen (level 14) centers the classic 256px view.
+    // Other narrow maps center the map itself. +16 matches
+    // NarrowShift: the sampler starts at mapXP+16.
+    wideMapPx = w.mapWideBytes > 0 ? (w.mapWideBytes / 2) * 16 : 0;
+    wideShift = !w.widescreenOpt
+                    ? 0
+                    : w.levnum == 14
+                          ? 72
+                          : (wideMapPx > 0 && wideMapPx < 400
+                                 ? (400 - wideMapPx) / 2 + 16
+                                 : 0);
+    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16) - wideShift;
+    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - wideShift;
     gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
     gFx.SetScroll(Plane::B, hB, static_cast<int16_t>(w.pixYCopy & 0xFFFF));
     // Game mode is per-line H-scroll, but the vblank DMA
@@ -407,8 +567,25 @@ void Present() {
   const bool wantWindow = gWindowOn && w.fluffFlag == 0;
   if (wantWindow) {
     // The panel window is the full 32-cell width of the
-    // H32 display (VDP regs 17/18), four rows tall.
-    gFx.SetWindow(32, false, 4, false);
+    // H32 display (VDP regs 17/18), four rows tall. In
+    // wide mode the window pushes out to the full 50
+    // cells, with the panel body tile filling the
+    // extension (Tyler, 2026-12-04).
+    if (gFx.DisplayWidth() > 256) {
+      gFx.SetWindow(50, false, 4, false);
+      // Layout names carry the panel bias (pan_off +
+      // priority) when printed; the fill names do too.
+      static constexpr uint16_t kExtFill[4] = {0xC781, 0xC78C, 0xC793,
+                                               0xC795};
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 9; ++c)
+          gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
+        for (int c = 41; c < 50; ++c)
+          gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
+      }
+    } else {
+      gFx.SetWindow(32, false, 4, false);
+    }
   } else {
     gFx.DisableWindow();
   }
@@ -425,10 +602,11 @@ void Present() {
     }
   };
   uploadSprites();
-  gFx.Render();
+  RenderPresented(w);
+  PaintWideMargins(w, wideShift, wideMapPx);
   if (gHeadless) return;
   const int width = gFx.DisplayWidth();
-  const uint8_t* frame = gFx.FrameData();
+  const uint8_t* frame = gPresented.data();
   // Invincibility flicker: the original toggles the player's
   // Null bit every frame — Gabe flashes on the ground and
   // after a respawn, the same flash his knocked-out enemies
@@ -835,7 +1013,8 @@ void PumpFrame() {
     std::snprintf(path, sizeof(path), "%s/frame_%06llu.bmp",
                   gCaptureDir.c_str(),
                   static_cast<unsigned long long>(gPumpFrames));
-    WriteBmp(path, gFx.FrameData(), gFx.DisplayWidth(), 224);
+    WriteBmp(path, gPresented.empty() ? gFx.FrameData() : gPresented.data(),
+             gFx.DisplayWidth(), 224);
   }
   // Audio: render this frame's slice of sound (53267 Hz /
   // 60 fps, fractionally accumulated). Headless runs render
@@ -1417,12 +1596,20 @@ void SetScrlA(EnemyWorld& w) {
   // the whole playfield one camera offset out of step with the
   // sprites, so characters stood in front of a wrapped wall
   // band instead of on the ground (P-15).
+  // Cells the stream does not cover used to keep the previous
+  // level's names. On a 400px view those cells are on screen.
+  const uint8_t emptyTile[32] = {};
+  gFx.LoadTiles(2047, emptyTile, 32);
+  gFx.FillPlane(Plane::A, kEmptyName);
   UnzipScrlA(w);
 }
 void SetScrlB(EnemyWorld& w) {
   LevelCache& lv = LoadLevel(w.levnum);
   const LevelArt art{lv.patB, lv.blkB, lv.mapB, lv.paletteBytes};
   const int base = static_cast<int>(lv.patA.size() / 32);
+  const uint8_t emptyTile[32] = {};
+  gFx.LoadTiles(2047, emptyTile, 32);
+  gFx.FillPlane(Plane::B, kEmptyName);
   BuildPlane(gFx, Plane::B, art, 32, base);
 }
 void UploadAvalancheBg(EnemyWorld& w) {
@@ -1437,6 +1624,7 @@ void UploadAvalancheBg(EnemyWorld& w) {
   const LevelArt art{rom.subspan(0x45282, 0x2000),  // blit_vr length is words
                      rom.subspan(0xc1c58, 0x260),
                      rom.subspan(0xc1eb8, 0x400), lv.paletteBytes};
+  gFx.FillPlane(Plane::B, kEmptyName);
   BuildPlane(gFx, Plane::B, art, 32, base);
 }
 void UploadAnimTile(EnemyWorld&, int, int) {
@@ -1523,7 +1711,7 @@ void DmaNme(EnemyWorld&) {
 }
 
 // ---- frame.cpp hooks ----
-void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
+void BlitEdge(EnemyWorld& w, const uint16_t* buf, bool lr, uint16_t addr1,
               uint16_t addr2) {
   // VRAM byte addresses in plane A's 0xC000 page (64-wide).
   auto cellOf = [](int addr) {
@@ -1542,17 +1730,21 @@ void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
     }
   } else {
     // dma_top/dma_bot: two row transfers — words 0..43
-    // along addr1, words 44..87 along addr2 (see UnzipTbEdge).
-    for (int c = 0; c < 44; ++c) {
+    // along addr1, words 44..87 along addr2 (see
+    // UnzipTbEdge; 62-word rows in wide mode).
+    const int words = w.WideStream() ? 62 : 44;
+    for (int c = 0; c < words; ++c) {
       gFx.SetCell(Plane::A, (x1 + c) & 63, y1, buf[c]);
-      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[44 + c]);
+      gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[words + c]);
     }
   }
 }
-void PanelWrite(EnemyWorld&, int cellOffset, uint16_t name) {
+void PanelWrite(EnemyWorld& w, int cellOffset, uint16_t name) {
   // The panel lives on the window plane, 32 cells wide.
-  gFx.SetCell(Plane::Window, cellOffset & 31, (cellOffset >> 5) & 31,
-              name);
+  // Wide mode centers it in the 50-cell window (Tyler,
+  // 2026-12-04): +9 cells on each side.
+  const int col = (cellOffset & 31) + (w.widescreenOpt ? 9 : 0);
+  gFx.SetCell(Plane::Window, col, (cellOffset >> 5) & 31, name);
 }
 void UploadFaceTiles(EnemyWorld&, int srcOffset) {
   // dnld_face (GAME.S:4515): copy the boss's 12 face tiles
@@ -2001,6 +2193,18 @@ int main(int argc, char** argv) {
   const bool trace = gTrace;
   os::BootDefaults(world);
   LoadSettings();
+  if (wide) world.widescreenOpt = true;
+  // --wide is a run flag, not a settings change
+  // (sweep P9): keep the saved snapshot in step so
+  // it does not persist itself into the ini.
+  gSavedOptions.widescreen = world.widescreenOpt ? 1 : 0;
+  // Headless runs skip the live swap, so apply the
+  // ini width directly (sweep D13).
+  if (gHeadless) {
+    gFx.SetDisplayWidth(world.widescreenOpt
+                            ? daybreak::render::blast16::kWideWidth
+                            : 256);
+  }
 
   // Boot flow (maincode): intro (logos + title menu), then
   // the game; the attract demo and full restarts loop here.
@@ -2008,6 +2212,7 @@ int main(int argc, char** argv) {
     if (trace) std::fprintf(stderr, "[trace] intro...\n");
     world.forceDemo = gForceDemo;
     const os::TitleExit exit = os::Intro(world);
+    if (exit == os::TitleExit::Quit) break;
     if (trace) std::fprintf(stderr, "[trace] intro done %d\n", static_cast<int>(exit));
     if (gQuit) break;
     world.demoMode = (exit == os::TitleExit::Demo);
@@ -2031,8 +2236,9 @@ int main(int argc, char** argv) {
   }
 
   if (gHeadless && !dumpPath.empty()) {
-    if (WriteBmp(dumpPath.c_str(), gFx.FrameData(), gFx.DisplayWidth(),
-                 224)) {
+    if (WriteBmp(dumpPath.c_str(),
+                 gPresented.empty() ? gFx.FrameData() : gPresented.data(),
+                 gFx.DisplayWidth(), 224)) {
       std::printf("headless: %llu frames, hash %016llx, frame -> %s\n",
                   static_cast<unsigned long long>(gPumpFrames),
                   static_cast<unsigned long long>(gFx.FrameHash()),
