@@ -425,8 +425,19 @@ struct EnemyWorld {
   // Wide gameplay applies everywhere except the
   // Qualen arena (level 14), which centers the
   // classic view with black sides (Tyler, 2026-12-05).
+  // Levels whose classic scroll range is shorter
+  // than the extra view width (rteLim < 144: climb
+  // levels 8/11/13 and the Qualen arena) center the
+  // classic view instead of widening gameplay
+  // (sweep D4/D6, 2026-12-05).
+  bool WideStream() const {
+    return widescreenOpt && levnum != 14 && rteLim >= 144;
+  }
+  // The attract demo replays recorded inputs, so its
+  // gameplay windows stay classic while the view
+  // streams wide (sweep D12, 2026-12-05).
   bool WideGameplay() const {
-    return widescreenOpt && levnum != 14;
+    return WideStream() && !demoMode;
   }  // port options page: 400px wide view (default off = classic 256, Tyler 2026-12-04)
   bool cinemaDialogOpt = true;  // port options page: film dialogue text in story screens (default on, Tyler 2026-12-04)
   bool forceDemo = false;    // port test hook: --demo

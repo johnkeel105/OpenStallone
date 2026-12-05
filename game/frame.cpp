@@ -110,7 +110,10 @@ void DobbsWide(EnemyWorld& w, FrameScratch& s, int x, int y, int wc,
 // shift to the plane scrolls.
 int NarrowShift(EnemyWorld& w) {
   if (!w.widescreenOpt) return 0;
-  if (w.levnum == 14) return 72;  // Qualen arena centered
+  // Short-range levels center the classic view
+  // (sweep D6): sprites and plane scrolls shift
+  // together by the 72px half-difference.
+  if (w.rteLim < 144) return 72;
   if (w.mapWideBytes <= 0) return 0;
   const int mw = (w.mapWideBytes / 2) * 16;
   return mw < 400 ? (400 - mw) / 2 : 0;
@@ -244,11 +247,12 @@ void MvRte(EnemyWorld& w) {
   // limit pulls back by the extra view width so the
   // level end frames the same; scroll locks above are
   // untouched, so ambush pauses stay put.
-  int rteLim = w.rteLim - (w.WideGameplay() ? 144 : 0);
+  int rteLim = w.rteLim - (w.WideStream() ? 144 : 0);
+  if (rteLim < 0) rteLim = 0;
   // The wide camera never shows outside the level
   // (Tyler, 2026-12-04): cap the scroll so the view's
   // right edge stays inside the map.
-  if (w.WideGameplay() && w.mapWideBytes > 0) {
+  if (w.WideStream() && w.mapWideBytes > 0) {
     const int mw = (w.mapWideBytes / 2) * 16;
     if (mw >= 400 && rteLim > mw - 400) rteLim = mw - 400;
   }
@@ -257,8 +261,13 @@ void MvRte(EnemyWorld& w) {
     w.movingRight = 0xFF;
     if (w.plrXSpd == 0) w.plrXSpd = 2;
   } else {
+    // A pin that teleports the camera (level start
+    // past the wide limit, sweep D5) re-streams the
+    // plane at the new position.
+    const bool teleported = rteLim < w.mapXP - 16;
     w.mapXP = static_cast<int16_t>(rteLim);
     w.pixX = static_cast<int16_t>(0x3FF0 - rteLim);
+    if (teleported) UnzipScrlA(w);
   }
 }
 
@@ -477,7 +486,7 @@ void UnzipTbEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
   // Wide mode (Tyler, 2026-12-04): the top/bottom strips
   // span 31 blocks so the wide view's right edge is
   // streamed, not stale.
-  const int blocks = w.WideGameplay() ? 31 : 22;
+  const int blocks = w.WideStream() ? 31 : 22;
   if (w.mapBuff == nullptr || w.blockBuffA == nullptr || mapOff < 0) {
     for (int k = 0; k < 4 * blocks; ++k) edge[k] = 0;
     return;
@@ -533,7 +542,7 @@ void TstUnzipRte(EnemyWorld& w) {
 void UnzipRight(EnemyWorld& w) {
   // Wide mode: the right edge streams from 30 blocks
   // out so the 400px view never shows stale columns.
-  const int off = WorkMapPos(w) + (w.WideGameplay() ? 30 : 21) * 2;
+  const int off = WorkMapPos(w) + (w.WideStream() ? 30 : 21) * 2;
   UnzipLrEdge(w, off, w.rEdge);
   ModLrAddrs(w);
   w.blitRte = 0xFF;
@@ -612,7 +621,7 @@ void DmaBot(EnemyWorld& w) {
 // edges. map_x_p is restored afterwards.
 void UnzipScrlA(EnemyWorld& w) {
   const int16_t saveX = w.mapXP;  // tmapxp
-  for (int k = 0; k < (w.WideGameplay() ? 31 : 22); ++k) {
+  for (int k = 0; k < (w.WideStream() ? 31 : 22); ++k) {
     const int off = WorkMapPos(w);
     UnzipLrEdge(w, off, w.lEdge);
     ModLrAddrs(w);
@@ -821,7 +830,7 @@ void TidyObX(EnemyWorld& w) {
     // the 9-bit hardware field (screen 400 + 128 = 528);
     // masking would wrap wide-edge sprites to the left
     // edge, so the mask only applies in classic mode.
-    int16_t x = w.WideGameplay()
+    int16_t x = w.WideStream()
                     ? w.sprtAttr[k].x
                     : static_cast<int16_t>(w.sprtAttr[k].x & 0x1FF);
     if (x == 0) x = 1;
