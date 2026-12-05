@@ -3,7 +3,8 @@
 A clean-room reimplementation of **Cliffhanger** (Sega Genesis,
 1993) on the [Daybreak SDL](https://github.com/johnkeel105/daybreak-sdl)
 engine, rendered by **Blast16**, Daybreak's classic 16-bit tile
-renderer.
+renderer. The open engine behind the project is the
+**Sarah 2D Engine**.
 
 **Bring your own ROM.** OpenStallone ships no game data. You
 provide your own Cliffhanger Genesis ROM file; the game reads
@@ -15,62 +16,91 @@ package, used as reference under its educational-use terms).
 
 ## Download
 
-**[Latest release — v0.1.0, first playable x64 build](https://github.com/johnkeel105/OpenStallone/releases/tag/v0.1.0)**
+**[Latest release — v1.09](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.09)**
 
 Unzip, put your `Cliffhanger (USA).md` next to
-`OpenStallone.exe` (keep `SDL3.dll` beside it too), and run.
+`OpenStallone.exe`, and run. Keep the DLLs from the zip
+(`OpenAL32.dll`, `libc++.dll`, `libunwind.dll`) beside the exe.
 
 Controls: Arrows/WASD move · Z = B · C/Space = C (jump) ·
-X = A · Enter = Start · F = fullscreen · Esc = back /
-title menu.
+X = A · Enter = Start · F = fullscreen · Esc = back one menu
+level, or from play back to the title screen.
 Options and key remapping share `openstallone.ini` beside
 the exe. Add `--wide` for the 400px widescreen mode.
 
-## Status
+## What's in it
 
-**Playable.** The conversion is complete and the game boots
-and plays:
+- **Complete port.** The full function map is closed:
+  **853 tracked functions — 723 reimplemented, 130 absorbed**
+  by the engine shell or Blast16, 0 outstanding
+  (`docs/openstallone_functions.csv`). Player, enemies,
+  bosses, collision, triggers, and the front-end (logos,
+  title, continue, credits) are all ported from the released
+  source. All 15 levels (7 main levels) load their patterns,
+  maps, palettes and spawn tables from your ROM.
+- **Recovered decompressor.** The one routine missing from
+  the released source package, the `decompressswd` data
+  decompressor, was recovered from the ROM and ported
+  (`game/swd.cpp`), verified byte-exact.
+- **Sound, fully live.** The GEMS driver exists only inside
+  the ROM, so the game runs it on an emulated Z80 with a
+  YM2612 (FM) core and a clean-room SN76489 (PSG) core
+  (`audio/`). Music and effects play through the same command
+  queue the original 68k library used, out through an
+  **OpenAL** backend. The FM core is selectable: ymfm (BSD,
+  vendored in `audio/ymfm/`) by default, or
+  `--ym-core=cleanroom` for OpenStallone's own core. A wedge
+  watchdog guards the driver, and an audio log
+  (`openstallone-audio.log`, on by default) records music and
+  effect events for diagnosis.
+- **Difficulty modes.** Normal is the original game. Easy and
+  Story soften it; Story is the improvement sandbox —
+  unlimited lives, stronger bullets, doubled thrown-knife
+  damage to regular enemies, and a slower avalanche. Story is
+  the default, with the logo screens skipped by default.
+- **Level Select** offers the seven main levels, each starting
+  with its correct level intro.
+- **Options** for difficulty, sound, fullscreen and logos,
+  saved to `openstallone.ini`, plus an **Enhanced Shadows**
+  option; the original pixelated shadow flicker is the
+  default.
+- **OSE — Open Stallone Editor** (`OSE.exe`): edit blocks,
+  tiles and palettes, enemy spawns, collision, player start
+  and per-level music. `.oslevel` packs override art, spawns,
+  start, music and collision in game.
+- **Diagnostics:** `tools/enemytest`, `tools/romtest` and
+  `tools/spawncheck` verify logic, ROM data and trigger
+  reachability; `--capture` dumps frames headlessly.
 
-- The full function map is closed: **853 tracked functions —
-  723 reimplemented, 130 absorbed** by the engine shell or
-  Blast16, 0 outstanding (`docs/openstallone_functions.csv`).
-  Player, enemies, bosses, collision, triggers, the front-end
-  (logos, title, continue, credits) — all ported from the
-  released source.
-- The SDL3 app shell (`app/`) wires the port to Blast16 and
-  serves every asset from your ROM at runtime: all 15 levels'
-  patterns, maps, palettes and spawn tables, the dynamic
-  sprite sets, and the HUD panel.
-- The one routine whose source was not in the released
-  package, the `decompressswd` data decompressor, was
-  recovered from the ROM and ported (`game/swd.cpp`),
-  verified byte-exact.
-- Verified headless for 9,000 frames (logos → title →
-  attract demo → Level 1 gameplay) with a deterministic
-  frame hash; the logic test suite (`tools/enemytest`,
-  `tools/romtest`) passes.
-- Faithful quirks of the original are kept and catalogued
-  in `docs/BUGS.md` (O-* original bugs, P-* port bugs,
-  D-* deliberate divergences).
+## Recent fixes
 
-**Sound:** live. The GEMS driver is Z80 code that exists
-only inside the ROM, so the game runs it on an emulated
-Z80 with a YM2612 (FM) core and a clean-room SN76489
-(PSG) core (`audio/`) — the driver and its
-patch/envelope/sequence/sample banks load from your ROM
-at startup, like every other asset. Music and effects
-play through the same command queue the original 68k
-library used. The FM core is selectable: ymfm (BSD,
-vendored in `audio/ymfm/`) by default, or
-`--ym-core=cleanroom` for OpenStallone's own core.
+Per-fix history lives in `docs/BUGS.md` (O-* original bugs,
+P-* port bugs, D-* deliberate divergences). Highlights from
+the v1.0x line:
 
-**Not yet:** the boss face-panel tiles are wired but
-not yet verified in a boss fight (cosmetic).
+- **P-49:** music no longer slows or wedges on gunshots — a
+  Z80 flag bug in the GEMS sample refill, fixed and probed.
+- **P-50:** knife-guy/KungFu float after knockouts, cutscene
+  picture-store aliasing, Level Select hardening, title
+  black bar, Escape/menu behaviour.
+- **P-52/P-53:** the avalanche kill is lethal at every
+  difficulty again, and its pace scales down on Easy/Story.
+- **P-54/P-55:** native shadow flicker restored with an
+  Enhanced Shadows option, Spacebar jump, Uzi bursts set to
+  the real 32-round magazine (8 bursts), boss bars start
+  full, fullscreen setting persists.
+- **P-56/P-57:** enemy health-bar outline matched to Gabe's
+  and the boss bar's, two-shade grey lines removed, Gabe app
+  icon added (filled-side refresh lands next build).
+
+Faithful quirks of the original are kept and catalogued in
+`docs/BUGS.md`; where the manual disagrees with the original
+game, the original behaviour wins.
 
 ## Targets
 
-x64 Windows first (v0.1.0), then 32-bit Windows and
-PS Vita — the same Daybreak target set as Project Pearl.
+x64 Windows now; 32-bit Windows and PS Vita next — the same
+Daybreak target set as Project Pearl.
 
 ## Building
 
