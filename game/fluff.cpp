@@ -20,6 +20,7 @@
 #include "game/level_groups.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace openstallone {
 
@@ -373,7 +374,10 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
     Printer(w, 18, 9, base(2),
             w.shadowBlendOpt ? "ENHANCED SHADOWS ON "
                              : "ENHANCED SHADOWS OFF");
-    Printer(w, 20, 9, base(3), "   BACK             ");
+    Printer(w, 20, 9, base(3),
+            w.cinemaDialogOpt ? "   CINEMA DIALOG ON "
+                              : "   CINEMA DIALOG OFF");
+    Printer(w, 22, 9, base(4), "   BACK             ");
     return;
   }
   // Padded to the row width: Printer writes only the
@@ -395,6 +399,7 @@ void ClearOptionsPage(EnemyWorld& w) {
   ClearMenuRow(w, 16);
   ClearMenuRow(w, 18);
   ClearMenuRow(w, 20);
+  ClearMenuRow(w, 22);
 }
 
 // Port level-select page (no original counterpart): LEVEL
@@ -511,7 +516,7 @@ TitleExit Intro(EnemyWorld& w) {
           optPage = 1;
           optSelect = 0;
           w.demoTimeout = 10 * kHz5060;
-        } else if (optPage == 1 && optSelect == 3) {  // BACK
+        } else if (optPage == 1 && optSelect == 4) {  // BACK
           inOptions = false;
           optPage = 0;
           ClearOptionsPage(w);
@@ -581,7 +586,7 @@ TitleExit Intro(EnemyWorld& w) {
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
-      const int optMax = optPage == 1 ? 3 : 2;
+      const int optMax = optPage == 1 ? 4 : 2;
       if ((w.dJoy1 & (1 << kJoyUp)) != 0) {
         optSelect = optSelect == 0 ? optMax : optSelect - 1;
         w.demoTimeout = 10 * kHz5060;
@@ -628,6 +633,12 @@ TitleExit Intro(EnemyWorld& w) {
       if (optPage == 1 && optSelect == 2 &&
           (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
         w.shadowBlendOpt = !w.shadowBlendOpt;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (optPage == 1 && optSelect == 3 &&
+          (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
+        w.cinemaDialogOpt = !w.cinemaDialogOpt;
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
@@ -927,6 +938,106 @@ bool MessageScroll(EnemyWorld& w) {
   }
 }
 
+
+// Port (Tyler, 2026-12-04): Cinema Dialog replaces the
+// story-screen dialogue with the film's spoken lines
+// (uncensored) when the option is on. The mapping table
+// is docs/CINEMA-DIALOG.md; narration segments and
+// segments with no film counterpart pass through
+// unchanged.
+struct CinemaLine {
+  int fluff;
+  int seg;
+  const char* text;
+};
+static const CinemaLine kCinemaLines[] = {
+    {0, 2,
+     "TRAVERS:  *TUCKER AND WALKER!  WE'RE MISSING THREE "
+     "BAGS.*  GABE:  *WHAT'S IN THEM?*  TRAVERS:  *NONE "
+     "OF YOUR FUCKING BUSINESS!*  QUALEN:  *SUITS, "
+     "SOCKS, 100 MILLION DOLLARS... THE USUAL STUFF.*"},
+    {0, 3,
+     "TRAVERS:  *I WAS SMART ENOUGH TO BRING A TRACKING "
+     "DEVICE.  THE RED DOTS ARE THE THREE CASES.*  "
+     "QUALEN:  *YOU RECOGNIZE THESE LOCATIONS?  LET ME "
+     "JAR YOUR MEMORY.*  TRAVERS:  *GET OFF MY BACK, "
+     "QUALEN.*  QUALEN:  *OFF?  I HAVEN'T EVEN GOT ON "
+     "IT YET.*"},
+    {0, 4,
+     "QUALEN:  *YOU, STAY.  YOU!  FETCH.  FETCH!*  "
+     "HAL:  *FORGET ME.  IF YOU CAN, GET AWAY.*"},
+    {2, 1, "HAL:  *THEY'RE GOING TO KILL YOU!  DON'T COME DOWN!*"},
+    {4, 0,
+     "JESSIE:  *GABE.  WHAT'S HAPPENED?  OH, MY GOD.  "
+     "YOU'RE FROZEN.*"},
+    {4, 3,
+     "GABE:  *THEY GOT HAL.  THE DISTRESS CALL WAS A "
+     "FAKE.  BEFORE THEY CRASHED, THEY DUMPED CASES OF "
+     "MONEY.  THEY'RE USING HAL TO FIND IT.  WHEN THEY "
+     "DO, HE'S DEAD.*"},
+    {5, 0,
+     "QUALEN:  *WALKER.  YOU RESILIENT BASTARD.  SO "
+     "YOU'RE STILL ALIVE.  I WANT THAT MONEY, AND I "
+     "WANT IT NOW.*"},
+    {5, 1,
+     "QUALEN:  *I'VE PICKED UP A PASSENGER YOU MIGHT "
+     "BE INTERESTED IN.  IF YOU DON'T, WE'RE GOING TO "
+     "FIND OUT IF THIS LITTLE ANGEL OF YOURS CAN FLY.*"},
+    {5, 2,
+     "JESSIE:  *TAKE HIM TO THE HIGHEST POINT NEAR "
+     "BITKER LADDER.  I'LL MEET YOU THERE.*"},
+    {6, 0,
+     "QUALEN:  *THROW IT UP, OR I'LL KILL HER.*  GABE:  "
+     "*YOU DO, AND THE CASH IS GONE.*"},
+    {6, 2, "GABE:  *I WANT YOU TO PUT HER DOWN.*"},
+    {6, 4,
+     "GABE:  *COME ON, QUALEN.  I GOT WHAT YOU WANT.  "
+     "COME AND GET IT.*  QUALEN:  *THROW IT IN.*"},
+    {6, 5,
+     "GABE:  *REMEMBER, SHITHEAD!  KEEP YOUR ARMS AND "
+     "LEGS IN THE VEHICLE AT ALL TIMES!*"},
+    {7, 0, "GABE:  *IT'S JUST US NOW, YOU PIECE OF SHIT.*"},
+    {8, 1,
+     "HAL:  *GABE, BUDDY, YOU THINK YOU COULD HAVE PUT "
+     "A LITTLE LESS EFFORT IN THAT CLIMB?  I MEAN, I "
+     "THOUGHT YOU WERE IN SHAPE.*"},
+    {8, 3,
+     "HAL:  *IF YOU'RE LOOKING FOR MR. QUALEN, TRY "
+     "ABOUT 4000 FEET SOUTH OF HERE.  HE'LL BE THE "
+     "ONE WEARING A HELICOPTER.*"},
+};
+
+void ApplyCinemaDialog(EnemyWorld& w) {
+  if (!w.cinemaDialogOpt || w.frameTxt == nullptr) return;
+  static thread_local std::vector<uint8_t> buf;
+  buf.clear();
+  const uint8_t* p = w.frameTxt;
+  int seg = 0;
+  for (;;) {
+    const char* rep = nullptr;
+    for (const CinemaLine& line : kCinemaLines) {
+      if (line.fluff == w.fluffNumber && line.seg == seg)
+        rep = line.text;
+    }
+    if (rep != nullptr) {
+      while (*rep != '\0') buf.push_back(static_cast<uint8_t>(*rep++));
+      const char* pad = "                                 ";
+      while (*pad != '\0') buf.push_back(static_cast<uint8_t>(*pad++));
+      while (static_cast<int8_t>(*p) >= 0) ++p;  // skip original text
+    } else {
+      while (static_cast<int8_t>(*p) >= 0) buf.push_back(*p++);
+    }
+    if (*p == 0x80) {  // end of text
+      buf.push_back(*p);
+      break;
+    }
+    // $81 picture record: marker + 8 bytes.
+    for (int i = 0; i < 9; ++i) buf.push_back(*p++);
+    ++seg;
+  }
+  w.frameTxt = buf.data();
+}
+
 // ----------------------------------------------------------------
 // fluff (FLUFF.S): one inter-level story screen. The f_*
 // tables (indexed by fluff_number) are data — the loader hook
@@ -943,6 +1054,7 @@ bool MessageScroll(EnemyWorld& w) {
 void Fluff(EnemyWorld& w) {
   GemsStopAll(w);
   FluffLoadTables(w, w.fluffNumber);
+  ApplyCinemaDialog(w);
   w.framePal = FluffPaletteData(w, kFluffPalFluff0);
   w.frameDex = 0;
   w.frameChange = 0;
