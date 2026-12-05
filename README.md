@@ -3,7 +3,7 @@
 A clean-room reimplementation of **Cliffhanger** (Sega Genesis,
 1993) on the [Daybreak SDL](https://github.com/johnkeel105/daybreak-sdl)
 engine, rendered by **Blast16**, Daybreak's classic 16-bit tile
-renderer. The open engine behind the project is the
+renderer. This fork of Blast16 is called the
 **Sarah 2D Engine**.
 
 **Bring your own ROM.** OpenStallone ships no game data. You
@@ -60,11 +60,6 @@ the exe. Add `--wide` for the 400px widescreen mode.
   watchdog guards the driver, and an audio log
   (`openstallone-audio.log`, on by default) records music and
   effect events for diagnosis.
-- **Difficulty modes.** Normal is the original game. Easy and
-  Story soften it; Story is the improvement sandbox —
-  unlimited lives, stronger bullets, doubled thrown-knife
-  damage to regular enemies, and a slower avalanche. Story is
-  the default, with the logo screens skipped by default.
 - **Level Select** offers the seven main levels, each starting
   with its correct level intro.
 - **Options** for difficulty, sound, fullscreen and logos,
@@ -78,6 +73,24 @@ the exe. Add `--wide` for the 400px widescreen mode.
 - **Diagnostics:** `tools/enemytest`, `tools/romtest` and
   `tools/spawncheck` verify logic, ROM data and trigger
   reachability; `--capture` dumps frames headlessly.
+
+## Difficulty settings
+
+Set in Options (saved to `openstallone.ini`). **Story is the
+default**, and the logo screens are skipped by default.
+
+- **Normal** — the original game, faithful: Gabe has 56
+  health, the original lives/continues, original damage and
+  avalanche pace.
+- **Easy** — Gabe has 112 health and the avalanche runs at
+  3/4 pace.
+- **Story** — the improvement sandbox, built to make the game
+  beatable: Gabe has 168 health and **unlimited lives** (the
+  panel just reads GABE, no lives counter), bullets do double
+  damage, thrown knives do double damage to regular enemies
+  (the slash is unchanged), and the avalanche runs at 1/2
+  pace. An avalanche head hit is still lethal at every
+  difficulty, as in the original.
 
 ## Recent fixes
 
