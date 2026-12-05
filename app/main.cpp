@@ -414,8 +414,22 @@ void Present() {
   const bool wantWindow = gWindowOn && w.fluffFlag == 0;
   if (wantWindow) {
     // The panel window is the full 32-cell width of the
-    // H32 display (VDP regs 17/18), four rows tall.
-    gFx.SetWindow(32, false, 4, false);
+    // H32 display (VDP regs 17/18), four rows tall. In
+    // wide mode the window pushes out to the full 50
+    // cells, with the panel body tile filling the
+    // extension (Tyler, 2026-12-04).
+    if (gFx.DisplayWidth() > 256) {
+      gFx.SetWindow(50, false, 4, false);
+      // Layout names carry the panel bias (pan_off +
+      // priority) when printed; the fill names do too.
+      static constexpr uint16_t kExtFill[4] = {0xC781, 0xC78C, 0xC793,
+                                               0xC795};
+      for (int r = 0; r < 4; ++r)
+        for (int c = 32; c < 50; ++c)
+          gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
+    } else {
+      gFx.SetWindow(32, false, 4, false);
+    }
   } else {
     gFx.DisableWindow();
   }

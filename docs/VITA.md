@@ -9,9 +9,16 @@ wrote past the old allocation. Fixed in Blast16
 create-first texture swap in Present; verified locally
 (dummy-driver run with widescreen=1 survives, wide demo
 capture renders 400x224 gameplay). Box retest owed.
-Open wide-mode question: the HUD panel window is 32
-cells (256px), so at 400px the top-right shows world
-behind where a wider panel would sit.
+Wide mode now pushes the panel window out to the full
+50 cells, widens the spawn/despawn window by 144px so
+enemies become visible at the new edge (scroll-lock
+entries keep the original bound, so the camera still
+pauses at ambush points), drops the 9-bit sprite-x
+mask that wrapped wide-edge sprites, and pulls the
+camera right limit back by 144px so level ends frame
+the same. The streamed 64-cell plane already covers
+the 400px view, so whole-level rendering is not
+needed for tiles; the spawn window was the gap.
 
 ## Shape
 

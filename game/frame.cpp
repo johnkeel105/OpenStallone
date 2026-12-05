@@ -227,13 +227,18 @@ int NmeFrmTableFor(int declaredType) {
 // pix_x is recomputed from the limit instead.
 void MvRte(EnemyWorld& w) {
   if (w.lockRight || w.tlockRight) return;
-  if (w.rteLim > w.mapXP) {
+  // Wide mode (Tyler, 2026-12-04): the camera's right
+  // limit pulls back by the extra view width so the
+  // level end frames the same; scroll locks above are
+  // untouched, so ambush pauses stay put.
+  const int rteLim = w.rteLim - (w.widescreenOpt ? 144 : 0);
+  if (rteLim > w.mapXP) {
     w.rteFlg = 0xFF;
     w.movingRight = 0xFF;
     if (w.plrXSpd == 0) w.plrXSpd = 2;
   } else {
-    w.mapXP = w.rteLim;
-    w.pixX = static_cast<int16_t>(0x3FF0 - w.rteLim);
+    w.mapXP = static_cast<int16_t>(rteLim);
+    w.pixX = static_cast<int16_t>(0x3FF0 - rteLim);
   }
 }
 
@@ -771,7 +776,13 @@ void Clrsprend(EnemyWorld& w) {
 // is nudged to 1.
 void TidyObX(EnemyWorld& w) {
   for (int k = 0; k < 80; ++k) {
-    int16_t x = static_cast<int16_t>(w.sprtAttr[k].x & 0x1FF);
+    // Wide mode (Tyler, 2026-12-04): sprite x runs past
+    // the 9-bit hardware field (screen 400 + 128 = 528);
+    // masking would wrap wide-edge sprites to the left
+    // edge, so the mask only applies in classic mode.
+    int16_t x = w.widescreenOpt
+                    ? w.sprtAttr[k].x
+                    : static_cast<int16_t>(w.sprtAttr[k].x & 0x1FF);
     if (x == 0) x = 1;
     w.sprtAttr[k].x = x;
   }

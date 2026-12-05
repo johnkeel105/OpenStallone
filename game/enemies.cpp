@@ -4752,7 +4752,13 @@ bool TrigIt(EnemyWorld& w) {
   if (w.obsOnOff[w.obNumber] != 0) return next();
   int x = def.x;
   int y = def.y;
-  if (x < w.tAreaX1 || x > w.tAreaX2 || y < w.tAreaY1 || y > w.tAreaY2)
+  // Wide mode (Tyler, 2026-12-04): enemies spawn at the
+  // new right edge, but scroll-lock entries keep the
+  // original bound so the camera still pauses at the
+  // ambush points where it always did.
+  const int x2Bound =
+      isLock ? w.tAreaX2 - (w.widescreenOpt ? 144 : 0) : w.tAreaX2;
+  if (x < w.tAreaX1 || x > x2Bound || y < w.tAreaY1 || y > w.tAreaY2)
     return next();
   const int id = dat.st2 & 0xf;
   if (id != 0) {
@@ -4944,6 +4950,14 @@ void GTrigArea(EnemyWorld& w) {
     w.tAreaX1a = static_cast<int16_t>(w.tAreaX1a - 0x30);
     w.tAreaX2 = static_cast<int16_t>(w.tAreaX2 + 0x30);
     w.tAreaX2a = static_cast<int16_t>(w.tAreaX2a + 0x30);
+  }
+  if (w.widescreenOpt) {
+    // Wide view (400px): the spawn/despawn window's
+    // right edge moves out by the extra 144px so
+    // enemies become visible at the new edge instead
+    // of popping in mid-screen (Tyler, 2026-12-04).
+    w.tAreaX2 = static_cast<int16_t>(w.tAreaX2 + 144);
+    w.tAreaX2a = static_cast<int16_t>(w.tAreaX2a + 144);
   }
   d0 = w.mapYP - 0x20;
   w.tAreaY1a = static_cast<int16_t>(d0);
