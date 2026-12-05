@@ -2071,6 +2071,7 @@ int main(int argc, char** argv) {
     if (trace) std::fprintf(stderr, "[trace] intro...\n");
     world.forceDemo = gForceDemo;
     const os::TitleExit exit = os::Intro(world);
+    if (exit == os::TitleExit::Quit) break;
     if (trace) std::fprintf(stderr, "[trace] intro done %d\n", static_cast<int>(exit));
     if (gQuit) break;
     world.demoMode = (exit == os::TitleExit::Demo);

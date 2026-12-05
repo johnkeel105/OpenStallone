@@ -1515,7 +1515,7 @@ void TidyObX(EnemyWorld& w);
 void DmpPanel(EnemyWorld& w);
 
 // ---- FLUFF.S front-end (game/fluff.cpp) ----
-enum class TitleExit : uint8_t { Start, Demo };
+enum class TitleExit : uint8_t { Start, Demo, Quit };
 TitleExit Intro(EnemyWorld& w);
 void DoLegals(EnemyWorld& w);
 void PrntLegal(EnemyWorld& w);

@@ -378,6 +378,12 @@ void PrntOptionsLine(EnemyWorld& w) {
   MenuPrinter(w, 18, base, "  OPTIONS");
 }
 
+void PrntExitLine(EnemyWorld& w) {
+  const uint16_t base = static_cast<uint16_t>(
+      kTitOffset + (w.titSelect == 3 ? kCp3 : kCp2));
+  MenuPrinter(w, 20, base, "  EXIT");
+}
+
 void ClearMenuRow(EnemyWorld& w, int row) {
   if (w.widescreenOpt) {
     Printer(w, row, 0, static_cast<uint16_t>(kTitOffset + kCp2),
@@ -540,6 +546,7 @@ TitleExit Intro(EnemyWorld& w) {
       PrntStart(w);
       PrntLevelSelectLine(w);
       PrntOptionsLine(w);
+      PrntExitLine(w);
     }
 
     if ((w.dJoy1 & (1 << kJoyStart)) != 0) {  // .start
@@ -584,6 +591,9 @@ TitleExit Intro(EnemyWorld& w) {
         ClearOptionsPage(w);
         w.demoTimeout = 10 * kHz5060;
         continue;
+      }
+      if (w.titSelect == 3) {  // EXIT (Tyler, 2026-12-05)
+        return TitleExit::Quit;
       }
       // Start on the OPTIONS line: open the options page.
       inOptions = true;
@@ -708,15 +718,15 @@ TitleExit Intro(EnemyWorld& w) {
       continue;
     }
 
-    // Up/down cycle the three title lines.
+    // Up/down cycle the four title lines.
     if ((w.dJoy1 & (1 << kJoyUp)) != 0) {
       w.titSelect = static_cast<uint8_t>(w.titSelect == 0
-                                             ? 2
+                                             ? 3
                                              : w.titSelect - 1);
       w.demoTimeout = 10 * kHz5060;
     }
     else if ((w.dJoy1 & (1 << kJoyDown)) != 0) {
-      w.titSelect = static_cast<uint8_t>(w.titSelect == 2
+      w.titSelect = static_cast<uint8_t>(w.titSelect == 3
                                              ? 0
                                              : w.titSelect + 1);
       w.demoTimeout = 10 * kHz5060;
