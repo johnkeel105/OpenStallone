@@ -420,6 +420,7 @@ struct EnemyWorld {
   bool soundOn = true;       // port options page: sound on/off
   bool fullscreenOpt = false;  // port options page: fullscreen
   bool skipLogosOpt = true;    // port options page: skip boot logos (default on, Tyler 2026-12-04)
+  bool shadowBlendOpt = true;  // port options page: blend shadow flicker phases (default on, Tyler 2026-12-04)
   bool forceDemo = false;    // port test hook: --demo
                              // (no original counterpart; the
                              // shell silences output when off)

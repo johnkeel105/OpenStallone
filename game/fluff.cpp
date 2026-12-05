@@ -370,7 +370,10 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
     Printer(w, 16, 9, base(1),
             w.skipLogosOpt ? "   LOGOS SKIP       "
                            : "   LOGOS SHOW       ");
-    Printer(w, 18, 9, base(2), "   BACK             ");
+    Printer(w, 18, 9, base(2),
+            w.shadowBlendOpt ? "ENHANCED SHADOWS ON "
+                             : "ENHANCED SHADOWS OFF");
+    Printer(w, 20, 9, base(3), "   BACK             ");
     return;
   }
   // Padded to the row width: Printer writes only the
@@ -391,6 +394,7 @@ void ClearOptionsPage(EnemyWorld& w) {
   ClearMenuRow(w, 14);
   ClearMenuRow(w, 16);
   ClearMenuRow(w, 18);
+  ClearMenuRow(w, 20);
 }
 
 // Port level-select page (no original counterpart): LEVEL
@@ -503,15 +507,14 @@ TitleExit Intro(EnemyWorld& w) {
 
     if ((w.dJoy1 & (1 << kJoyStart)) != 0) {  // .start
       if (inOptions) {
-        if (optSelect == 2) {
-          if (optPage == 0) {  // MORE -> second page
-            optPage = 1;
-            optSelect = 0;
-          } else {  // BACK
-            inOptions = false;
-            optPage = 0;
-            ClearOptionsPage(w);
-          }
+        if (optPage == 0 && optSelect == 2) {  // MORE
+          optPage = 1;
+          optSelect = 0;
+          w.demoTimeout = 10 * kHz5060;
+        } else if (optPage == 1 && optSelect == 3) {  // BACK
+          inOptions = false;
+          optPage = 0;
+          ClearOptionsPage(w);
           w.demoTimeout = 10 * kHz5060;
         }
         continue;
@@ -578,13 +581,14 @@ TitleExit Intro(EnemyWorld& w) {
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
+      const int optMax = optPage == 1 ? 3 : 2;
       if ((w.dJoy1 & (1 << kJoyUp)) != 0) {
-        optSelect = optSelect == 0 ? 2 : optSelect - 1;
+        optSelect = optSelect == 0 ? optMax : optSelect - 1;
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
       if ((w.dJoy1 & (1 << kJoyDown)) != 0) {
-        optSelect = optSelect == 2 ? 0 : optSelect + 1;
+        optSelect = optSelect == optMax ? 0 : optSelect + 1;
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
@@ -618,6 +622,12 @@ TitleExit Intro(EnemyWorld& w) {
       if (optPage == 1 && optSelect == 1 &&
           (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
         w.skipLogosOpt = !w.skipLogosOpt;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (optPage == 1 && optSelect == 2 &&
+          (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
+        w.shadowBlendOpt = !w.shadowBlendOpt;
         w.demoTimeout = 10 * kHz5060;
         continue;
       }

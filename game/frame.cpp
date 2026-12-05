@@ -733,12 +733,27 @@ void Frame(EnemyWorld& w, int i) {
 // are loaded by the original and never applied.
 void Sframe(EnemyWorld& w, int b) {
   FrameScratch s;
-  s.obX = w.bob.xpos[b] - w.mapXP;
   s.obY = w.bob.ypos[b] - w.mapYP;
   int wc = 0, dc = 0, pals = 0;
   if (!DynFrmInfo(w, w.bob.frm[b], wc, dc, s.sdefCnt, pals)) return;
   s.attrOff = w.dSprtArea + pals;
   if ((w.bob.stat[b] & 4) != 0) s.attrOff |= 0x1000;  // byflp
+  if (w.shadowBlendOpt) {
+    // Port (Tyler, 2026-12-04): draw both flicker
+    // phases (x low bit 0 and 1) in the same frame.
+    // On the original CRT the two phases blended into
+    // a soft shadow; drawing both at once is the flat
+    // panel equivalent — steady, no 30 Hz twitch.
+    const int base = (w.bob.xpos[b] & ~1) - w.mapXP;
+    const int sdefCnt = s.sdefCnt;
+    s.obX = base;
+    Dobbs(w, s, wc, dc);
+    s.sdefCnt = sdefCnt;  // Dobbs advanced it; redraw same tiles
+    s.obX = base + 1;
+    Dobbs(w, s, wc, dc);
+    return;
+  }
+  s.obX = w.bob.xpos[b] - w.mapXP;
   Dobbs(w, s, wc, dc);  // hflip/vflip flags both clear (see above)
 }
 
@@ -1028,7 +1043,11 @@ void SetNmePan(EnemyWorld& w) {
     PrintBlock(w, w.faceBlockB, 3, 4, bias, kPanDbase + 40);
   }
   PrintName(w, kPanDbase + 48 + 64);
-  DrawMeter(w, 0, (128 + 48) / 2);  // dnmem2 tail: d0 zeroed (empty meter)
+  // Port (Tyler, 2026-12-04): draw the boss's actual
+  // energy (full red at face load). The original's
+  // dnmem2 tail zeroes d0 here, leaving the bar black
+  // until the first hit lands.
+  DrawMeter(w, w.nmeEnergy, (128 + 48) / 2);
 }
 
 // =====================================================================

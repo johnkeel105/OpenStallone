@@ -488,7 +488,7 @@ struct Controls {
   std::vector<SDL_Scancode> right{SDL_SCANCODE_RIGHT, SDL_SCANCODE_D};
   std::vector<SDL_Scancode> a{SDL_SCANCODE_X};
   std::vector<SDL_Scancode> b{SDL_SCANCODE_Z};
-  std::vector<SDL_Scancode> c{SDL_SCANCODE_C};
+  std::vector<SDL_Scancode> c{SDL_SCANCODE_C, SDL_SCANCODE_SPACE};
   std::vector<SDL_Scancode> start{SDL_SCANCODE_RETURN};
   std::vector<SDL_Scancode> fullscreen{SDL_SCANCODE_F};
   std::vector<SDL_Scancode> quit{SDL_SCANCODE_ESCAPE};
@@ -562,15 +562,23 @@ bool ParseControls(const std::string& text) {
 }
 
 void LoadControls() {
-  if (ParseControls(ReadTextFile(SettingsPath(false)))) return;
-  // Legacy fallback: a controls.txt from before the merge.
-  std::string path;
-  if (std::filesystem::exists("controls.txt")) {
-    path = "controls.txt";
-  } else if (const char* base = SDL_GetBasePath()) {
-    path = std::string(base) + "controls.txt";
+  if (!ParseControls(ReadTextFile(SettingsPath(false)))) {
+    // Legacy fallback: a controls.txt from before the merge.
+    std::string path;
+    if (std::filesystem::exists("controls.txt")) {
+      path = "controls.txt";
+    } else if (const char* base = SDL_GetBasePath()) {
+      path = std::string(base) + "controls.txt";
+    }
+    if (!path.empty()) ParseControls(ReadTextFile(path));
   }
-  if (!path.empty()) ParseControls(ReadTextFile(path));
+  // Spacebar is a second jump (C) button (Tyler,
+  // 2026-12-04): appended after loading so an older
+  // ini with c = C alone still gets it; the next
+  // settings save writes it into the ini.
+  if (std::find(gControls.c.begin(), gControls.c.end(),
+                SDL_SCANCODE_SPACE) == gControls.c.end())
+    gControls.c.push_back(SDL_SCANCODE_SPACE);
 }
 
 // Settings persistence: the options page values
@@ -594,6 +602,7 @@ struct SavedOptions {
   int sound = -1;
   int fullscreen = -1;
   int skipLogos = -1;
+  int shadowBlend = -1;
 };
 SavedOptions gSavedOptions;
 
@@ -608,6 +617,7 @@ void SaveSettings() {
     std::fprintf(f, "sound=%d\n", w.soundOn ? 1 : 0);
     std::fprintf(f, "fullscreen=%d\n", w.fullscreenOpt ? 1 : 0);
     std::fprintf(f, "skip_logos=%d\n", w.skipLogosOpt ? 1 : 0);
+    std::fprintf(f, "shadow_blend=%d\n", w.shadowBlendOpt ? 1 : 0);
     std::fprintf(f, "\n[controls]\n");
     auto writeKeys = [&](const char* name,
                          const std::vector<SDL_Scancode>& keys) {
@@ -633,7 +643,8 @@ void SaveSettings() {
     std::fclose(f);
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
-                   w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0};
+                   w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0,
+                   w.shadowBlendOpt ? 1 : 0};
 }
 
 void LoadSettings() {
@@ -649,12 +660,18 @@ void LoadSettings() {
     std::fclose(f);
   }
   size_t pos = 0;
+  bool inOptions = true;  // legacy files have no section header
   while (pos < text.size()) {
     const size_t nl = text.find('\n', pos);
     const std::string line = Trim(text.substr(
         pos, nl == std::string::npos ? std::string::npos : nl - pos));
     pos = nl == std::string::npos ? text.size() : nl + 1;
     if (line.empty() || line[0] == '#') continue;
+    if (line[0] == '[') {
+      inOptions = line == "[options]";
+      continue;
+    }
+    if (!inOptions) continue;  // [controls] has its own parser
     const size_t eq = line.find('=');
     if (eq == std::string::npos) continue;
     const std::string name = Trim(line.substr(0, eq));
@@ -667,9 +684,12 @@ void LoadSettings() {
       w.fullscreenOpt = value != 0;
     else if (name == "skip_logos")
       w.skipLogosOpt = value != 0;
+    else if (name == "shadow_blend")
+      w.shadowBlendOpt = value != 0;
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
-                   w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0};
+                   w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0,
+                   w.shadowBlendOpt ? 1 : 0};
 }
 
 void SaveSettingsIfChanged() {
@@ -678,7 +698,8 @@ void SaveSettingsIfChanged() {
   if (static_cast<int>(w.difficulty) != gSavedOptions.difficulty ||
       (w.soundOn ? 1 : 0) != gSavedOptions.sound ||
       (w.fullscreenOpt ? 1 : 0) != gSavedOptions.fullscreen ||
-      (w.skipLogosOpt ? 1 : 0) != gSavedOptions.skipLogos)
+      (w.skipLogosOpt ? 1 : 0) != gSavedOptions.skipLogos ||
+      (w.shadowBlendOpt ? 1 : 0) != gSavedOptions.shadowBlend)
     SaveSettings();
 }
 
