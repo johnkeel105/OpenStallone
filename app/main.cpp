@@ -500,7 +500,10 @@ void Present() {
           if (x - (pxA % 8) + 7 < viewL)
             gFx.SetCell(Plane::A, pxA / 8, r, 0);
           const int pxB = wrapPx(x + hB);
-          if (x - (pxB % 8) + 7 < viewL)
+          // B fills even the straddling cell: its
+          // backdrop edge pixels mirror invisibly,
+          // and skipping it left a stale tile strip.
+          if (true)
             gFx.SetCell(Plane::B, pxB / 8, r,
                         static_cast<uint16_t>(
                             gFx.GetCell(Plane::B,
@@ -512,7 +515,7 @@ void Present() {
           if (x - (pxA % 8) >= viewR)
             gFx.SetCell(Plane::A, pxA / 8, r, 0);
           const int pxB = wrapPx(x + hB);
-          if (x - (pxB % 8) >= viewR)
+          if (true)
             gFx.SetCell(Plane::B, pxB / 8, r,
                         static_cast<uint16_t>(
                             gFx.GetCell(Plane::B,
