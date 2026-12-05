@@ -104,7 +104,18 @@ void DobbsWide(EnemyWorld& w, FrameScratch& s, int x, int y, int wc,
   }
 }
 
+// Wide mode on maps narrower than the 400px view
+// (Tyler, 2026-12-04): the map is centered instead of
+// showing outside the level. Present applies the same
+// shift to the plane scrolls.
+int NarrowShift(EnemyWorld& w) {
+  if (!w.widescreenOpt || w.mapWideBytes <= 0) return 0;
+  const int mw = (w.mapWideBytes / 2) * 16;
+  return mw < 400 ? (400 - mw) / 2 : 0;
+}
+
 void Dobbs(EnemyWorld& w, FrameScratch& s, int wc, int dc) {
+  s.obX += NarrowShift(w);
   const int x0 = s.obX, y0 = s.obY;
   if (wc <= 4 && dc <= 4) {          // .single
     EmitSprite(w, s, x0, y0, wc, dc);
@@ -231,7 +242,14 @@ void MvRte(EnemyWorld& w) {
   // limit pulls back by the extra view width so the
   // level end frames the same; scroll locks above are
   // untouched, so ambush pauses stay put.
-  const int rteLim = w.rteLim - (w.widescreenOpt ? 144 : 0);
+  int rteLim = w.rteLim - (w.widescreenOpt ? 144 : 0);
+  // The wide camera never shows outside the level
+  // (Tyler, 2026-12-04): cap the scroll so the view's
+  // right edge stays inside the map.
+  if (w.widescreenOpt && w.mapWideBytes > 0) {
+    const int mw = (w.mapWideBytes / 2) * 16;
+    if (mw >= 400 && rteLim > mw - 400) rteLim = mw - 400;
+  }
   if (rteLim > w.mapXP) {
     w.rteFlg = 0xFF;
     w.movingRight = 0xFF;
@@ -429,7 +447,11 @@ int WorkMapPos(EnemyWorld& w) {
 // at [2k], [2k+32], [2k+1], [2k+33] — the two cell columns of the
 // strip, 32 words apart, matching the DMA's row-step upload.
 void UnzipLrEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
-  if (w.mapBuff == nullptr || w.blockBuffA == nullptr) {
+  // Wide mode streams columns past narrow maps; a
+  // column beyond the map row reads as blank instead
+  // of wrapping into the next row (Tyler, 2026-12-04).
+  if (w.mapBuff == nullptr || w.blockBuffA == nullptr ||
+      (w.mapWideBytes > 0 && mapOff / w.mapWideBytes != w.mapYB)) {
     for (int k = 0; k < 64; ++k) edge[k] = 0;
     return;
   }
@@ -455,7 +477,15 @@ void UnzipTbEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
     for (int k = 0; k < 4 * blocks; ++k) edge[k] = 0;
     return;
   }
+  const int row = w.mapWideBytes > 0 ? mapOff / w.mapWideBytes : 0;
+  const int colByte = mapOff - row * w.mapWideBytes;
   for (int k = 0; k < blocks; ++k) {
+    if (w.mapWideBytes > 0 && colByte + 2 * k >= w.mapWideBytes) {
+      edge[2 * k] = edge[2 * k + 1] = 0;
+      edge[2 * blocks + 2 * k] = edge[2 * blocks + 2 * k + 1] = 0;
+      mapOff += 2;
+      continue;
+    }
     const uint8_t* blk = w.blockBuffA + Be16(w.mapBuff, mapOff);
     edge[2 * k] = Be16(blk, 0);
     edge[2 * k + 1] = Be16(blk, 2);
