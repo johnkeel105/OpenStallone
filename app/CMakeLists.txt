@@ -33,10 +33,10 @@ target_link_libraries(openstallone_app PRIVATE
   openstallone_game openstallone_audio daybreak_blast16 SDL3::SDL3)
 if(DEFINED VITASDK)
   include("${VITASDK}/share/vita.cmake")
-  # Presentation on Sony's sceGxm through vitaGL.
+  # Direct Sony sceGxm presentation, no vitaGL.
   target_sources(openstallone_app PRIVATE vita_present.cpp)
   target_link_libraries(openstallone_app PRIVATE
-    vitaGL SceGxm_stub SceDisplay_stub SceCtrl_stub
+    SceGxm_stub SceDisplay_stub SceCtrl_stub
     SceAppMgr_stub SceSysmodule_stub SceCommonDialog_stub vitashark SceShaccCgExt SceShaccCg_stub taihen_stub SceKernelDmacMgr_stub SceKernelThreadMgr_stub SceKernelModulemgr_stub mathneon)
   vita_create_self(openstallone_self OpenStallone)
   vita_create_vpk(openstallone_vpk OSST00001 openstallone_self
