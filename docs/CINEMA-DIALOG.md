@@ -41,4 +41,4 @@ game-specific) and pass through unchanged.
 | 8.0 | narration: GABE, EXHAUSTED, CLIMBS BACK TO JESSIE. | — | keep |
 | 8.1 | HAL: GABE, DO YOU THINK YOU COULD HAVE PUT A LITTLE LESS EFFORT INTO THAT CLIMB? I THOUGHT YOU WERE IN SHAPE! | Hal: "Gabe, buddy, you think you could have put a little less effort in that climb? I mean, I thought you were in shape." | replaced |
 | 8.2 | GABE: I GUESS I'M JUST FALLING APART! | Gabe: "I guess I'm just falling apart." | keep |
-| 8.3 | JESSIE: I DON'T MIND. AT LEAST YOU'RE IN ONE PIECE. | Hal: "If you're looking for Mr. Qualen, try about 4,000 feet south of here. He'll be the one wearing a helicopter." | replaced |
+| 8.3 | JESSIE: I DON'T MIND. AT LEAST YOU'RE IN ONE PIECE. | Hal: "If you're looking for Mr. Qualen, try about 4,000 feet south of here. He'll be the one wearing a helicopter." — not in the game (Tyler, 2026-12-04) | keep |

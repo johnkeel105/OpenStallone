@@ -1001,10 +1001,6 @@ static const CinemaLine kCinemaLines[] = {
      "HAL:  *GABE, BUDDY, YOU THINK YOU COULD HAVE PUT "
      "A LITTLE LESS EFFORT IN THAT CLIMB?  I MEAN, I "
      "THOUGHT YOU WERE IN SHAPE.*"},
-    {8, 3,
-     "HAL:  *IF YOU'RE LOOKING FOR MR. QUALEN, TRY "
-     "ABOUT 4000 FEET SOUTH OF HERE.  HE'LL BE THE "
-     "ONE WEARING A HELICOPTER.*"},
 };
 
 void ApplyCinemaDialog(EnemyWorld& w) {
