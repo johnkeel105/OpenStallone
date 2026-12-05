@@ -421,7 +421,13 @@ struct EnemyWorld {
   bool fullscreenOpt = false;  // port options page: fullscreen
   bool skipLogosOpt = true;    // port options page: skip boot logos (default on, Tyler 2026-12-04)
   bool shadowBlendOpt = false;  // port options page: steady shadow phase (default off; native pixelated flicker is the default, Tyler 2026-12-04)
-  bool widescreenOpt = false;  // port options page: 400px wide view (default off = classic 256, Tyler 2026-12-04)
+  bool widescreenOpt = false;
+  // Wide gameplay applies everywhere except the
+  // Qualen arena (level 14), which centers the
+  // classic view with black sides (Tyler, 2026-12-05).
+  bool WideGameplay() const {
+    return widescreenOpt && levnum != 14;
+  }  // port options page: 400px wide view (default off = classic 256, Tyler 2026-12-04)
   bool cinemaDialogOpt = true;  // port options page: film dialogue text in story screens (default on, Tyler 2026-12-04)
   bool forceDemo = false;    // port test hook: --demo
                              // (no original counterpart; the

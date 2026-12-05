@@ -1238,7 +1238,7 @@ bool UziVisible(EnemyWorld& w, int i) {
   }
   left -= 0x80;
   return left >= 0 &&
-         left + (wc << 3) <= (w.widescreenOpt ? 400 : 256);
+         left + (wc << 3) <= (w.WideGameplay() ? 400 : 256);
 }
 void UziClr(EnemyWorld& w, int i) {
   NmeClr(w, i);
@@ -1790,12 +1790,12 @@ bool KfuXmoveA(EnemyWorld& w, int i, int d7) {
   // Wide mode: the enemy screen bound moves out with
   // the view (Tyler, 2026-12-04 — enemies were caught
   // on the old 256px boundary).
-  const int rBound = w.widescreenOpt ? 0x168 + 144 : 0x168;
+  const int rBound = w.WideGameplay() ? 0x168 + 144 : 0x168;
   return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x92)
                                             : KfuMrte(w, i, d7, rBound);
 }
 bool KfuMove2A(EnemyWorld& w, int i, int d7) {
-  const int rBound = w.widescreenOpt ? 0x168 + 144 : 0x168;
+  const int rBound = w.WideGameplay() ? 0x168 + 144 : 0x168;
   return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, rBound)
                                              : KfuMlft(w, i, d7, 0x92);
 }
@@ -4638,7 +4638,7 @@ bool ProbeOffWindow(EnemyWorld& w, int i) {
   if (w.levnum == 11) return false;
   const int rel = w.ob.xpos[i] - w.mapXP;
   return rel <= 0x92 ||
-         rel >= 0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0);
+         rel >= 0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0);
 }
 }  // namespace
 
@@ -4764,7 +4764,7 @@ bool TrigIt(EnemyWorld& w) {
   // original bound so the camera still pauses at the
   // ambush points where it always did.
   const int x2Bound =
-      isLock ? w.tAreaX2 - (w.widescreenOpt ? 144 : 0) : w.tAreaX2;
+      isLock ? w.tAreaX2 - (w.WideGameplay() ? 144 : 0) : w.tAreaX2;
   if (x < w.tAreaX1 || x > x2Bound || y < w.tAreaY1 || y > w.tAreaY2)
     return next();
   const int id = dat.st2 & 0xf;
@@ -4958,7 +4958,7 @@ void GTrigArea(EnemyWorld& w) {
     w.tAreaX2 = static_cast<int16_t>(w.tAreaX2 + 0x30);
     w.tAreaX2a = static_cast<int16_t>(w.tAreaX2a + 0x30);
   }
-  if (w.widescreenOpt) {
+  if (w.WideGameplay()) {
     // Wide view (400px): the spawn/despawn window's
     // right edge moves out by the extra 144px so
     // enemies become visible at the new edge instead
@@ -6835,7 +6835,7 @@ bool PlrRteOk(EnemyWorld& w) {
   if (i < 0) return false;
   const int16_t d1 =
       static_cast<int16_t>(w.ob.xpos[i] - w.mapXP);
-  return d1 <= 0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0);
+  return d1 <= 0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0);
 }
 
 // mv_p_l (GAME.S): move the player left by spd, gated on
@@ -7253,7 +7253,7 @@ void WalkRte(EnemyWorld& w) {
   // with the view (Tyler, 2026-12-04 — invisible walls
   // at the old 256px bound when the camera is locked).
   if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) >
-      0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0)) {
+      0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0)) {
     localStandard();
     return;
   }
@@ -7486,7 +7486,7 @@ void ModLrAddrs(EnemyWorld& w) {
   w.lEdgeAddr1 = d6;
   w.lEdgeAddr2 = static_cast<uint16_t>((d6 + 2) & 0xcfff);
   const int xOff2 =
-      ((static_cast<uint16_t>(w.mapXP + (w.widescreenOpt ? 480 : 336)) &
+      ((static_cast<uint16_t>(w.mapXP + (w.WideGameplay() ? 480 : 336)) &
         0x1ff) >>
        4)
       << 2;
@@ -7662,7 +7662,7 @@ bool GrabRange(EnemyWorld& w, int i) {
 // the player off-screen), so callers fail when this is true.
 bool GrabSideok(EnemyWorld& w) {
   const int sx = w.ob.xpos[w.plr] - w.mapXP;
-  return sx >= 0x80 + 0xe8 - 0x20 + (w.widescreenOpt ? 144 : 0) ||
+  return sx >= 0x80 + 0xe8 - 0x20 + (w.WideGameplay() ? 144 : 0) ||
          sx <= 0x92 + 0x20;
 }
 
@@ -7830,7 +7830,7 @@ bool QuaMlft(EnemyWorld& w, int i, int d7) {
 bool QuaMrte(EnemyWorld& w, int i, int d7) {
   Objects& ob = w.ob;
   if (ob.xpos[i] - w.mapXP >
-      0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0)) {
+      0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0)) {
     w.nmeWbail = true;
     return true;
   }
@@ -8124,7 +8124,7 @@ void StrCharge(EnemyWorld& w, int i) {
     if (HiBit(ob.stat[i], obstat::XFlip))
       fin = sx <= 0x92;
     else
-      fin = sx >= 0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0);
+      fin = sx >= 0x80 + 0xe8 + (w.WideGameplay() ? 144 : 0);
   }
   if (!fin) return;
   SetLoBit(ob.stat1[i], obstat1_a::InvulSpe, false);
