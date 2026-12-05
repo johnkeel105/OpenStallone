@@ -753,3 +753,21 @@ original pixelated native flicker is the default
 again (shadow_blend=0); Enhanced Shadows stays as
 an option, now holding one phase steady instead
 of drawing both.
+
+## P-57 — Enemy bar left two-shade lines; icon fill (2026-12-04)
+
+Tyler's v1.08 box follow-up: left of the enemy
+bar a vertical grey in two shades — 4012's
+lighter column, plus the 401a corner's light
+column below it. The enemy meter's left border
+now uses 400d (uniform grey into the black
+vertical) and its bottom-left corner 4014, in
+both the layout and the wipe block. Capture
+shows uniform grey at x184 with the black
+vertical at x191; Tyler approved the
+before/after image. Box check: no two-shade
+vertical left of regular enemy bars.
+
+The Gabe app icon's left/right border is filled
+with a dark background (Tyler approved the
+fill; a brighter mountain fill was rejected).
