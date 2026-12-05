@@ -392,6 +392,23 @@ void Present() {
     // Passing them raw ran the story scroller backwards and
     // wrapped a duplicated sliver onto the title's left edge.
     gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::Full);
+    if (centerShift != 0) {
+      // Wide front-end sides (Tyler, 2026-12-04): extend
+      // each plane's edge columns outward so the menu
+      // sits on its own background (white on the title)
+      // instead of black bars.
+      const uint16_t bgName = gFx.GetCell(Plane::B, 0, 0);
+      for (int r = 0; r < 32; ++r) {
+        for (int c = 55; c < 64; ++c) {
+          gFx.SetCell(Plane::B, c, r, bgName);
+          gFx.SetCell(Plane::A, c, r, 0);
+        }
+        for (int c = 32; c < 41; ++c) {
+          gFx.SetCell(Plane::B, c, r, bgName);
+          gFx.SetCell(Plane::A, c, r, 0);
+        }
+      }
+    }
     gFx.SetScroll(Plane::A,
                   -static_cast<int16_t>(w.pixXCopy >> 16) - centerShift,
                   static_cast<int16_t>(w.pixYCopy >> 16));
