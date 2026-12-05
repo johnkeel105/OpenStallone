@@ -34,6 +34,9 @@
 //   Enter Start  Esc back/menu  F fullscreen
 
 #include <SDL3/SDL.h>
+#ifdef __vita__
+#include "vita_present.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -612,6 +615,10 @@ void Present() {
   // after a respawn, the same flash his knocked-out enemies
   // show before they come back (Tyler, 2026-11-29). Render
   // the true phase: flash, then immediately back alive.
+#ifdef __vita__
+  VitaPresentFrame(frame, width, 224);
+  return;
+#endif
   SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
   SDL_RenderClear(gSdlRenderer);
   SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
@@ -972,6 +979,11 @@ void PollInput() {
     if (fs != gWorldPtr->fullscreenOpt)
       SDL_SetWindowFullscreen(gWindow, gWorldPtr->fullscreenOpt);
   }
+#ifdef __vita__
+  gPadBits[0] = VitaPadBits();
+  gPadBits[1] = 0;
+  return;
+#endif
   const bool* keys = SDL_GetKeyboardState(nullptr);
   uint8_t bits = 0;
   if (AnyDown(keys, gControls.up)) bits |= 0x01;
@@ -2020,7 +2032,11 @@ void InitAudio(openstallone::audio::YmCore ymCore) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef __vita__
+  std::string romPath = "ux0:data/openstallone/Cliffhanger (USA).md";
+#else
   std::string romPath = "Cliffhanger (USA).md";
+#endif
   bool wide = false;
   int headlessFrames = 0;
   std::string dumpPath;
@@ -2104,6 +2120,17 @@ int main(int argc, char** argv) {
   gFx.Reset(cfg);
 
   if (!gHeadless) {
+#ifdef __vita__
+    if (!SDL_Init(SDL_INIT_AUDIO)) {
+      std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+      return 1;
+    }
+    if (!VitaPresentInit()) {
+      std::fprintf(stderr, "vita present init failed\n");
+      return 1;
+    }
+    LoadControls();
+#else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
       std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
       return 1;
@@ -2137,6 +2164,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "SDL setup: %s\n", SDL_GetError());
       return 1;
     }
+#endif
     // Audio out: the player renders at the YM2612's native
     // rate; the backend resamples to the device. Backend per
     // --audio-backend (default openal when built in, else

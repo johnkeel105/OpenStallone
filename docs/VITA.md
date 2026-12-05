@@ -23,9 +23,10 @@ needed for tiles; the spawn window was the gap.
 ## Shape
 
 - Blast16 renders to a CPU framebuffer; the port is
-  plumbing: present the framebuffer at 960x544, map
-  Vita buttons, load the ROM from ux0, OpenAL Soft
-  audio.
+  plumbing: present the framebuffer at 960x544 on
+  Sony's sceGxm (through vitaGL, Tyler 2026-12-05),
+  map Vita buttons with sceCtrl, load the ROM from
+  ux0:data/openstallone/, SDL audio.
 - Display: wide mode (400x224) scaled to fill height
   is the default look; integer 2x (800x448) as the
   crisp option.
@@ -36,8 +37,10 @@ needed for tiles; the spawn window was the gap.
 
 ## Steps
 
-1. Build spike: compile game+audio+Blast16 for Vita,
-   present one frame.
+1. Build spike DONE 2026-12-05: game+audio+Blast16
+   compile for Vita, sceGxm/vitaGL present path and
+   sceCtrl input wired, VPK packages (title OSST00001).
+   Hardware boot test owed.
 2. Input mapping (Fremont joyIndex precedent).
 3. ROM/ini paths on ux0; VPK packaging (indexed PNG
    artwork rule).
