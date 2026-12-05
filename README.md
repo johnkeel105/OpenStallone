@@ -13,7 +13,7 @@ is an original reimplementation built from the game's released
 source code (Chris Shrigley's Cliffhanger Genesis project
 package, used as reference under its educational-use terms).
 
-**[Latest release — v1.25](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.25)** · Windows x64 · PS Vita
+**[Latest release — v1.25](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.25)** · Windows x64 · PS Vita · [OSE level editor](#level-editor)
 
 ## What's new in 1.25
 
@@ -34,7 +34,8 @@ usual **Windows x64** build, from the same `main` tree.
 - **LiveArea art.** Tyler's key art on the boot picture and the
   Start gate, with Gabe's panel portrait as the home bubble.
 - **Windows x64**, packaged the same way as before: the game,
-  the OSE editor, and the runtime DLLs.
+  **OSE** (the level editor — see [Level editor](#level-editor)),
+  and the runtime DLLs.
 
 ## Windows x64
 
@@ -45,6 +46,9 @@ Unzip and keep these files together: `OpenStallone.exe`,
 `OSE.exe`, `OpenAL32.dll`, `libc++.dll`, `libunwind.dll`,
 `openstallone.ini`, `README.md` and `editor.md`. Put your
 `Cliffhanger (USA).md` next to `OpenStallone.exe` and run.
+To edit a level, run `OSE.exe` with that same ROM; the zip
+includes `editor.md`, and the repo guide is
+[`docs/editor.md`](docs/editor.md). See [Level editor](#level-editor).
 
 Controls: Arrows/WASD move · X = A (punch) · Z = B (kick) ·
 C/Space = C (jump) · Enter = Start · F = fullscreen · Esc =
@@ -144,13 +148,68 @@ so emulator runs stop there. Test on a real Vita.
   saved to `openstallone.ini`, plus an **Enhanced Shadows**
   option; the original pixelated shadow flicker is the
   default.
-- **OSE — Open Stallone Editor** (`OSE.exe`): edit blocks,
-  tiles and palettes, enemy spawns, collision, player start
-  and per-level music. `.oslevel` packs override art, spawns,
-  start, music and collision in game.
+- **OSE — Open Stallone Editor** (`OSE.exe`): a select-and-paint
+  level editor. See [Level editor](#level-editor) and
+  [`docs/editor.md`](docs/editor.md).
 - **Diagnostics:** `tools/enemytest`, `tools/romtest` and
   `tools/spawncheck` verify logic, ROM data and trigger
   reachability; `--capture` dumps frames headlessly.
+
+## Level editor
+
+**OSE** (Open Stallone Editor) ships as `OSE.exe` in the
+Windows zip. It is a select-and-paint editor for the
+game's own level format: a grid of 16×16 blocks, each
+made of four 8×8 tiles in the Genesis native 4bpp format.
+You can edit both planes (A foreground, B background),
+tiles and palettes, enemy spawns, collision, the player
+start, and per-level music. Edits never write the ROM.
+The full guide is [`docs/editor.md`](docs/editor.md)
+(`editor.md` in the zip).
+
+**Launch.** Put `Cliffhanger (USA).md` next to `OSE.exe`
+— the same ROM the game uses — and run:
+
+    OSE "Cliffhanger (USA).md" [--level=N]
+
+`N` is the internal `levnum` 0–14. Packs are named
+`level00.oslevel` … `level14.oslevel`, not 1-1 / 7-1;
+the mapping is in [`docs/levels.md`](docs/levels.md). A
+source build produces the same `OSE` binary.
+
+**Workflow.** Click a block in the palette, then click or
+drag on the map to paint it; right-click picks the block
+under the cursor. Tile mode (T) lets you redefine a
+block's four tiles, palette bank and flips — and paint
+tile pixels. 1/2 or Tab switch planes; E is enemy mode
+(place, drag, or Del/right-click to delete a spawn; Q/W
+health, A/D variation); C is collision; P is player
+start (`,`/`.` cycle the level music). G toggles the
+grid, +/- zoom, [ ] change level, F flood fill, Shift+
+arrows resize the map, Ctrl+Z/Y undo/redo, Ctrl+R reset
+the level from the ROM.
+
+**Testing.** Ctrl+S writes `levelNN.oslevel` in the
+working directory. The game loads that pack as an
+override for art, spawns, collision, start and music
+when it sits in the same folder — run
+`OpenStallone.exe` from there, or press F5 in OSE to
+save and launch a playtest. Delete the pack to return
+to the stock level. The Vita build opens the same
+relative filename from its working directory; it does
+not search `ux0:data/openstallone/` for packs, so
+playtesting is on Windows (or a host build).
+
+**Limits.** Collision attributes belong to the block
+type, not the map cell, and collision mode paints plane
+A only; redefining a block changes every use of it.
+Spawns have to stay in progression order: type 3 is a
+scroll lock, and an entry listed after a lock belongs
+to the next arena. A spawn whose position never enters
+the camera trigger window cannot fire (OSE marks it
+`!`). Cloned spawns must not share a unique-id nibble.
+Map size is rejected above 1024×1024 blocks.
+`OSE --selftest <rom>` checks that a pack round-trips.
 
 ## Difficulty settings
 
@@ -255,6 +314,18 @@ Every bulk asset is packed. The unpacker, `decompressswd`,
 was a library routine missing from the released source. It
 was recovered at ROM `$20D2` from the symbol table and
 ported byte-exact (`game/swd.cpp`).
+
+A level is a grid of 16×16 blocks, each four 8×8 tiles
+in the Genesis 4bpp format (32 bytes, four 16-colour
+palette banks). Collision hangs off the block type, not
+the painted cell. Spawns are an ordered trigger list:
+type 3 is a scroll lock that holds the camera until the
+arena is clear, and a spawn listed after a lock belongs
+to the next arena. A spawn whose x/y never enter the
+camera trigger window cannot fire — OSE marks those with
+`!`, and the retail ROM has one (level 12 entry 0).
+OSE edits this structure without writing the cartridge;
+see [Level editor](#level-editor).
 
 Front-end screens (logos, title, Options, Level Select,
 story, continue, credits) are flagged by `fluffFlag`; play,
