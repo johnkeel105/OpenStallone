@@ -1,8 +1,7 @@
 # OpenStallone
 
 A clean-room reimplementation of **Cliffhanger** (Sega Genesis,
-1993) on the [Daybreak SDL](https://github.com/johnkeel105/daybreak-sdl)
-engine, rendered by the **Sarah 2D Engine**.
+1993) on the **Sarah 2D Engine**.
 
 **Bring your own ROM.** OpenStallone ships no game data. You
 provide your own Cliffhanger Genesis ROM file; the game reads
