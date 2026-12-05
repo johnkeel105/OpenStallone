@@ -406,7 +406,13 @@ void Present() {
       // text (Tyler, 2026-12-04): the side fill stops
       // above them so the text scrolls through the
       // wide sides untouched.
-      const uint16_t bgName = gFx.GetCell(Plane::B, 0, 0);
+      // Side bands mirror the background art flipped
+      // (Tyler, 2026-12-05): side cell c copies art
+      // cell 63-c with the horizontal flip toggled, so
+      // the menu background continues seamlessly.
+      auto mirrorName = [](uint16_t n) {
+        return static_cast<uint16_t>(n ^ 0x0800);
+      };
       // The title menu (title song) has no story text
       // band, so its sides fill full height (Tyler,
       // 2026-12-05: no black bar at the bottom).
@@ -418,11 +424,15 @@ void Present() {
       const int fillRows = storyText ? 23 : 32;
       for (int r = 0; r < 32; ++r) {
         for (int c = 55; c < 64; ++c) {
-          if (r < fillRows) gFx.SetCell(Plane::B, c, r, bgName);
+          if (r < fillRows)
+            gFx.SetCell(Plane::B, c, r,
+                        mirrorName(gFx.GetCell(Plane::B, 63 - c, r)));
           gFx.SetCell(Plane::A, c, r, 0);
         }
         for (int c = 32; c < 41; ++c) {
-          if (r < fillRows) gFx.SetCell(Plane::B, c, r, bgName);
+          if (r < fillRows)
+            gFx.SetCell(Plane::B, c, r,
+                        mirrorName(gFx.GetCell(Plane::B, 63 - c, r)));
           gFx.SetCell(Plane::A, c, r, 0);
         }
       }
