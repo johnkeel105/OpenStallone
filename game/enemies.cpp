@@ -4437,6 +4437,13 @@ void Nr40Chopper(EnemyWorld& w, int i) {
     SetNmeAnim2(w, i, kAnim_rot_anm, kAnimDel_rot_del);
     DeclareType(w, i);
     w.nmePanState = 1;
+    // Port (Tyler, 2026-12-04): the boss bar starts
+    // full red. The original zeroes it at face load
+    // and only fills it after the first hit.
+    w.nmeEnergy = ob.nrg[i];
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = ob.type[i];
+    w.setNmeNrg = 0xff;
     w.nmeNumber = 5;
     ob.wid[i] = 0x30;
     ob.hig[i] = 0x40;
@@ -5876,7 +5883,11 @@ inline constexpr uint16_t kCbGabePunch = 16, kCbGabeKick = 32,
 inline constexpr int kSfxHeadKick = 13, kSfxBodyKick = 14,
                      kSfxSuperKick = 15, kSfxSpinKick = 16,
                      kSfxPickup = 22, kSfxKnifeSlash = 24;
-inline constexpr int kMaxAmmo = 12;  // max_ammo, CLIFHANG.S:44
+// max_ammo, CLIFHANG.S:44 is 12; port tuning (Tyler,
+// 2026-12-04): an Uzi magazine holds 32 rounds and
+// each shot is a 4-round burst, so a pickup gives
+// 8 bursts.
+inline constexpr int kMaxAmmo = 8;
 inline constexpr int kKpow1 = 8;     // kpow1 (set_kick charge cap)
 
 // an_seqfrm command bytes (GAME.S: an_end/an_sp*/dt_*).
@@ -9189,6 +9200,13 @@ void Nr28Qualen(EnemyWorld& w, int i) {
     DeclareType(w, i);
     QuaAnim2(w, i, kAnim_qua_stnd_anm);
     w.nmePanState = 1;
+    // Port (Tyler, 2026-12-04): the boss bar starts
+    // full red. The original zeroes it at face load
+    // and only fills it after the first hit.
+    w.nmeEnergy = ob.nrg[i];
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = ob.type[i];
+    w.setNmeNrg = 0xff;
     w.nmeNumber = 4;
     w.bossPhase = 0;
     w.qualenDead = 0;
@@ -9600,6 +9618,13 @@ void Nr29Travers(EnemyWorld& w, int i) {
     TraAnim2(w, i, kAnim_tra_stnd_anm);
     w.traversHit = 0;
     w.nmePanState = 1;
+    // Port (Tyler, 2026-12-04): the boss bar starts
+    // full red. The original zeroes it at face load
+    // and only fills it after the first hit.
+    w.nmeEnergy = ob.nrg[i];
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = ob.type[i];
+    w.setNmeNrg = 0xff;
     w.nmeNumber = 3;
     w.bossOn = true;
     w.musicNumber = kMusicBoss;  // music macro: dispatcher starts it
@@ -9722,6 +9747,13 @@ void Nr47Strngboss(EnemyWorld& w, int i) {
   if (!HiBit(w.ob.stat[i], obstat::Set)) {
     StrInit(w, i);
     w.nmePanState = 1;
+    // Port (Tyler, 2026-12-04): the boss bar starts
+    // full red. The original zeroes it at face load
+    // and only fills it after the first hit.
+    w.nmeEnergy = w.ob.nrg[i];
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = w.ob.type[i];
+    w.setNmeNrg = 0xff;
     w.nmeNumber = 0;
     w.bossPhase = 0;
     w.bossOn = true;
@@ -9755,6 +9787,13 @@ void Nr48Kfuboss(EnemyWorld& w, int i) {
     ob.higo[i] = 4;
     KfuAnim2(w, i, kAnim_kfu_stnd_anm);
     w.nmePanState = 1;
+    // Port (Tyler, 2026-12-04): the boss bar starts
+    // full red. The original zeroes it at face load
+    // and only fills it after the first hit.
+    w.nmeEnergy = ob.nrg[i];
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = ob.type[i];
+    w.setNmeNrg = 0xff;
     w.nmeNumber = 1;
     w.bossPhase = 0;
     w.bossOn = true;
@@ -9793,6 +9832,13 @@ void Nr49Boxboss(EnemyWorld& w, int i) {
       ob.higo[i] = 4;
       GetAiTableEntries(w, i, kAiCont_AI_CONTBOXER);
       w.nmePanState = 1;
+    // Port (Tyler, 2026-12-04): the boss bar starts
+    // full red. The original zeroes it at face load
+    // and only fills it after the first hit.
+    w.nmeEnergy = ob.nrg[i];
+    w.lastNrgOb = static_cast<int16_t>(i);
+    w.lastNrgType = ob.type[i];
+    w.setNmeNrg = 0xff;
       w.nmeNumber = 2;
       w.bossPhase = 0;
       w.bossOn = true;
@@ -11238,11 +11284,15 @@ void Prj2NmeHit(EnemyWorld& w) {
       SetHiBit(ob.stat1[s], obstat1::Hit, true);
       // Port tuning (Tyler, 2026-12-04): the gun's limited ammo
       // should count — bullets do 16 (double the shipped 8), and
-      // 32 on Story. The thrown knife keeps the shipped 8.
+      // 32 on Story. The thrown knife does the shipped 8,
+      // doubled to 16 on Story against regular enemies
+      // (bosses keep 8; Dnrg halves it from there).
       const int prjDmg =
           jtype == static_cast<uint8_t>(ActorType::Bullet1)
               ? (w.difficulty == 2 ? 32 : 16)
-              : 8;
+              : ((w.difficulty == 2 && !w.bossOn && w.chopFreak == 0)
+                     ? 16
+                     : 8);
       SubNmeNrg1(w, s, prjDmg);  // result ignored, as shipped
       SetLoBit(ob.stat[s], obstat_a::XHit, !WhichSide(w, s));
       SetHiBit(ob.stat[s], obstat::Ouch, true);
@@ -12985,8 +13035,8 @@ void Shadows(EnemyWorld& w) {
 // b_stat starts at $51 (bon | flown | set). The position
 // is the object's feet/x centred by the signed tmp8
 // offsets (spawn data, planted by set_shadow: high byte
-// = y, low byte = x), with a 1px flicker offset every
-// frame (the btmp1 high byte toggles). The shadow is
+// = y, low byte = x), with b_xpos's low bit forced to
+// the b_tmp1 toggle every frame. The shadow is
 // then hidden (bnull) unless the map cell under it
 // (+$24, -4, via gundob) is one of the ground/water
 // attributes shadows show on.
@@ -13005,17 +13055,17 @@ void ShadControl(EnemyWorld& w, int i) {
       ob.feet[i] + static_cast<int8_t>(HiByte(ob.tmp8[i])));
   bob.xpos[i] = static_cast<int16_t>(
       ob.xpos[i] + static_cast<int8_t>(LoByte(ob.tmp8[i])));
-  // Flicker: toggle b_tmp1's high byte and offset the
-  // shadow by it. The shipped code forces b_xpos's low
-  // bit to the toggle (eor.b #1,b_tmp1), which blurs the
-  // dithered shadow when standing still but cancels out
-  // at the 1px/frame walk speed — the shadow then reads
-  // as a moving checkerboard (Tyler, 2026-12-04).
-  // Offsetting relative to the object keeps the
-  // flicker-blur while characters move.
-  bob.tmp1[i] = static_cast<uint16_t>(bob.tmp1[i] ^ 0x0100);
-  if ((bob.tmp1[i] >> 8) != 0)
-    bob.xpos[i] = static_cast<int16_t>(bob.xpos[i] + 1);
+  // Flicker, the native way (Tyler, 2026-12-04: the
+  // relative-offset variant "isn't right for
+  // characters"): eor.b #1,b_tmp1 toggles the low
+  // byte, then b_xpos's low bit is forced to it
+  // (and.w #$fffe / or.w #1). The dithered shadow
+  // blurs standing still and holds its checkerboard
+  // at the 1px/frame walk speed, as shipped.
+  SetLoByte(bob.tmp1[i],
+            static_cast<uint8_t>(LoByte(bob.tmp1[i]) ^ 1));
+  bob.xpos[i] = static_cast<int16_t>(
+      (bob.xpos[i] & ~1) | (LoByte(bob.tmp1[i]) & 1));
   const int attr = Gundob(w, bob.xpos[i] + 0x24, bob.ypos[i] - 4);
   switch (attr) {
     case kAttrSpecial1:   // special_1

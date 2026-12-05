@@ -671,3 +671,61 @@ at frame 223, Easy at frame 334, Story is still
 chasing at frame 600 with avaPos 78. Tyler's box
 check: the Story avalanche should feel clearly
 slower and give more room.
+
+## P-54 — Character shadows back to the native flicker (2026-12-04)
+
+Tyler judged the v1.03 relative-offset shadow
+flicker "isn't right for characters" and called for
+the native way. ShadControl again matches the
+shipped shad_control: b_tmp1's low byte toggles
+(eor.b #1) and b_xpos's low bit is forced to it
+(and.w #$fffe / or.w #1). Probe: standing shadow x
+alternates 193/192; moving at 1px/frame it advances
+steadily, so the dithered shadow blurs at rest and
+holds its checkerboard in motion, as shipped.
+
+## P-55 — v1.07 tuning and bug-pass fixes (2026-12-04)
+
+Tyler's post-v1.06 stack, all his calls:
+
+- Enhanced Shadows option (default on): Sframe
+  draws both native flicker phases in one frame, so
+  shadows sit steady on a flat panel instead of
+  twitching at 30 Hz; off restores the single native
+  phase. Persisted as shadow_blend in
+  openstallone.ini. Bug pass fix: the second phase
+  redraws with the sprite tile counter restored
+  (Dobbs advances it), so both phases use the same
+  tiles.
+- Spacebar is a second jump (C) button, appended
+  after control loading so an older ini still gets
+  it; the next settings save writes it in.
+- Uzi magazine: 8 bursts (32 rounds at 4 per burst)
+  instead of the shipped 12.
+- Boss health bars start full red at face load
+  (all six bosses seed nmeEnergy from the boss's
+  energy); the original zeroes the bar until the
+  first hit. Regular-enemy meter behavior is
+  unchanged.
+- Regular enemy bar outline matches the boss bar:
+  the panel layout and wipe border cells use the
+  boss border tiles (400e/401a/4015/4016), giving
+  the black 1px outline Travers' bar has instead
+  of the layout's grey right edge.
+- Story knife throw does double damage to regular
+  enemies (8 -> 16); slash stays 10 and bosses
+  keep the shipped values. Story is Tyler's
+  improvement sandbox; Normal stays the original
+  game.
+- Settings load is section-aware: the [controls]
+  "fullscreen = F" line no longer resets the
+  fullscreen option to off on load.
+
+Verified locally: enemytest ALL PASS, romtest ok,
+spawncheck OK, audiotest NON-SILENT, 20,000-frame
+demo exit 0, boss-panel captures (full bar, black
+outline). Tyler's box checks: Enhanced Shadows on
+(steady) and off (native flicker), Spacebar jumps,
+gun pickup shows 8 bursts, boss bars start full
+red, regular enemy outline black, Story knife
+throw kills faster, fullscreen option persists.
