@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!-- Style a3: Start gate in the centre of the card (firmware: gate
+     centre (0,+66) from card centre, i.e. x 280-560, y 105-263 on the
+     840x500 bg). The baked-in title is removed from bg.png so the gate
+     sits on the mountains; the climber stays to the right of the gate.
+     The red OPENSTALLONE word lives on startup.png (and on pic0).
+     a1-a4 all centre the gate; a5 (+240,+66) would cover the climber.
+     a3's frames are left undeclared, so they stay empty. -->
+<livearea style="a3" format-ver="01.00" content-rev="1">
+	<livearea-background>
+		<image>bg.png</image>
+	</livearea-background>
+
+	<gate>
+		<startup-image>startup.png</startup-image>
+	</gate>
+</livearea>

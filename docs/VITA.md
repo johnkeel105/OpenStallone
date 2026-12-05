@@ -178,9 +178,24 @@ Start-edge exit back to the title). That X stays ignored in
 the front-end until released, so it cannot also confirm
 START GAME.
 
-## LiveArea icon
+## LiveArea
 
-The VPK ships `sce_sys/icon0.png` only (128x128, 8-bit
-indexed), made from the 128x128 frame of the Windows
-`app/openstallone.ico` (Gabe's panel portrait). There is
-no LiveArea bg or startup image.
+The VPK ships a full LiveArea set, all 8-bit indexed PNGs:
+
+- `sce_sys/icon0.png` (128x128) — Gabe's panel portrait,
+  from the 128x128 frame of `app/openstallone.ico`.
+- `sce_sys/pic0.png` (960x544) — Tyler's key art (snowy
+  mountains, red OPENSTALLONE title, climber on the ice),
+  with a minimal crop to 16:9.
+- `sce_sys/livearea/contents/bg.png` (840x500) — the same
+  scene, with the baked-in title removed so the Start gate
+  sits on the mountains; the climber stays to the right.
+- `sce_sys/livearea/contents/startup.png` (280x158) — the
+  red OPENSTALLONE word on snow. The bottom ~40px is left
+  clear for the firmware Start control.
+- `sce_sys/livearea/contents/template.xml` — style a3
+  (centred gate at x 280-560, y 105-263). Style a5 would
+  cover the climber.
+
+The source jpeg is `app/sce_sys/art/keyart.jpg` (in git,
+not packaged in the VPK).
