@@ -6835,7 +6835,7 @@ bool PlrRteOk(EnemyWorld& w) {
   if (i < 0) return false;
   const int16_t d1 =
       static_cast<int16_t>(w.ob.xpos[i] - w.mapXP);
-  return d1 <= 0x80 + 0xe8;
+  return d1 <= 0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0);
 }
 
 // mv_p_l (GAME.S): move the player left by spd, gated on
@@ -7249,7 +7249,11 @@ void WalkRte(EnemyWorld& w) {
     }
     AnimWalk(w);
   };
-  if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) > 0x80 + 0xe8) {
+  // Wide mode: Gabe's right screen bound moves out
+  // with the view (Tyler, 2026-12-04 — invisible walls
+  // at the old 256px bound when the camera is locked).
+  if (static_cast<int16_t>(ob.xpos[i] - w.mapXP) >
+      0x80 + 0xe8 + (w.widescreenOpt ? 144 : 0)) {
     localStandard();
     return;
   }
@@ -7658,7 +7662,8 @@ bool GrabRange(EnemyWorld& w, int i) {
 // the player off-screen), so callers fail when this is true.
 bool GrabSideok(EnemyWorld& w) {
   const int sx = w.ob.xpos[w.plr] - w.mapXP;
-  return sx >= 0x80 + 0xe8 - 0x20 || sx <= 0x92 + 0x20;
+  return sx >= 0x80 + 0xe8 - 0x20 + (w.widescreenOpt ? 144 : 0) ||
+         sx <= 0x92 + 0x20;
 }
 
 // equal_feet: the grabbed player shares the enemy's feet line.
