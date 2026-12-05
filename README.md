@@ -62,7 +62,7 @@ the exe. Add `--wide` for the 400px widescreen mode.
   effect events for diagnosis.
 - **Level Select** offers the seven main levels, each starting
   with its correct level intro.
-- **Cinema Dialog** (Options page 2, off by default): turn
+- **Cinema Dialog** (Options page 2, on by default): turn
   on the film's spoken lines — uncensored — in the story
   screens, in place of the game's text. The line-by-line
   mapping is in `docs/CINEMA-DIALOG.md`.
