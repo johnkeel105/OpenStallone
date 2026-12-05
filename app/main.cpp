@@ -432,8 +432,12 @@ void Present() {
     // are negated here.
     // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
-    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16);
-    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF);
+    // Qualen arena (Tyler, 2026-12-05): the classic
+    // view centers in the wide frame, sides black.
+    const int qShift =
+        (w.widescreenOpt && w.levnum == 14) ? 72 : 0;
+    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16) - qShift;
+    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - qShift;
     gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
     gFx.SetScroll(Plane::B, hB, static_cast<int16_t>(w.pixYCopy & 0xFFFF));
     // Game mode is per-line H-scroll, but the vblank DMA
@@ -451,7 +455,7 @@ void Present() {
     // wide mode the window pushes out to the full 50
     // cells, with the panel body tile filling the
     // extension (Tyler, 2026-12-04).
-    if (gFx.DisplayWidth() > 256) {
+    if (gFx.DisplayWidth() > 256 && w.levnum != 14) {
       gFx.SetWindow(50, false, 4, false);
       // Layout names carry the panel bias (pan_off +
       // priority) when printed; the fill names do too.
@@ -462,6 +466,15 @@ void Present() {
           gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
         for (int c = 41; c < 50; ++c)
           gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
+      }
+    } else if (gFx.DisplayWidth() > 256) {
+      // Qualen arena: panel centered, sides black.
+      gFx.SetWindow(50, false, 4, false);
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 9; ++c)
+          gFx.SetCell(Plane::Window, c, r, 0);
+        for (int c = 41; c < 50; ++c)
+          gFx.SetCell(Plane::Window, c, r, 0);
       }
     } else {
       gFx.SetWindow(32, false, 4, false);
