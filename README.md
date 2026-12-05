@@ -179,11 +179,174 @@ and damage scaling below is OpenStallone's, layered on top:
   pace. An avalanche head hit is still lethal at every
   difficulty, as in the original.
 
-## Recent fixes
+## Facts and Education
 
-Per-fix history lives in `docs/BUGS.md` (O-* original bugs,
-P-* port bugs, D-* deliberate divergences). Highlights from
-the v1.0x line:
+OpenStallone is also a study of how *Cliffhanger* and the
+Sega Genesis actually work. Chris Shrigley's released 68000
+source (used here as educational reference) plus the retail
+ROM let us read the machine and the game as they shipped,
+not as later memory or the manual alone would have them.
+The notes below are the lessons. The long tracker, including
+original quirks the port keeps, is `docs/BUGS.md`.
+
+### The picture
+
+The original runs the VDP in H32 mode: a **256×224** picture,
+not the 320-pixel width some Genesis games use. Blast16 is a
+clean-room recreation of that model — two background planes
+(A in front, B behind), a window plane for the HUD panel
+(32 cells wide, four rows), and sprites with the H32 budget
+of **256 sprite pixels per line**.
+
+Game-mode horizontal scroll is **per scanline**. The top 32
+lines of plane B stay frozen, matching a vblank DMA that only
+rewrites lines 32–223 of the scroll table. Different levels
+pick different parallax: quarter-speed on both axes, half in
+X with Y divided by 24, 1:1 tracking, fixed offsets, or (on
+the avalanche) boss-driven offsets added on top.
+
+Widescreen is 400 pixels — 144 more than the nametables were
+painted for. The extra strip can show the next map row, a
+different slice of the 512-pixel avalanche snow, or wrap a
+sprite past x=511 onto the left edge. Those are why
+widescreen needed its own rendering path, not just a wider
+window.
+
+### The sound
+
+Sound is **GEMS 2.5**. The Z80 driver and its
+patch / envelope / sequence / sample banks live only in the
+ROM (header at `$F0000`); this repo ships none of them. At
+startup the game loads that driver from your ROM and runs it
+on an emulated Z80, talking to a YM2612 (FM) and an SN76489
+(PSG). Music and effects share one sequence space and go
+through the same 64-byte mailbox the original 68000 library
+used (command 16 starts a song, 18 stops, 12/13 pause and
+resume, 22 stops all).
+
+The YM2612 is rendered at its native rate, **53,267 Hz**
+(7,670,454 / 144). The driver's clock, though, is not a YM
+timer. On the Genesis the YM2612's IRQ pin is not wired to
+the Z80 at all — the Z80's only interrupt is the VDP's
+vertical blank — and the retail driver never programs the
+timer period registers. It is ticked once per video frame
+(**59.94 Hz** NTSC). An early port build invented a ~139 Hz
+Timer A heartbeat and the music ran about 2.3× too fast
+(P-18): a reminder that a balanced-looking model is not
+the same as the hardware's.
+
+A later gunshot stall (P-49) was a Z80 flag bug in the GEMS
+sample-refill path, not the game code. On the Vita the same
+emulation cost 12–24 ms of every frame on the game thread
+(about 11.5 µs per output sample, roughly 60% of a 444 MHz
+core), which is why sound now runs on core 1 and the game
+stays on core 0, locked at 60 fps.
+
+### Levels, screens and demos
+
+The manual presents **seven** story chapters. The ROM holds
+**15** map segments (`levnum` 0–14), grouped under those
+chapters — the tall climb is a 56×480-tile shaft; Qualen's
+arena is only 34×32. Story screens run before levnums 0, 3,
+4, 7, 11, 12 and 14, and the ending at 15. Names and sizes
+are in `docs/levels.md`.
+
+Every bulk asset is packed. The unpacker, `decompressswd`,
+was a library routine missing from the released source. It
+was recovered at ROM `$20D2` from the symbol table and
+ported byte-exact (`game/swd.cpp`).
+
+Front-end screens (logos, title, Options, Level Select,
+story, continue, credits) are flagged by `fluffFlag`; play,
+pause and the attract demo have it clear. The attract demo
+is not live AI: `PlayRecordDemo` feeds a recorded pad stream
+from the ROM (`demo_data`). After four demos the game does a
+full restart with the logos. A debug `create_demo` switch
+could record a new stream; it is off in the retail build.
+
+### The three-button fighter
+
+The original pad is a three-button layout: **A punch**, **B
+kick**, **C jump**, Start to pause. The less obvious
+combos:
+
+- Hold **B** and the kick charges; after nine frames it
+  becomes the spinning back kick (roundhouse).
+- **A+B**, only at the very start of a kick and only if
+  Gabe has more than 8 energy, is the super kick — it costs
+  8 energy.
+- **B+C** is block. The Vita's Triangle is a shortcut for
+  that pair.
+- Connected punches chain into alternating crosses; hold
+  toward Gabe's back for a backhand (which plays no sound
+  effect, as shipped).
+
+The original difficulty switch only changed lives and
+continues (3/5, 5/3, or 7/1). Health and damage scaling,
+and the slower avalanche on Easy/Story, are OpenStallone
+layers. An avalanche head hit is still instantly lethal at
+every difficulty, as in the original. Where the manual and
+the shipped game disagree, the shipped behaviour wins.
+
+### Tidbits
+
+Oddities and leftovers verified in the source, the ROM, or
+`docs/UNUSED-FEATURES.md`. Faithful quirks stay in the
+port and are catalogued in `docs/BUGS.md`.
+
+- A title-screen **sound test**, a **super punch**, a
+  "knifeman drops two knives" variant, unlimited lives, a
+  start-level cheat, and an alternate "climb on C" mapping
+  were all assembled out of the retail build (`sound_test`,
+  `super_punch`, `two_knives`, `max_lives`, `start_lev`,
+  `spd_climb`). Story mode's unlimited lives revives that
+  debug switch as a design choice.
+- A whole secondary-weapon file, **WEAPS.S**, never
+  shipped: player axe, dagger, shuriken, grenade, mine and
+  related projectiles are 37 empty `rts` stubs. The include
+  is missing, and no labels for it appear in the symbol
+  file.
+- Across all 15 levels, one spawn can never fire: a
+  Strongman trigger (ROM entry L12 #0). OSE flags
+  unreachable spawns.
+- On a full boot the title art is drawn twice. The original
+  legal screens ignore Start and cannot be skipped. The
+  continue countdown gives the '0' a full extra second
+  before it declines.
+- MAIN.S still has leftover `JOY_A` / `JOY_B` / `JOY_C`
+  equates that do not match the actual pad decode (B, C, A,
+  Start). The equates are unused; the decode is what the
+  game uses.
+- Test routines end in `tas yes` / `tas no` and callers
+  branch on those flags — a trick that only works because
+  of the Genesis 68000's TAS write-back bug (the write does
+  not land on real hardware).
+- Travers' "kick" actually runs the punch handler; a light
+  body hit is what finally reaches the kick routine. The
+  Strongman init declares the **rockman** sprite type. Rifle
+  bullets only flicker — their frame-advance code is
+  commented out in the shipped source.
+- On internal level 2, Gabe drifts right even with no
+  input (a left/right branch that falls into the right-move
+  path). Hard difficulty gives 3 lives but 5 continues —
+  the continue scale is inverted from the lives scale.
+- The attack table has three entries that are a jump to
+  address 0 (`bra.l 0`). Control never selects them.
+  `facing_plr` never looks at the player, and its only
+  caller is itself uncalled.
+- A listed "animated character" tile upload actually reads
+  the HUD panel's tilemap: the real animation file was
+  commented out, so both labels sit at the same ROM
+  address.
+
+### Fix history
+
+The v1.0x highlights that used to live in this section, and
+the full O- / P- / D- tracker, are in `docs/BUGS.md` and
+`docs/CHANGELOG.md`.
+
+<details>
+<summary>Recent-fixes highlights (v1.0x)</summary>
 
 - **P-49:** music no longer slows or wedges on gunshots — a
   Z80 flag bug in the GEMS sample refill, fixed and probed.
@@ -194,15 +357,14 @@ the v1.0x line:
   difficulty again, and its pace scales down on Easy/Story.
 - **P-54/P-55:** native shadow flicker restored with an
   Enhanced Shadows option, Spacebar jump, Uzi bursts set to
-  the real 32-round magazine (8 bursts), boss bars start
-  full, fullscreen setting persists.
+  the real 32-round magazine (8 bursts; the shipped game
+  used 12), boss bars start full, fullscreen setting
+  persists.
 - **P-56/P-57:** enemy health-bar outline matched to Gabe's
   and the boss bar's, two-shade grey lines removed, and
   Gabe's panel portrait used as the app icon.
 
-Faithful quirks of the original are kept and catalogued in
-`docs/BUGS.md`; where the manual disagrees with the original
-game, the original behaviour wins.
+</details>
 
 ## Building from source
 
