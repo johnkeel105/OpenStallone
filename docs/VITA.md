@@ -1,8 +1,17 @@
 # Vita port plan (Tyler, 2026-12-04)
 
 Target: PS Vita, 960x544. Widescreen testing happens
-here (the PC widescreen toggle crashed on first box
-test, 2026-12-04 — fix on main, then retest).
+here. The PC widescreen toggle crashed on first box
+test (2026-12-04): Blast16's SetDisplayWidth changed
+the width without resizing the frame buffer, so Render
+wrote past the old allocation. Fixed in Blast16
+(frame buffer resized on width change) plus a
+create-first texture swap in Present; verified locally
+(dummy-driver run with widescreen=1 survives, wide demo
+capture renders 400x224 gameplay). Box retest owed.
+Open wide-mode question: the HUD panel window is 32
+cells (256px), so at 400px the top-right shows world
+behind where a wider panel would sit.
 
 ## Shape
 
