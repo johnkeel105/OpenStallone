@@ -420,6 +420,10 @@ void SetLevel(EnemyWorld& w) {
   SetTables(w);
   SetMaplines(w);
   TidyObjects(w);
+  // Widescreen: a start camera past the wide right limit
+  // (the climb begins on the classic limit) would show
+  // past the map. Pin before the first plane stream.
+  PinWideCamera(w);
   SetScrlA(w);  // hook: block_buff_a/map_buff fill + plane A build
   ExtSetup(w);
 }

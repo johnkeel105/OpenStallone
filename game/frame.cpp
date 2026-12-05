@@ -110,10 +110,14 @@ void DobbsWide(EnemyWorld& w, FrameScratch& s, int x, int y, int wc,
 // shift to the plane scrolls.
 int NarrowShift(EnemyWorld& w) {
   if (!w.widescreenOpt) return 0;
-  if (w.levnum == 14) return 72;  // Qualen arena centered
+  if (w.levnum == 14) return 72;  // Qualen arena: classic 256 centered
   if (w.mapWideBytes <= 0) return 0;
   const int mw = (w.mapWideBytes / 2) * 16;
-  return mw < 400 ? (400 - mw) / 2 : 0;
+  if (mw >= 400) return 0;
+  // +16 is the scroll bias (the view starts at mapXP+16).
+  // Without it the centered window hangs 16px off the map
+  // and the right edge shows the next row's tiles.
+  return (400 - mw) / 2 + 16;
 }
 
 void Dobbs(EnemyWorld& w, FrameScratch& s, int wc, int dc) {
@@ -235,6 +239,31 @@ int NmeFrmTableFor(int declaredType) {
 // Scroll camera (GAME.S scrolly/scrolly2 + mv_*)
 // =====================================================================
 
+// Wide right limit. The sampler starts at mapXP+16
+// (pix_x = 0x3FF0 - mapXP), so a 400px view covers
+// map pixels [mapXP+16, mapXP+416). Long levels keep
+// the classic right edge (rteLim - 144). Short levels
+// stop at the map edge, which is mw-416 — mw-400 left
+// a 16px column of the next map row on screen.
+int WideRteLim(const EnemyWorld& w) {
+  if (!w.WideStream()) return w.rteLim;
+  const int mw = w.mapWideBytes > 0 ? (w.mapWideBytes / 2) * 16 : 0;
+  const int mapLim = mw >= 416 ? mw - 416 : 0;
+  int lim = w.rteLim - 144;
+  if (w.rteLim < 144 && mw > 0) lim = mapLim;
+  if (lim < 0) lim = 0;
+  if (mw >= 416 && lim > mapLim) lim = mapLim;
+  return lim;
+}
+
+void PinWideCamera(EnemyWorld& w) {
+  if (!w.WideStream()) return;
+  const int lim = WideRteLim(w);
+  if (w.mapXP <= lim) return;
+  w.mapXP = static_cast<int16_t>(lim);
+  w.pixX = static_cast<int16_t>(0x3FF0 - lim);
+}
+
 // mv_rte (GAME.S:1522): ask for a right scroll, unless a scroll lock
 // holds this side. At the level's right limit the camera pins and
 // pix_x is recomputed from the limit instead.
@@ -244,21 +273,7 @@ void MvRte(EnemyWorld& w) {
   // limit pulls back by the extra view width so the
   // level end frames the same; scroll locks above are
   // untouched, so ambush pauses stay put.
-  int rteLim = w.rteLim - (w.WideStream() ? 144 : 0);
-  if (w.WideStream() && w.rteLim < 144 && w.mapWideBytes > 0) {
-    // Short-range levels: scroll to the map's own
-    // wide limit so the whole map is reachable.
-    const int mw = (w.mapWideBytes / 2) * 16;
-    rteLim = mw >= 400 ? mw - 400 : 0;
-  }
-  if (rteLim < 0) rteLim = 0;
-  // The wide camera never shows outside the level
-  // (Tyler, 2026-12-04): cap the scroll so the view's
-  // right edge stays inside the map.
-  if (w.WideStream() && w.mapWideBytes > 0) {
-    const int mw = (w.mapWideBytes / 2) * 16;
-    if (mw >= 400 && rteLim > mw - 400) rteLim = mw - 400;
-  }
+  const int rteLim = WideRteLim(w);
   if (rteLim > w.mapXP) {
     w.rteFlg = 0xFF;
     w.movingRight = 0xFF;
@@ -469,7 +484,7 @@ void UnzipLrEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
   // mapYB is 0, reading before the map buffer.
   if (w.mapBuff == nullptr || w.blockBuffA == nullptr || mapOff < 0 ||
       (w.mapWideBytes > 0 && mapOff / w.mapWideBytes != w.mapYB)) {
-    for (int k = 0; k < 64; ++k) edge[k] = 0;
+    for (int k = 0; k < 64; ++k) edge[k] = kEmptyName;
     return;
   }
   for (int k = 0; k < 16; ++k) {
@@ -491,15 +506,15 @@ void UnzipTbEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
   // streamed, not stale.
   const int blocks = w.WideStream() ? 31 : 22;
   if (w.mapBuff == nullptr || w.blockBuffA == nullptr || mapOff < 0) {
-    for (int k = 0; k < 4 * blocks; ++k) edge[k] = 0;
+    for (int k = 0; k < 4 * blocks; ++k) edge[k] = kEmptyName;
     return;
   }
   const int row = w.mapWideBytes > 0 ? mapOff / w.mapWideBytes : 0;
   const int colByte = mapOff - row * w.mapWideBytes;
   for (int k = 0; k < blocks; ++k) {
     if (w.mapWideBytes > 0 && colByte + 2 * k >= w.mapWideBytes) {
-      edge[2 * k] = edge[2 * k + 1] = 0;
-      edge[2 * blocks + 2 * k] = edge[2 * blocks + 2 * k + 1] = 0;
+      edge[2 * k] = edge[2 * k + 1] = kEmptyName;
+      edge[2 * blocks + 2 * k] = edge[2 * blocks + 2 * k + 1] = kEmptyName;
       mapOff += 2;
       continue;
     }
@@ -833,7 +848,10 @@ void TidyObX(EnemyWorld& w) {
     // the 9-bit hardware field (screen 400 + 128 = 528);
     // masking would wrap wide-edge sprites to the left
     // edge, so the mask only applies in classic mode.
-    int16_t x = w.WideStream()
+    // Qualen (levnum 14) is not WideStream, but its
+    // centered view still places sprites past the 9-bit
+    // field. Mask whenever the wide view is on.
+    int16_t x = w.widescreenOpt
                     ? w.sprtAttr[k].x
                     : static_cast<int16_t>(w.sprtAttr[k].x & 0x1FF);
     if (x == 0) x = 1;

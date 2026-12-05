@@ -335,6 +335,90 @@ std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
 // ------------------------------------------------------------------
 EnemyWorld* gWorldPtr = nullptr;  // owned by main()
 
+// Present's composited framebuffer (side bands and the
+// avalanche clip are applied here, not in the nametable).
+std::vector<uint8_t> gPresented;
+
+void PaintWideMargins(const EnemyWorld& w, int shift, int mapPx) {
+  if (shift == 0 || gPresented.empty() || w.fluffFlag != 0) return;
+  const int width = gFx.DisplayWidth();
+  if (width <= 256) return;
+  // Level 14 keeps the classic 256px picture (shift 72).
+  // Other narrow maps center the map; shift includes the
+  // +16 bias, so the map itself starts 16px left of shift.
+  const int viewL = w.levnum == 14 ? shift : shift - 16;
+  const int viewR = w.levnum == 14 ? shift + 256 : viewL + mapPx;
+  auto at = [&](uint8_t* base, int x, int y) {
+    return base + (static_cast<size_t>(y) * width + x) * 4;
+  };
+  // Mirror the planes only. A second render with the
+  // sprite list cleared supplies the backdrop, so a
+  // character standing on the edge is not copied into
+  // the side band.
+  std::vector<uint8_t> backdrop;
+  if (w.levnum != 14) {
+    gFx.ClearSprites();
+    gFx.Render();
+    const size_t bytes = static_cast<size_t>(width) * 224 * 4;
+    backdrop.assign(gFx.FrameData(), gFx.FrameData() + bytes);
+  }
+  for (int y = 32; y < 224; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (x >= viewL && x < viewR) continue;
+      uint8_t* dst = at(gPresented.data(), x, y);
+      if (w.levnum == 14 || backdrop.empty()) {
+        dst[0] = dst[1] = dst[2] = 0;
+        dst[3] = 255;
+        continue;
+      }
+      const int src = x < viewL ? viewL + (viewL - 1 - x)
+                                : viewR - 1 - (x - viewR);
+      if (src < viewL || src >= viewR || src < 0 || src >= width) continue;
+      std::memcpy(dst, at(backdrop.data(), src, y), 4);
+    }
+  }
+}
+
+// The avalanche replaces plane B with a 512px snow map
+// authored for a 256px window. The extra 144px is a
+// different slice of that map (often the wrap), so snow
+// chunks sit where the level should be and the head
+// sprites no longer meet the wall. Keep plane B inside
+// the classic span; the wide strip shows plane A and sprites.
+void RenderPresented(const EnemyWorld& w) {
+  const int width = gFx.DisplayWidth();
+  const int height = 224;
+  const size_t bytes = static_cast<size_t>(width) * height * 4;
+  const uint8_t emptyTile[32] = {};
+  gFx.LoadTiles(2047, emptyTile, 32);
+  const bool clipSnow =
+      w.fluffFlag == 0 && w.bFxNum == 3 && width > 256;
+  if (!clipSnow) {
+    gFx.Render();
+    gPresented.assign(gFx.FrameData(), gFx.FrameData() + bytes);
+    return;
+  }
+  const int pw = gFx.PlaneWidthCells();
+  const int ph = gFx.PlaneHeightCells();
+  std::vector<uint16_t> saved(static_cast<size_t>(pw) * ph);
+  for (int y = 0; y < ph; ++y)
+    for (int x = 0; x < pw; ++x)
+      saved[static_cast<size_t>(y) * pw + x] = gFx.GetCell(Plane::B, x, y);
+    gFx.FillPlane(Plane::B, openstallone::kEmptyName);
+    gFx.Render();
+    std::vector<uint8_t> noSnow(gFx.FrameData(), gFx.FrameData() + bytes);
+  for (int y = 0; y < ph; ++y)
+    for (int x = 0; x < pw; ++x)
+      gFx.SetCell(Plane::B, x, y, saved[static_cast<size_t>(y) * pw + x]);
+  gFx.Render();
+  gPresented.assign(gFx.FrameData(), gFx.FrameData() + bytes);
+  for (int y = 0; y < height; ++y) {
+    std::memcpy(gPresented.data() + (static_cast<size_t>(y) * width + 256) * 4,
+                noSnow.data() + (static_cast<size_t>(y) * width + 256) * 4,
+                static_cast<size_t>(width - 256) * 4);
+  }
+}
+
 void Present() {
   // Widescreen toggle (Tyler, 2026-12-04): switch the
   // display width live, keeping VRAM and game state.
@@ -386,6 +470,12 @@ void Present() {
   // the game scrolls during fluff left the legal/title screens
   // shifted by wherever the camera last was once a game had
   // run (P-17).
+  // Game-mode center shift for maps narrower than 400px.
+  // Applied to sprites via NarrowShift and to the planes
+  // here; the side bands are painted on the framebuffer
+  // after Render so a straddling tile is not rewritten.
+  int wideShift = 0;
+  int wideMapPx = 0;
   if (w.fluffFlag != 0) {
     // Wide mode centers the whole front-end stack
     // (logo, menus, story screens) in the 400px view
@@ -427,13 +517,13 @@ void Present() {
           if (r < fillRows)
             gFx.SetCell(Plane::B, c, r,
                         mirrorName(gFx.GetCell(Plane::B, 63 - c, r)));
-          gFx.SetCell(Plane::A, c, r, 0);
+          gFx.SetCell(Plane::A, c, r, openstallone::kEmptyName);
         }
         for (int c = 32; c < 41; ++c) {
           if (r < fillRows)
             gFx.SetCell(Plane::B, c, r,
                         mirrorName(gFx.GetCell(Plane::B, 63 - c, r)));
-          gFx.SetCell(Plane::A, c, r, 0);
+          gFx.SetCell(Plane::A, c, r, openstallone::kEmptyName);
         }
       }
     }
@@ -451,19 +541,19 @@ void Present() {
     // are negated here.
     // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
-    // Qualen arena (Tyler, 2026-12-05): the classic
-    // view centers in the wide frame, sides black.
-    const int mapPx =
-        w.mapWideBytes > 0 ? (w.mapWideBytes / 2) * 16 : 0;
-    const int qShift = !w.widescreenOpt
-                           ? 0
-                           : w.levnum == 14
-                                 ? 72
-                                 : (mapPx > 0 && mapPx < 400
-                                        ? (400 - mapPx) / 2
-                                        : 0);
-    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16) - qShift;
-    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - qShift;
+    // Qualen (level 14) centers the classic 256px view.
+    // Other narrow maps center the map itself. +16 matches
+    // NarrowShift: the sampler starts at mapXP+16.
+    wideMapPx = w.mapWideBytes > 0 ? (w.mapWideBytes / 2) * 16 : 0;
+    wideShift = !w.widescreenOpt
+                    ? 0
+                    : w.levnum == 14
+                          ? 72
+                          : (wideMapPx > 0 && wideMapPx < 400
+                                 ? (400 - wideMapPx) / 2 + 16
+                                 : 0);
+    const int hA = -static_cast<int16_t>(w.pixXCopy >> 16) - wideShift;
+    const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - wideShift;
     gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
     gFx.SetScroll(Plane::B, hB, static_cast<int16_t>(w.pixYCopy & 0xFFFF));
     // Game mode is per-line H-scroll, but the vblank DMA
@@ -471,59 +561,6 @@ void Present() {
     // (behind the panel window) keep stale values.
     gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::PerLine);
     for (int y = 0; y < 224; ++y) gFx.SetLineScroll(y, hA, y < 32 ? 0 : hB);
-    // Centered classic views (Tyler, 2026-12-05): the
-    // side bands render background only — plane A
-    // blanked, plane B extended from the view edge —
-    // instead of stale wrap columns. Cells straddling
-    // the view edge keep their streamed edge pixels.
-    if (qShift != 0) {
-      auto wrapPx = [](int v) {
-        v %= 512;
-        return v < 0 ? v + 512 : v;
-      };
-      // Mirror the backdrop flipped into the bands
-      // (Tyler, 2026-12-05) instead of repeating one
-      // edge column, which read as wallpaper.
-      // Mirror in screen space: a side cell at screen
-      // x copies the view cell mirrored across the
-      // x=72 / x=328 view edges.
-      const int viewL = qShift;
-      const int viewR = qShift + (w.levnum == 14 ? 256 : mapPx);
-      auto mirrorSrcPx = [&](int x) {
-        return wrapPx((x < viewL ? 2 * viewL - 8 - x
-                                 : 2 * viewR - 8 - x) +
-                      hB);
-      };
-      for (int r = 0; r < 32; ++r) {
-        for (int x = 0; x < viewL; x += 8) {
-          const int pxA = wrapPx(x + hA);
-          if (x - (pxA % 8) + 7 < viewL)
-            gFx.SetCell(Plane::A, pxA / 8, r, 0);
-          const int pxB = wrapPx(x + hB);
-          // B fills even the straddling cell: its
-          // backdrop edge pixels mirror invisibly,
-          // and skipping it left a stale tile strip.
-          if (true)
-            gFx.SetCell(Plane::B, pxB / 8, r,
-                        static_cast<uint16_t>(
-                            gFx.GetCell(Plane::B,
-                                        mirrorSrcPx(x) / 8, r) ^
-                            0x0800));
-        }
-        for (int x = viewR; x < 400; x += 8) {
-          const int pxA = wrapPx(x + hA);
-          if (x - (pxA % 8) >= viewR)
-            gFx.SetCell(Plane::A, pxA / 8, r, 0);
-          const int pxB = wrapPx(x + hB);
-          if (true)
-            gFx.SetCell(Plane::B, pxB / 8, r,
-                        static_cast<uint16_t>(
-                            gFx.GetCell(Plane::B,
-                                        mirrorSrcPx(x) / 8, r) ^
-                            0x0800));
-        }
-      }
-    }
   }
 
   // HUD window plane.
@@ -565,10 +602,11 @@ void Present() {
     }
   };
   uploadSprites();
-  gFx.Render();
+  RenderPresented(w);
+  PaintWideMargins(w, wideShift, wideMapPx);
   if (gHeadless) return;
   const int width = gFx.DisplayWidth();
-  const uint8_t* frame = gFx.FrameData();
+  const uint8_t* frame = gPresented.data();
   // Invincibility flicker: the original toggles the player's
   // Null bit every frame — Gabe flashes on the ground and
   // after a respawn, the same flash his knocked-out enemies
@@ -975,7 +1013,8 @@ void PumpFrame() {
     std::snprintf(path, sizeof(path), "%s/frame_%06llu.bmp",
                   gCaptureDir.c_str(),
                   static_cast<unsigned long long>(gPumpFrames));
-    WriteBmp(path, gFx.FrameData(), gFx.DisplayWidth(), 224);
+    WriteBmp(path, gPresented.empty() ? gFx.FrameData() : gPresented.data(),
+             gFx.DisplayWidth(), 224);
   }
   // Audio: render this frame's slice of sound (53267 Hz /
   // 60 fps, fractionally accumulated). Headless runs render
@@ -1557,12 +1596,20 @@ void SetScrlA(EnemyWorld& w) {
   // the whole playfield one camera offset out of step with the
   // sprites, so characters stood in front of a wrapped wall
   // band instead of on the ground (P-15).
+  // Cells the stream does not cover used to keep the previous
+  // level's names. On a 400px view those cells are on screen.
+  const uint8_t emptyTile[32] = {};
+  gFx.LoadTiles(2047, emptyTile, 32);
+  gFx.FillPlane(Plane::A, kEmptyName);
   UnzipScrlA(w);
 }
 void SetScrlB(EnemyWorld& w) {
   LevelCache& lv = LoadLevel(w.levnum);
   const LevelArt art{lv.patB, lv.blkB, lv.mapB, lv.paletteBytes};
   const int base = static_cast<int>(lv.patA.size() / 32);
+  const uint8_t emptyTile[32] = {};
+  gFx.LoadTiles(2047, emptyTile, 32);
+  gFx.FillPlane(Plane::B, kEmptyName);
   BuildPlane(gFx, Plane::B, art, 32, base);
 }
 void UploadAvalancheBg(EnemyWorld& w) {
@@ -1577,6 +1624,7 @@ void UploadAvalancheBg(EnemyWorld& w) {
   const LevelArt art{rom.subspan(0x45282, 0x2000),  // blit_vr length is words
                      rom.subspan(0xc1c58, 0x260),
                      rom.subspan(0xc1eb8, 0x400), lv.paletteBytes};
+  gFx.FillPlane(Plane::B, kEmptyName);
   BuildPlane(gFx, Plane::B, art, 32, base);
 }
 void UploadAnimTile(EnemyWorld&, int, int) {
@@ -2188,8 +2236,9 @@ int main(int argc, char** argv) {
   }
 
   if (gHeadless && !dumpPath.empty()) {
-    if (WriteBmp(dumpPath.c_str(), gFx.FrameData(), gFx.DisplayWidth(),
-                 224)) {
+    if (WriteBmp(dumpPath.c_str(),
+                 gPresented.empty() ? gFx.FrameData() : gPresented.data(),
+                 gFx.DisplayWidth(), 224)) {
       std::printf("headless: %llu frames, hash %016llx, frame -> %s\n",
                   static_cast<unsigned long long>(gPumpFrames),
                   static_cast<unsigned long long>(gFx.FrameHash()),
