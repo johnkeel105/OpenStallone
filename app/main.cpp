@@ -474,8 +474,15 @@ void Present() {
         v %= 512;
         return v < 0 ? v + 512 : v;
       };
-      const int edgeBL = wrapPx(72 + hB) / 8;
-      const int edgeBR = wrapPx(327 + hB) / 8;
+      // Mirror the backdrop flipped into the bands
+      // (Tyler, 2026-12-05) instead of repeating one
+      // edge column, which read as wallpaper.
+      // Mirror in screen space: a side cell at screen
+      // x copies the view cell mirrored across the
+      // x=72 / x=328 view edges.
+      auto mirrorSrcPx = [&](int x) {
+        return wrapPx((x < 72 ? 136 - x : 648 - x) + hB);
+      };
       for (int r = 0; r < 32; ++r) {
         for (int x = 0; x < 72; x += 8) {
           const int pxA = wrapPx(x + hA);
@@ -484,7 +491,10 @@ void Present() {
           const int pxB = wrapPx(x + hB);
           if (x - (pxB % 8) + 7 < 72)
             gFx.SetCell(Plane::B, pxB / 8, r,
-                        gFx.GetCell(Plane::B, edgeBL, r));
+                        static_cast<uint16_t>(
+                            gFx.GetCell(Plane::B,
+                                        mirrorSrcPx(x) / 8, r) ^
+                            0x0800));
         }
         for (int x = 328; x < 400; x += 8) {
           const int pxA = wrapPx(x + hA);
@@ -493,7 +503,10 @@ void Present() {
           const int pxB = wrapPx(x + hB);
           if (x - (pxB % 8) >= 328)
             gFx.SetCell(Plane::B, pxB / 8, r,
-                        gFx.GetCell(Plane::B, edgeBR, r));
+                        static_cast<uint16_t>(
+                            gFx.GetCell(Plane::B,
+                                        mirrorSrcPx(x) / 8, r) ^
+                            0x0800));
         }
       }
     }
