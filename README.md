@@ -28,6 +28,13 @@ level, or from play back to the title screen.
 Options and key remapping share `openstallone.ini` beside
 the exe. Add `--wide` for the 400px widescreen mode.
 
+## Screenshots
+
+![Title screen](docs/screenshots/title.png)
+![Hand-to-hand on the snowfield](docs/screenshots/fight.png)
+![The cave](docs/screenshots/cave.png)
+![Down the slope](docs/screenshots/slope.png)
+
 ## What's in it
 
 - **Complete port.** The full function map is closed:
