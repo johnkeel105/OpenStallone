@@ -1,13 +1,28 @@
 #pragma once
 #include <cstdint>
 
-// PS Vita presentation on Sony's sceGxm (through vitaGL,
-// which is built directly on sceGxm): the Blast16 CPU
-// framebuffer uploads to a texture and draws as one
-// scaled quad at 960x544 (Tyler, 2026-12-05).
-bool VitaPresentInit();
+struct SDL_Window;
+struct SDL_Renderer;
+
+// PS Vita platform glue (Tyler, 2026-12-05, vita-perf):
+// presentation goes through SDL3's native Sony renderer
+// ("VITA gxm"), the same policy as Vita Tower: no vitaGL,
+// no OpenGL window or context, no runtime shader compiler
+// (libshacccg.suprx is never needed). The Blast16 CPU
+// framebuffer is uploaded to one streaming texture per
+// frame and the GPU scales it to 960x544.
+
+// Max CPU/bus/GPU clocks (444/222/222/166 MHz). Call first.
+void VitaBoostClocks();
 void VitaBootLog(const char* line);
-void VitaPresentFrame(const uint8_t* rgba, int width, int height);
+// Creates the renderer by the "VITA gxm" driver name. On
+// failure logs why to ux0:data/openstallone/boot.log, shows
+// a message box and returns nullptr; it never falls back
+// to another driver.
+SDL_Renderer* VitaCreateNativeRenderer(SDL_Window* window);
 // Pad bits in the shell's layout: up/down/left/right,
 // B, C, A, Start.
 uint8_t VitaPadBits();
+// Once-a-second performance line, appended to
+// ux0:data/openstallone/perf.log (truncated at boot).
+void VitaPerfLog(const char* line);

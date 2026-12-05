@@ -36,6 +36,7 @@
 #include <SDL3/SDL.h>
 #ifdef __vita__
 #include "vita_present.h"
+#include <psp2/ctrl.h>
 #endif
 
 #include <algorithm>
@@ -208,8 +209,15 @@ SDL_Window* gWindow = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gTexture = nullptr;
 bool gHeadless = false;
+#ifdef __vita__
+// Off on Vita: the log path is beside the executable
+// (app0:, read-only) and the per-sample RMS pass costs CPU
+// every frame for nothing. --audio-log still turns it on.
+bool gAudioLog = false;
+#else
 bool gAudioLog = true;  // on by default while the Windows
                         // audio dropout is being hunted
+#endif
 bool gForceDemo = false;
 std::string gCaptureDir;
 int gCaptureEvery = 0;
@@ -251,6 +259,20 @@ int64_t gDiscardedFrames = 0;
 int gAudioPeak = 0;
 
 uint64_t gLastTickNs = 0;      // pacing
+#ifdef __vita__
+// Vita timing instrumentation (vita-perf): per-frame costs
+// accumulated and written once a second to perf.log.
+struct PerfAcc {
+  uint64_t frames = 0;
+  uint64_t gameNs = 0, vblankNs = 0, renderNs = 0, presentNs = 0,
+           audioNs = 0, waitNs = 0, totalNs = 0, maxTotalNs = 0;
+  uint64_t lastEndNs = 0, windowStartNs = 0;
+  int minQueued = 1 << 30;
+  int underruns = 0;
+} gPerf;
+uint64_t gPerfRenderNs = 0;  // set by Present()
+uint64_t gPerfUploadNs = 0;
+#endif
 uint8_t gPadBits[2] = {0, 0};  // raw pad bytes (PadReadRaw layout)
 bool gWindowOn = false;        // HUD window plane visible
 
@@ -358,7 +380,8 @@ void PaintWideMargins(const EnemyWorld& w, int shift, int mapPx) {
   // sprite list cleared supplies the backdrop, so a
   // character standing on the edge is not copied into
   // the side band.
-  std::vector<uint8_t> backdrop;
+  static std::vector<uint8_t> backdrop;  // reused: no per-frame malloc
+  backdrop.clear();
   if (w.levnum != 14) {
     gFx.ClearSprites();
     gFx.Render();
@@ -403,13 +426,15 @@ void RenderPresented(const EnemyWorld& w) {
   }
   const int pw = gFx.PlaneWidthCells();
   const int ph = gFx.PlaneHeightCells();
-  std::vector<uint16_t> saved(static_cast<size_t>(pw) * ph);
+  static std::vector<uint16_t> saved;  // reused: no per-frame malloc
+  saved.resize(static_cast<size_t>(pw) * ph);
   for (int y = 0; y < ph; ++y)
     for (int x = 0; x < pw; ++x)
       saved[static_cast<size_t>(y) * pw + x] = gFx.GetCell(Plane::B, x, y);
     gFx.FillPlane(Plane::B, openstallone::kEmptyName);
     gFx.Render();
-    std::vector<uint8_t> noSnow(gFx.FrameData(), gFx.FrameData() + bytes);
+    static std::vector<uint8_t> noSnow;
+    noSnow.assign(gFx.FrameData(), gFx.FrameData() + bytes);
   for (int y = 0; y < ph; ++y)
     for (int x = 0; x < pw; ++x)
       gFx.SetCell(Plane::B, x, y, saved[static_cast<size_t>(y) * pw + x]);
@@ -448,10 +473,12 @@ void Present() {
         SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
                                          classic ? 192 : 224,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
+#ifndef __vita__
         if (!gWorldPtr->fullscreenOpt) {
           SDL_SetWindowSize(gWindow, want * 3,
                             classic ? want * 3 * 3 / 4 : 224 * 3);
         }
+#endif
       }
     }
   }
@@ -605,8 +632,15 @@ void Present() {
     }
   };
   uploadSprites();
+#ifdef __vita__
+  const uint64_t renderStart = SDL_GetTicksNS();
+#endif
   RenderPresented(w);
   PaintWideMargins(w, wideShift, wideMapPx);
+#ifdef __vita__
+  const uint64_t uploadStart = SDL_GetTicksNS();
+  gPerfRenderNs = uploadStart - renderStart;
+#endif
   if (gHeadless) return;
   const int width = gFx.DisplayWidth();
   const uint8_t* frame = gPresented.data();
@@ -615,14 +649,16 @@ void Present() {
   // after a respawn, the same flash his knocked-out enemies
   // show before they come back (Tyler, 2026-11-29). Render
   // the true phase: flash, then immediately back alive.
-#ifdef __vita__
-  VitaPresentFrame(frame, width, 224);
-  return;
-#endif
+  // Vita included: one 400x224 (or 256x224) upload to the
+  // streaming texture, scaled to 960x544 on the GPU by the
+  // native VITA gxm renderer.
   SDL_UpdateTexture(gTexture, nullptr, frame, width * 4);
   SDL_RenderClear(gSdlRenderer);
   SDL_RenderTexture(gSdlRenderer, gTexture, nullptr, nullptr);
   SDL_RenderPresent(gSdlRenderer);
+#ifdef __vita__
+  gPerfUploadNs = SDL_GetTicksNS() - uploadStart;
+#endif
 }
 
 bool WriteBmp(const char* path, const uint8_t* rgba, int width,
@@ -985,12 +1021,14 @@ void PollInput() {
       if (gWorldPtr) gWorldPtr->fullscreenOpt = !gWorldPtr->fullscreenOpt;
     }
   }
+#ifndef __vita__  // the Vita window is always fullscreen
   if (gWindow && gWorldPtr) {
     const bool fs =
         (SDL_GetWindowFlags(gWindow) & SDL_WINDOW_FULLSCREEN) != 0;
     if (fs != gWorldPtr->fullscreenOpt)
       SDL_SetWindowFullscreen(gWindow, gWorldPtr->fullscreenOpt);
   }
+#endif
 #ifdef __vita__
   gPadBits[0] = VitaPadBits();
   gPadBits[1] = 0;
@@ -1021,6 +1059,11 @@ void PumpFrame() {
                  static_cast<unsigned long long>(gPumpFrames),
                  gWorldPtr->levnum, gWorldPtr->nmiPhase, gWorldPtr->fluffFlag,
                  gWorldPtr->fadedFlg, gWorldPtr->pfader);
+#ifdef __vita__
+  const uint64_t pumpStart = SDL_GetTicksNS();
+  if (gPerf.lastEndNs != 0) gPerf.gameNs += pumpStart - gPerf.lastEndNs;
+  if (gPerf.windowStartNs == 0) gPerf.windowStartNs = pumpStart;
+#endif
   PollInput();
   // The vblank service tick (v_blank): pad reads with
   // debounce, the GEMS sfx/music dispatch, the sprite DMA
@@ -1031,7 +1074,16 @@ void PumpFrame() {
   // pad press and sprite tiles never reach the renderer.
   if (gWorldPtr) os::VBlankService(*gWorldPtr);
   SaveSettingsIfChanged();
+#ifdef __vita__
+  const uint64_t presentStart = SDL_GetTicksNS();
+  gPerf.vblankNs += presentStart - pumpStart;
+#endif
   Present();
+#ifdef __vita__
+  const uint64_t audioStart = SDL_GetTicksNS();
+  gPerf.renderNs += gPerfRenderNs;
+  gPerf.presentNs += gPerfUploadNs;
+#endif
   if (gCaptureEvery > 0 && (gPumpFrames % gCaptureEvery) == 0) {
     char path[512];
     std::snprintf(path, sizeof(path), "%s/frame_%06llu.bmp",
@@ -1055,7 +1107,17 @@ void PumpFrame() {
     const bool soundOnTop = !gWorldPtr || gWorldPtr->soundOn;
     if (!gHeadless && AudioDeviceLive() && soundOnTop) {
       const int queued = AudioQueuedFrames();
-      if (queued < 2667) frames += 2667 - std::max(queued, 0);
+#ifdef __vita__
+      // ~75 ms: SDL's Vita device pulls 1024 frames at 48 kHz
+      // (~1136 native frames) per period, so 50 ms left too
+      // little margin for one slow frame.
+      constexpr int kQueueTarget = 4000;
+      if (queued < gPerf.minQueued) gPerf.minQueued = queued;
+      if (queued == 0 && gPumpFrames > 120) ++gPerf.underruns;
+#else
+      constexpr int kQueueTarget = 2667;
+#endif
+      if (queued < kQueueTarget) frames += kQueueTarget - std::max(queued, 0);
     }
     // Retry a failed (re)open once a second: a transient
     // device failure must not silence the session. (SDL
@@ -1225,6 +1287,56 @@ void PumpFrame() {
   }
   ++gPumpFrames;
   if (gHeadless) return;
+#ifdef __vita__
+  const uint64_t waitStart = SDL_GetTicksNS();
+  gPerf.audioNs += waitStart - audioStart;
+  // With vsync on, SDL_RenderPresent already waited for the
+  // vblank (59.94 Hz). The deadline sleep below would then
+  // stack on top of it: it releases just after a vblank and
+  // the next present waits a whole extra one, halving the
+  // frame rate. So the Vita paces on vsync alone, and only
+  // falls back to the deadline when vsync is unavailable.
+  static int vsyncOn = -1;
+  if (vsyncOn < 0) {
+    int v = 0;
+    vsyncOn = (gSdlRenderer && SDL_GetRenderVSync(gSdlRenderer, &v) && v != 0)
+                  ? 1 : 0;
+  }
+  if (vsyncOn == 1) {
+    const uint64_t end = SDL_GetTicksNS();
+    const uint64_t total = end - pumpStart;
+    gPerf.totalNs += total;
+    if (total > gPerf.maxTotalNs) gPerf.maxTotalNs = total;
+    ++gPerf.frames;
+    gPerf.lastEndNs = end;
+    if (end - gPerf.windowStartNs >= 1000000000ull) {
+      const double n = static_cast<double>(gPerf.frames ? gPerf.frames : 1);
+      const double secs = (end - gPerf.windowStartNs) / 1e9;
+      char line[320];
+      std::snprintf(line, sizeof(line),
+                    "t=%llus fps=%.1f ms/frame: game=%.2f vblank=%.2f "
+                    "blast16=%.2f upload+present=%.2f audio=%.2f "
+                    "pump=%.2f max=%.2f | audio queued min=%d underruns=%d "
+                    "fluff=%d lev=%d wide=%d",
+                    static_cast<unsigned long long>(end / 1000000000ull),
+                    gPerf.frames / secs, gPerf.gameNs / n / 1e6,
+                    gPerf.vblankNs / n / 1e6, gPerf.renderNs / n / 1e6,
+                    gPerf.presentNs / n / 1e6, gPerf.audioNs / n / 1e6,
+                    gPerf.totalNs / n / 1e6, gPerf.maxTotalNs / 1e6,
+                    gPerf.minQueued == (1 << 30) ? -1 : gPerf.minQueued,
+                    gPerf.underruns,
+                    gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1,
+                    gWorldPtr ? static_cast<int>(gWorldPtr->levnum) : -1,
+                    gFx.DisplayWidth() > 256 ? 1 : 0);
+      VitaPerfLog(line);
+      const uint64_t keepLast = gPerf.lastEndNs;
+      gPerf = PerfAcc{};
+      gPerf.lastEndNs = keepLast;
+      gPerf.windowStartNs = end;
+    }
+    return;
+  }
+#endif
   // Pace to ~60 Hz (the game's own waits call this too; a
   // simple deadline keeps the whole shell on one clock).
   const uint64_t now = SDL_GetTicksNS();
@@ -2045,6 +2157,7 @@ void InitAudio(openstallone::audio::YmCore ymCore) {
 
 int main(int argc, char** argv) {
 #ifdef __vita__
+  VitaBoostClocks();
   std::string romPath = "ux0:data/openstallone/Cliffhanger (USA).md";
 #else
   std::string romPath = "Cliffhanger (USA).md";
@@ -2136,15 +2249,54 @@ int main(int argc, char** argv) {
 
   if (!gHeadless) {
 #ifdef __vita__
-    if (!SDL_Init(SDL_INIT_AUDIO)) {
-      std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+    // Native Sony renderer only (Vita Tower policy): force
+    // the "VITA gxm" driver before any window exists, no
+    // OpenGL window flag, no vitaGL, no runtime shaders.
+    SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "VITA gxm",
+                            SDL_HINT_OVERRIDE);
+    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+      char line[256];
+      std::snprintf(line, sizeof(line), "SDL_Init failed: %s",
+                    SDL_GetError());
+      VitaBootLog(line);
       return 1;
     }
-    VitaBootLog("boot: ROM ok, SDL audio ok");
-    if (!VitaPresentInit()) {
-      std::fprintf(stderr, "vita present init failed\n");
+    VitaBootLog("boot: ROM ok, SDL video+audio ok");
+    gWindow = SDL_CreateWindow("OpenStallone", 960, 544,
+                               SDL_WINDOW_FULLSCREEN);
+    if (!gWindow) {
+      char line[256];
+      std::snprintf(line, sizeof(line), "SDL_CreateWindow failed: %s",
+                    SDL_GetError());
+      VitaBootLog(line);
       return 1;
     }
+    gSdlRenderer = VitaCreateNativeRenderer(gWindow);
+    if (!gSdlRenderer) return 1;  // logged + message box shown
+    SDL_SetRenderVSync(gSdlRenderer, 1);
+    {
+      // Same picture shapes as before: classic 256 wide is
+      // 4:3 (725x544), wide 400x224 keeps square pixels
+      // (960x537), both centred.
+      const bool classic = gFx.DisplayWidth() == 256;
+      SDL_SetRenderLogicalPresentation(gSdlRenderer, gFx.DisplayWidth(),
+                                       classic ? 192 : 224,
+                                       SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    }
+    gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
+                                 SDL_TEXTUREACCESS_STREAMING,
+                                 gFx.DisplayWidth(), 224);
+    if (!gTexture) {
+      char line[256];
+      std::snprintf(line, sizeof(line), "SDL_CreateTexture failed: %s",
+                    SDL_GetError());
+      VitaBootLog(line);
+      return 1;
+    }
+    SDL_SetTextureScaleMode(gTexture, SDL_SCALEMODE_NEAREST);
+    sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+    VitaBootLog("boot: VITA gxm renderer ready 960x544");
     LoadControls();
 #else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
