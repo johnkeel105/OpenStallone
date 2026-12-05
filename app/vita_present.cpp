@@ -110,14 +110,22 @@ bool VitaPresentInit() {
   // Scale into cached RAM, then let the GXM transfer
   // engine copy to the CDRAM display buffer: CPU writes
   // straight into CDRAM crawl.
-  gStage = static_cast<uint32_t*>(
-      std::malloc(kDispW * kDispH * 4));
-  if (!gStage) {
-    VitaBootLog("stage alloc failed");
-    return false;
+  {
+    // GXM-mapped memory must be page aligned; a malloc
+    // block is not, and the transfer engine faults on it.
+    const SceUID stageUid = sceKernelAllocMemBlock(
+        "stage", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW,
+        (kDispW * kDispH * 4 + 0xFFF) & ~0xFFFu, nullptr);
+    if (stageUid < 0) {
+      VitaBootLog("stage alloc failed");
+      return false;
+    }
+    void* stageMem = nullptr;
+    sceKernelGetMemBlockBase(stageUid, &stageMem);
+    gStage = static_cast<uint32_t*>(stageMem);
+    sceGxmMapMemory(gStage, kDispW * kDispH * 4,
+                    SCE_GXM_MEMORY_ATTRIB_RW);
   }
-  sceGxmMapMemory(gStage, kDispW * kDispH * 4,
-                  SCE_GXM_MEMORY_ATTRIB_RW);
   VitaBootLog("gxm present ready 960x544");
   return true;
 }
