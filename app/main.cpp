@@ -343,17 +343,24 @@ void Present() {
                          ? daybreak::render::blast16::kWideWidth
                          : 256;
     if (gFx.DisplayWidth() != want) {
-      gFx.SetDisplayWidth(want);
-      SDL_DestroyTexture(gTexture);
-      gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
-                                   SDL_TEXTUREACCESS_STREAMING, want, 224);
-      SDL_SetTextureScaleMode(gTexture, SDL_SCALEMODE_NEAREST);
-      const bool classic = want == 256;
-      SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
-                                       classic ? 192 : 224,
-                                       SDL_LOGICAL_PRESENTATION_LETTERBOX);
-      SDL_SetWindowSize(gWindow, want * 3,
-                        classic ? want * 3 * 3 / 4 : 224 * 3);
+      // Create the replacement texture first; only swap
+      // on success so a failed create can never leave a
+      // null texture for SDL_UpdateTexture.
+      SDL_Texture* next = SDL_CreateTexture(
+          gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
+          SDL_TEXTUREACCESS_STREAMING, want, 224);
+      if (next != nullptr) {
+        SDL_SetTextureScaleMode(next, SDL_SCALEMODE_NEAREST);
+        SDL_DestroyTexture(gTexture);
+        gTexture = next;
+        gFx.SetDisplayWidth(want);
+        const bool classic = want == 256;
+        SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
+                                         classic ? 192 : 224,
+                                         SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        SDL_SetWindowSize(gWindow, want * 3,
+                          classic ? want * 3 * 3 / 4 : 224 * 3);
+      }
     }
   }
   // Palettes: pal1 is the live CRAM buffer blitted each vblank.
