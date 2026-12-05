@@ -37,6 +37,9 @@
 #ifdef __vita__
 #include "vita_present.h"
 #include <psp2/ctrl.h>
+#include <psp2/kernel/cpu.h>
+#include <psp2/kernel/threadmgr.h>
+#include <atomic>
 #endif
 
 #include <algorithm>
@@ -707,6 +710,159 @@ void ReopenAudioStream() {
   AudioLog("stream rebuild ok");
 }
 
+
+#ifdef __vita__
+// ------------------------------------------------------------------
+// Vita audio worker (vita-perf 8, 2026-12-05). The whole GEMS
+// player -- the Z80 running the ROM's sound driver, the ymfm
+// YM2612 and the PSG, unchanged -- runs on its own thread
+// pinned to CPU core 1, so its ~60% of a core no longer sits
+// in the main loop. The game thread only queues the 68k-side
+// driver commands (start/stop song, pause/resume, stop all)
+// into a lock-free single-producer ring; the worker drains
+// the ring before each 256-sample chunk, writes the commands
+// into the driver FIFO exactly as before, renders, and feeds
+// the SDL stream, keeping ~45 ms queued. Music tempo stays
+// sample-driven (the driver's 59.94 Hz heartbeat is raised
+// from the sample count), so the sound itself is identical;
+// only when a command lands moves, by at most one chunk
+// (~5 ms) relative to the old frame-slice placement.
+// ------------------------------------------------------------------
+enum class SoundOp : uint8_t {
+  StartSong, StartMusic, StopSong, PauseAll, ResumeAll, StopAll
+};
+struct SoundCmd {
+  SoundOp op;
+  int16_t arg;
+};
+struct AudioWorker {
+  static constexpr uint32_t kRing = 256;  // power of two
+  static constexpr int kChunk = 256;      // native frames per render
+  static constexpr int kTarget = 2400;    // ~45 ms queued at 53267 Hz
+  SoundCmd ring[kRing];
+  std::atomic<uint32_t> head{0};  // written by the game thread
+  std::atomic<uint32_t> tail{0};  // written by the worker
+  std::atomic<bool> running{false};
+  std::atomic<bool> soundOn{true};
+  // Stats, read once a second by the perf log.
+  std::atomic<uint64_t> busyNs{0};
+  std::atomic<uint64_t> frames{0};
+  std::atomic<int> minQueued{1 << 30};
+  std::atomic<int> underruns{0};
+  std::atomic<int> cpu{-1};
+  std::atomic<int> putFailures{0};
+  std::atomic<int> ringFull{0};
+  SceUID thread = -1;
+} gAudioWorker;
+
+bool AudioWorkerActive() {
+  return gAudioWorker.running.load(std::memory_order_acquire);
+}
+
+// Game thread: queue one driver command. A full ring (256
+// pending commands, never seen in practice) waits briefly
+// rather than drop a music change.
+void QueueSoundCmd(SoundOp op, int arg) {
+  AudioWorker& w = gAudioWorker;
+  const uint32_t h = w.head.load(std::memory_order_relaxed);
+  for (int spins = 0;
+       h - w.tail.load(std::memory_order_acquire) >= AudioWorker::kRing;
+       ++spins) {
+    if (spins == 0) w.ringFull.fetch_add(1, std::memory_order_relaxed);
+    if (spins > 200) return;  // worker gone: drop
+    sceKernelDelayThread(500);
+  }
+  w.ring[h & (AudioWorker::kRing - 1)] =
+      SoundCmd{op, static_cast<int16_t>(arg)};
+  w.head.store(h + 1, std::memory_order_release);
+}
+
+void ApplySoundCmd(const SoundCmd& c) {
+  switch (c.op) {
+    case SoundOp::StartSong: gPlayer.StartSong(c.arg); break;
+    case SoundOp::StartMusic: gPlayer.StartMusic(c.arg); break;
+    case SoundOp::StopSong: gPlayer.StopSong(c.arg); break;
+    case SoundOp::PauseAll: gPlayer.PauseAll(); break;
+    case SoundOp::ResumeAll: gPlayer.ResumeAll(); break;
+    case SoundOp::StopAll: gPlayer.StopAll(); break;
+  }
+}
+
+int AudioWorkerMain(SceSize, void*) {
+  AudioWorker& w = gAudioWorker;
+  static int16_t buf[2 * AudioWorker::kChunk];
+  static const int16_t silence[2 * AudioWorker::kChunk] = {};
+  uint64_t chunks = 0;
+  while (w.running.load(std::memory_order_acquire)) {
+    // Commands first, in order, so a command queued before
+    // this chunk's samples is in the FIFO when they render.
+    uint32_t t = w.tail.load(std::memory_order_relaxed);
+    const uint32_t h = w.head.load(std::memory_order_acquire);
+    while (t != h) {
+      ApplySoundCmd(w.ring[t & (AudioWorker::kRing - 1)]);
+      ++t;
+    }
+    w.tail.store(t, std::memory_order_release);
+
+    const int queued = SDL_GetAudioStreamQueued(gAudioStream) / 4;
+    if (queued >= AudioWorker::kTarget) {
+      sceKernelDelayThread(1000);
+      continue;
+    }
+    if (chunks > 200) {  // past the start-up fill
+      if (queued < w.minQueued.load(std::memory_order_relaxed))
+        w.minQueued.store(queued, std::memory_order_relaxed);
+      if (queued == 0) w.underruns.fetch_add(1, std::memory_order_relaxed);
+    }
+    const uint64_t t0 = SDL_GetTicksNS();
+    gPlayer.Render(buf, AudioWorker::kChunk);
+    // Sound off (Options): the driver keeps advancing exactly
+    // as when on, and silence keeps the device paced.
+    const bool on = w.soundOn.load(std::memory_order_relaxed);
+    if (!SDL_PutAudioStreamData(gAudioStream, on ? buf : silence,
+                                sizeof(buf)))
+      w.putFailures.fetch_add(1, std::memory_order_relaxed);
+    w.busyNs.fetch_add(SDL_GetTicksNS() - t0, std::memory_order_relaxed);
+    w.frames.fetch_add(AudioWorker::kChunk, std::memory_order_relaxed);
+    if ((chunks++ & 255) == 0)
+      w.cpu.store(sceKernelGetCpuId(), std::memory_order_relaxed);
+  }
+  return 0;
+}
+
+void StopAudioWorker() {
+  AudioWorker& w = gAudioWorker;
+  if (!w.running.exchange(false)) return;
+  if (w.thread >= 0) {
+    sceKernelWaitThreadEnd(w.thread, nullptr, nullptr);
+    sceKernelDeleteThread(w.thread);
+    w.thread = -1;
+  }
+}
+
+// Start once the SDL stream exists. Returns false (and the
+// shell keeps the old main-thread path) if the thread
+// cannot be created.
+bool StartAudioWorker() {
+  if (!gAudioStream || !gPlayer.Ready()) return false;
+  AudioWorker& w = gAudioWorker;
+  w.running.store(true, std::memory_order_release);
+  w.thread = sceKernelCreateThread(
+      "os_audio", AudioWorkerMain, 0x10000100 - 8,  // a little above the default user priority
+      256 * 1024, 0, SCE_KERNEL_CPU_MASK_USER_1, nullptr);
+  if (w.thread < 0 || sceKernelStartThread(w.thread, 0, nullptr) < 0) {
+    w.running.store(false, std::memory_order_release);
+    char line[96];
+    std::snprintf(line, sizeof(line), "audio worker start FAILED 0x%08x",
+                  static_cast<unsigned>(w.thread));
+    VitaBootLog(line);
+    return false;
+  }
+  VitaBootLog("audio worker started on core 1");
+  return true;
+}
+#endif  // __vita__
+
 // Backend-neutral views of the playback device for the
 // frame pump: whether anything is live, and how many
 // frames sit queued on it.
@@ -1096,6 +1252,14 @@ void PumpFrame() {
   // 60 fps, fractionally accumulated). Headless runs render
   // and discard, so the sound driver's state advances exactly
   // as it does windowed.
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    // The worker on core 1 renders and feeds the device;
+    // the main thread only passes on the sound toggle.
+    gAudioWorker.soundOn.store(!gWorldPtr || gWorldPtr->soundOn,
+                               std::memory_order_relaxed);
+  } else
+#endif
   {
     gAudioAcc += openstallone::audio::YM2612::kNativeRate;
     int frames = gAudioAcc / 60;
@@ -1312,19 +1476,39 @@ void PumpFrame() {
     if (end - gPerf.windowStartNs >= 1000000000ull) {
       const double n = static_cast<double>(gPerf.frames ? gPerf.frames : 1);
       const double secs = (end - gPerf.windowStartNs) / 1e9;
-      char line[320];
+      // Audio worker (core 1): busy time per 1/60 s of audio
+      // rendered and share of the core, since the last line.
+      const bool awActive = AudioWorkerActive();
+      const uint64_t awBusy = gAudioWorker.busyNs.exchange(0);
+      const uint64_t awFrames = gAudioWorker.frames.exchange(0);
+      const int awMinQ = gAudioWorker.minQueued.exchange(1 << 30);
+      const int awUnder = gAudioWorker.underruns.exchange(0);
+      const int awPutFail = gAudioWorker.putFailures.exchange(0);
+      const int awRingFull = gAudioWorker.ringFull.exchange(0);
+      const int awCore = awActive ? gAudioWorker.cpu.load() : -1;
+      const double awMsPer60th =
+          awFrames ? (awBusy / 1e6) / (awFrames / (53267.0 / 60.0)) : 0.0;
+      const double awLoad = awBusy / 1e7 / secs;  // percent of one core
+      char line[480];
       std::snprintf(line, sizeof(line),
                     "t=%llus fps=%.1f ms/frame: game=%.2f vblank=%.2f "
                     "blast16=%.2f upload+present=%.2f audio=%.2f "
                     "pump=%.2f max=%.2f | audio queued min=%d underruns=%d "
+                    "| audthread core=%d ms/60th=%.2f load=%.0f%% "
+                    "rendered=%llu putfail=%d ringfull=%d "
                     "fluff=%d lev=%d wide=%d",
                     static_cast<unsigned long long>(end / 1000000000ull),
                     gPerf.frames / secs, gPerf.gameNs / n / 1e6,
                     gPerf.vblankNs / n / 1e6, gPerf.renderNs / n / 1e6,
                     gPerf.presentNs / n / 1e6, gPerf.audioNs / n / 1e6,
                     gPerf.totalNs / n / 1e6, gPerf.maxTotalNs / 1e6,
-                    gPerf.minQueued == (1 << 30) ? -1 : gPerf.minQueued,
-                    gPerf.underruns,
+                    awActive ? (awMinQ == (1 << 30) ? -1 : awMinQ)
+                             : (gPerf.minQueued == (1 << 30) ? -1
+                                                             : gPerf.minQueued),
+                    awActive ? awUnder : gPerf.underruns,
+                    awCore, awMsPer60th, awLoad,
+                    static_cast<unsigned long long>(awFrames), awPutFail,
+                    awRingFull,
                     gWorldPtr ? static_cast<int>(gWorldPtr->fluffFlag) : -1,
                     gWorldPtr ? static_cast<int>(gWorldPtr->levnum) : -1,
                     gFx.DisplayWidth() > 256 ? 1 : 0);
@@ -1528,24 +1712,48 @@ void PlaySfx(int id) {
   char line[48];
   std::snprintf(line, sizeof(line), "sfx start %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StartSong, id);
+    return;
+  }
+#endif
   gPlayer.StartSong(id);
 }
 void PlayMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music start %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StartMusic, id);
+    return;
+  }
+#endif
   gPlayer.StartMusic(id);
 }
 void StopSfx(int id) {
   char line[48];
   std::snprintf(line, sizeof(line), "sfx stop %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StopSong, id);
+    return;
+  }
+#endif
   gPlayer.StopSong(id);
 }
 void StopMusic(int id) {
   char line[64];
   std::snprintf(line, sizeof(line), "music stop %d", id);
   AudioLog(line);
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StopSong, id);
+    return;
+  }
+#endif
   gPlayer.StopSong(id);
 }
 void GemsStopAll(EnemyWorld& w) {
@@ -1556,14 +1764,32 @@ void GemsStopAll(EnemyWorld& w) {
   // for the same song (fluff 1 re-requesting fluff_m after
   // its stop-all) compares equal and never restarts.
   w.lastMusic = -1;
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::StopAll, 0);
+    return;
+  }
+#endif
   gPlayer.StopAll();
 }
 void GemsPauseAll(EnemyWorld&) {
   AudioLog("music pause all");
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::PauseAll, 0);
+    return;
+  }
+#endif
   gPlayer.PauseAll();
 }
 void GemsResumeAll(EnemyWorld&) {
   AudioLog("music resume all");
+#ifdef __vita__
+  if (AudioWorkerActive()) {
+    QueueSoundCmd(SoundOp::ResumeAll, 0);
+    return;
+  }
+#endif
   gPlayer.ResumeAll();
 }
 
@@ -2386,6 +2612,13 @@ int main(int argc, char** argv) {
 #endif
         SDL_ResumeAudioStreamDevice(gAudioStream);
         AudioLog("audio backend sdl");
+#ifdef __vita__
+        // Main/game thread on core 0, sound emulation on
+        // core 1 (SDL's own device thread stays unpinned).
+        sceKernelChangeThreadCpuAffinityMask(sceKernelGetThreadId(),
+                                             SCE_KERNEL_CPU_MASK_USER_0);
+        StartAudioWorker();
+#endif
       } else {
         char line[192];
         std::snprintf(line, sizeof(line), "audio out unavailable: %s",
@@ -2455,6 +2688,9 @@ int main(int argc, char** argv) {
     }
   }
   if (!gHeadless) {
+#ifdef __vita__
+    StopAudioWorker();  // before the stream it feeds goes away
+#endif
     SDL_DestroyTexture(gTexture);
     SDL_DestroyRenderer(gSdlRenderer);
     SDL_DestroyWindow(gWindow);

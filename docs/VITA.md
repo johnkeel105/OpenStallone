@@ -95,3 +95,37 @@ Vita3K note: SDL3's audio thread faults in Vita3K (heap
 errors on the audio thread) even in an audio-only test with
 no resampling, so emulator runs of any SDL3-audio build stop
 there; hardware is the real test.
+
+## vita-perf 8 (2026-12-05): sound on its own core
+
+Test 7's perf.log: the main thread spent 12-24 ms of every
+frame rendering sound (about 11.5 us per output sample,
+~60% of a 444 MHz core), so fps sat at 50 in menus and 28-44
+in game. The emulation is unchanged: ymfm YM2612 (BSD-3,
+not a cycle-accurate core), the project's clean-room Z80
+running the ROM's GEMS driver, and the clean-room PSG.
+
+- The whole GemsPlayer runs on a dedicated thread pinned to
+  core 1 (`os_audio`); the game thread is pinned to core 0.
+  Game-side driver commands (start/stop song, pause/resume,
+  stop all) go through a lock-free single-producer ring and
+  are written into the driver FIFO by the worker before
+  each 256-sample chunk. The worker keeps ~45 ms queued on
+  the SDL stream. Tempo is sample-driven, so the sound is
+  identical; a command lands at most one chunk (~5 ms)
+  away from where the old per-frame slice put it.
+- Z80 fast RAM window: opcode/data/stack traffic below
+  0x4000 skips the std::function hooks. Bit-identical
+  output (same hash on a synthetic driver), ~10% less
+  audio CPU on the host.
+- perf.log adds `audthread core=, ms/60th=, load=` (time
+  the worker spends per 1/60 s of audio, and % of its core),
+  `rendered=`, `putfail=`, `ringfull=`; the queue min and
+  underruns come from the worker.
+- The segment-padding array is now `used` with external
+  linkage; at -O3 it was being discarded and vita-elf-create
+  crashed once new imports were added.
+
+No faster/less accurate YM core was added. If the worker
+still cannot keep up (load near 100%, underruns climbing),
+an optional off-by-default fallback is the next step.

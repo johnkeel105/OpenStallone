@@ -20,7 +20,10 @@
 // end of the text segment; without this padding the data
 // segment starts too close and conversion fails. Keep a
 // few KiB of rodata in the text segment.
-[[maybe_unused]] const char kOpenStalloneSegmentPadding[4096] = {1};
+// `used` + external linkage: at -O3 an unreferenced const
+// array is otherwise discarded and the padding disappears.
+extern const char kOpenStalloneSegmentPadding[4096];
+__attribute__((used)) const char kOpenStalloneSegmentPadding[4096] = {1};
 
 namespace {
 constexpr const char* kDataDir = "ux0:data/openstallone";

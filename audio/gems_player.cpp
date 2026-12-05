@@ -51,6 +51,10 @@ bool GemsPlayer::LoadDriver() {
 
   z80_.read = [this](uint16_t a) { return ReadMem(a); };
   z80_.write = [this](uint16_t a, uint8_t v) { WriteMem(a, v); };
+  // Z80 RAM (0x0000-0x3FFF, 8 KB mirrored) direct, exactly as
+  // ReadMem/WriteMem map it: driver code, stack and FIFO
+  // traffic skip the std::function hooks.
+  z80_.SetFastWindow(ram_, 0x4000, 0x1FFF);
   z80_.onIrqAccept = [this] {
     // The YM IRQ pin is not wired to the Z80 (P-18): the
     // driver polls and resets its timer flags itself via

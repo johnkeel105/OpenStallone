@@ -71,6 +71,19 @@ class Z80 {
   // boundary collapse into one NMI, as an edge latch would.
   void PulseNmi();
 
+  // Optional direct-memory window (Vita speed pass): addresses
+  // below `limit` read and write mem[addr & mask] directly
+  // instead of going through the read/write hooks. The owner
+  // must map exactly that range to that memory in its hooks
+  // too, so behaviour is unchanged; it only skips two
+  // std::function calls per access for code and RAM traffic.
+  // limit = 0 (the default) disables the window.
+  void SetFastWindow(uint8_t* mem, uint16_t limit, uint16_t mask) {
+    fastMem_ = mem;
+    fastLimit_ = mem ? limit : 0;
+    fastMask_ = mask;
+  }
+
   // Register access for debugging/tests.
   uint16_t PC() const { return pc_; }
   uint16_t SP() const { return sp_; }
@@ -98,8 +111,20 @@ class Z80 {
   bool inhibit_ = false;       // EI delay: skip IRQ acceptance once
 
   // ---- memory / stack helpers ---------------------------------------
-  uint8_t Rd(uint16_t addr) const { return read(addr); }
-  void Wr(uint16_t addr, uint8_t v) { write(addr, v); }
+  uint8_t* fastMem_ = nullptr;
+  uint16_t fastLimit_ = 0;
+  uint16_t fastMask_ = 0;
+  uint8_t Rd(uint16_t addr) const {
+    if (addr < fastLimit_) return fastMem_[addr & fastMask_];
+    return read(addr);
+  }
+  void Wr(uint16_t addr, uint8_t v) {
+    if (addr < fastLimit_) {
+      fastMem_[addr & fastMask_] = v;
+      return;
+    }
+    write(addr, v);
+  }
   uint16_t Rd16(uint16_t addr) const {
     return static_cast<uint16_t>(Rd(addr) |
                                  (static_cast<uint16_t>(Rd(addr + 1)) << 8));
