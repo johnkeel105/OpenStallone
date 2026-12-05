@@ -1109,7 +1109,12 @@ void Fluff(EnemyWorld& w) {
   LiteFader(w, w.framePal);
   WaitFade(w);
 
-  w.frameScrl = kScrlBBase + 23 * 128 + 64;
+  // Wide mode (Tyler, 2026-12-05): the story text
+  // enters from the widescreen edge, so the write
+  // position starts 9 cells further right (the
+  // centered presentation shifts sampling by 72px).
+  w.frameScrl = static_cast<uint16_t>(kScrlBBase + 23 * 128 + 64 +
+                                      (w.widescreenOpt ? 18 : 0));
 
   for (;;) {  // frame_loop
     WaitFrame(w);
