@@ -745,3 +745,11 @@ show the black left vertical.
 The Windows build also carries an app icon (Gabe's
 panel portrait, Tyler's call): app/openstallone.ico
 wired through app/openstallone.rc under WIN32.
+
+Shadows: Tyler judged the v1.07 Enhanced Shadows
+solid black blobs (both flicker phases drawn
+opaque filled the dither checkerboard). The
+original pixelated native flicker is the default
+again (shadow_blend=0); Enhanced Shadows stays as
+an option, now holding one phase steady instead
+of drawing both.
