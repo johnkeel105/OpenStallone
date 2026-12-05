@@ -826,3 +826,13 @@ level-1 avalanche with the snow wall and its heads
 together and no extra snow chunks in the new right
 strip; a long level's right edge still framing the
 same map pixel as classic.
+
+## Known widescreen issue: chopper climb flipped edge art
+
+On the chopper climb (levnum 13) the wide side margins
+mirror the backdrop, and the flipped art reads poorly
+(Tyler, 2026-12-05, vita test 14). Fixing it properly
+means rebuilding that edge art or blacking the margins
+out; noted as a known widescreen bug for now. The
+climb edge, avalanche, and Qualen fixes in test 14 are
+box-verified good.
