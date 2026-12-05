@@ -79,11 +79,15 @@ the exe. Add `--wide` for the 400px widescreen mode.
 Set in Options (saved to `openstallone.ini`). **Story is the
 default**, and the logo screens are skipped by default.
 
+The difficulty byte also drives lives and continues, as in
+the original (where the title screen's LIVES line selected
+3, 5 or 7 lives and set continues to 5, 3 or 1):
+
 - **Normal** — the original game, faithful: Gabe has 56
-  health, the original lives/continues, original damage and
+  health, **3 lives and 5 continues**, original damage and
   avalanche pace.
-- **Easy** — Gabe has 112 health and the avalanche runs at
-  3/4 pace.
+- **Easy** — Gabe has 112 health, **5 lives and 3
+  continues**, and the avalanche runs at 3/4 pace.
 - **Story** — the improvement sandbox, built to make the game
   beatable: Gabe has 168 health and **unlimited lives** (the
   panel just reads GABE, no lives counter), bullets do double
