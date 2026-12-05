@@ -2,7 +2,7 @@
 
 Tyler's Cinema Dialog option (2026-12-04): when ON, the
 story-screen dialogue uses the film's spoken lines
-(uncensored) instead of the game's text. OFF (default)
+(uncensored) instead of the game's text. ON by default (Tyler, 2026-12-04); OFF
 keeps the original game text. Film lines are from the
 Cliffhanger (1993) subtitle transcript; segments marked
 "keep" have no film counterpart (narration or

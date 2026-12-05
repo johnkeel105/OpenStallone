@@ -421,7 +421,7 @@ struct EnemyWorld {
   bool fullscreenOpt = false;  // port options page: fullscreen
   bool skipLogosOpt = true;    // port options page: skip boot logos (default on, Tyler 2026-12-04)
   bool shadowBlendOpt = false;  // port options page: steady shadow phase (default off; native pixelated flicker is the default, Tyler 2026-12-04)
-  bool cinemaDialogOpt = false;  // port options page: film dialogue text in story screens (default off = original game text, Tyler 2026-12-04)
+  bool cinemaDialogOpt = true;  // port options page: film dialogue text in story screens (default on, Tyler 2026-12-04)
   bool forceDemo = false;    // port test hook: --demo
                              // (no original counterpart; the
                              // shell silences output when off)
