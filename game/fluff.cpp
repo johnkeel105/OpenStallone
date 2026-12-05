@@ -391,7 +391,10 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
   Printer(w, 14, 9, base(0), diff);
   Printer(w, 16, 9, base(1),
           w.soundOn ? "   SOUND ON         " : "   SOUND OFF        ");
-  Printer(w, 18, 9, base(2), "   MORE             ");
+  Printer(w, 18, 9, base(2),
+          w.widescreenOpt ? "   WIDESCREEN ON    "
+                          : "   WIDESCREEN OFF   ");
+  Printer(w, 20, 9, base(3), "   MORE             ");
 }
 
 void ClearOptionsPage(EnemyWorld& w) {
@@ -512,7 +515,7 @@ TitleExit Intro(EnemyWorld& w) {
 
     if ((w.dJoy1 & (1 << kJoyStart)) != 0) {  // .start
       if (inOptions) {
-        if (optPage == 0 && optSelect == 2) {  // MORE
+        if (optPage == 0 && optSelect == 3) {  // MORE
           optPage = 1;
           optSelect = 0;
           w.demoTimeout = 10 * kHz5060;
@@ -586,7 +589,7 @@ TitleExit Intro(EnemyWorld& w) {
         w.demoTimeout = 10 * kHz5060;
         continue;
       }
-      const int optMax = optPage == 1 ? 4 : 2;
+      const int optMax = optPage == 1 ? 4 : 3;
       if ((w.dJoy1 & (1 << kJoyUp)) != 0) {
         optSelect = optSelect == 0 ? optMax : optSelect - 1;
         w.demoTimeout = 10 * kHz5060;
@@ -615,6 +618,12 @@ TitleExit Intro(EnemyWorld& w) {
       if (optPage == 0 && optSelect == 1 &&
           (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
         w.soundOn = !w.soundOn;
+        w.demoTimeout = 10 * kHz5060;
+        continue;
+      }
+      if (optPage == 0 && optSelect == 2 &&
+          (w.dJoy1 & ((1 << kJoyLeft) | (1 << kJoyRight))) != 0) {
+        w.widescreenOpt = !w.widescreenOpt;
         w.demoTimeout = 10 * kHz5060;
         continue;
       }

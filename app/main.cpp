@@ -336,6 +336,26 @@ std::vector<uint8_t> RomUnpack(uint32_t addr, size_t cap = 0x40000) {
 EnemyWorld* gWorldPtr = nullptr;  // owned by main()
 
 void Present() {
+  // Widescreen toggle (Tyler, 2026-12-04): switch the
+  // display width live, keeping VRAM and game state.
+  if (!gHeadless && gWorldPtr != nullptr && gTexture != nullptr) {
+    const int want = gWorldPtr->widescreenOpt
+                         ? daybreak::render::blast16::kWideWidth
+                         : 256;
+    if (gFx.DisplayWidth() != want) {
+      gFx.SetDisplayWidth(want);
+      SDL_DestroyTexture(gTexture);
+      gTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
+                                   SDL_TEXTUREACCESS_STREAMING, want, 224);
+      SDL_SetTextureScaleMode(gTexture, SDL_SCALEMODE_NEAREST);
+      const bool classic = want == 256;
+      SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
+                                       classic ? 192 : 224,
+                                       SDL_LOGICAL_PRESENTATION_LETTERBOX);
+      SDL_SetWindowSize(gWindow, want * 3,
+                        classic ? want * 3 * 3 / 4 : 224 * 3);
+    }
+  }
   // Palettes: pal1 is the live CRAM buffer blitted each vblank.
   // fade_routs writes the scaled fade palette into it on
   // every step (see FadeRouts), and the game writes it
@@ -604,6 +624,7 @@ struct SavedOptions {
   int skipLogos = -1;
   int shadowBlend = -1;
   int cinemaDialog = -1;
+  int widescreen = -1;
 };
 SavedOptions gSavedOptions;
 
@@ -620,6 +641,7 @@ void SaveSettings() {
     std::fprintf(f, "skip_logos=%d\n", w.skipLogosOpt ? 1 : 0);
     std::fprintf(f, "shadow_blend=%d\n", w.shadowBlendOpt ? 1 : 0);
     std::fprintf(f, "cinema_dialog=%d\n", w.cinemaDialogOpt ? 1 : 0);
+    std::fprintf(f, "widescreen=%d\n", w.widescreenOpt ? 1 : 0);
     std::fprintf(f, "\n[controls]\n");
     auto writeKeys = [&](const char* name,
                          const std::vector<SDL_Scancode>& keys) {
@@ -646,7 +668,7 @@ void SaveSettings() {
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
                    w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0,
-                   w.shadowBlendOpt ? 1 : 0, w.cinemaDialogOpt ? 1 : 0};
+                   w.shadowBlendOpt ? 1 : 0, w.cinemaDialogOpt ? 1 : 0, w.widescreenOpt ? 1 : 0};
 }
 
 void LoadSettings() {
@@ -690,10 +712,12 @@ void LoadSettings() {
       w.shadowBlendOpt = value != 0;
     else if (name == "cinema_dialog")
       w.cinemaDialogOpt = value != 0;
+    else if (name == "widescreen")
+      w.widescreenOpt = value != 0;
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
                    w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0,
-                   w.shadowBlendOpt ? 1 : 0, w.cinemaDialogOpt ? 1 : 0};
+                   w.shadowBlendOpt ? 1 : 0, w.cinemaDialogOpt ? 1 : 0, w.widescreenOpt ? 1 : 0};
 }
 
 void SaveSettingsIfChanged() {
@@ -704,7 +728,8 @@ void SaveSettingsIfChanged() {
       (w.fullscreenOpt ? 1 : 0) != gSavedOptions.fullscreen ||
       (w.skipLogosOpt ? 1 : 0) != gSavedOptions.skipLogos ||
       (w.shadowBlendOpt ? 1 : 0) != gSavedOptions.shadowBlend ||
-      (w.cinemaDialogOpt ? 1 : 0) != gSavedOptions.cinemaDialog)
+      (w.cinemaDialogOpt ? 1 : 0) != gSavedOptions.cinemaDialog ||
+      (w.widescreenOpt ? 1 : 0) != gSavedOptions.widescreen)
     SaveSettings();
 }
 
@@ -1878,8 +1903,11 @@ int main(int argc, char** argv) {
   // The original runs in the VDP's H32 mode: a 256x224
   // picture (32-cell panel and title art, player screen
   // bounds at 18..232). The wide mode widens the view.
+  if (wide && gWorldPtr != nullptr) gWorldPtr->widescreenOpt = true;
   cfg.displayWidth =
-      wide ? daybreak::render::blast16::kWideWidth : 256;
+      (wide || (gWorldPtr != nullptr && gWorldPtr->widescreenOpt))
+          ? daybreak::render::blast16::kWideWidth
+          : 256;
   cfg.strictSpriteLimits = true;  // H32: 256 sprite px/line
   gFx.Reset(cfg);
 
