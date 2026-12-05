@@ -324,10 +324,34 @@ void DoLegals(EnemyWorld& w) {
 // SOUND line + hex_print_b readout is assembled out of the
 // shipped configuration (sound_test equ 0) and is not ported.
 // ----------------------------------------------------------------
+// Menu rows (Tyler, 2026-12-04): wide mode centers
+// each menu line in the view; classic keeps the
+// original left-aligned block at column 9.
+void MenuPrinter(EnemyWorld& w, int row, uint16_t base,
+                 const char* str) {
+  if (!w.widescreenOpt) {
+    Printer(w, row, 9, base, str);
+    return;
+  }
+  Printer(w, row, 0, static_cast<uint16_t>(kTitOffset + kCp2),
+          "                                ");
+  int len = 0;
+  while (str[len]) ++len;
+  int lo = 0;
+  while (lo < len && str[lo] == ' ') ++lo;
+  int hi = len;
+  while (hi > lo && str[hi - 1] == ' ') --hi;
+  char buf[40];
+  int n = 0;
+  for (int k = lo; k < hi && n < 39; ++k) buf[n++] = str[k];
+  buf[n] = '\0';
+  Printer(w, row, (32 - n) / 2, base, buf);
+}
+
 void PrntStart(EnemyWorld& w) {
   const uint16_t base = static_cast<uint16_t>(
       kTitOffset + (w.titSelect == 0 ? kCp3 : kCp2));
-  Printer(w, 14, 9, base, FluffText(w, kTxtStartGame));
+  MenuPrinter(w, 14, base, FluffText(w, kTxtStartGame));
 }
 
 // ----------------------------------------------------------------
@@ -345,16 +369,21 @@ void PrntStart(EnemyWorld& w) {
 void PrntLevelSelectLine(EnemyWorld& w) {
   const uint16_t base = static_cast<uint16_t>(
       kTitOffset + (w.titSelect == 1 ? kCp3 : kCp2));
-  Printer(w, 16, 9, base, "  LEVEL SELECT");
+  MenuPrinter(w, 16, base, "  LEVEL SELECT");
 }
 
 void PrntOptionsLine(EnemyWorld& w) {
   const uint16_t base = static_cast<uint16_t>(
       kTitOffset + (w.titSelect == 2 ? kCp3 : kCp2));
-  Printer(w, 18, 9, base, "  OPTIONS");
+  MenuPrinter(w, 18, base, "  OPTIONS");
 }
 
 void ClearMenuRow(EnemyWorld& w, int row) {
+  if (w.widescreenOpt) {
+    Printer(w, row, 0, static_cast<uint16_t>(kTitOffset + kCp2),
+            "                                ");
+    return;
+  }
   Printer(w, row, 9, static_cast<uint16_t>(kTitOffset + kCp2),
           "                    ");
 }
@@ -365,19 +394,19 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
                                  (optSelect == row ? kCp3 : kCp2));
   };
   if (optPage == 1) {
-    Printer(w, 14, 9, base(0),
+    MenuPrinter(w, 14, base(0),
             w.fullscreenOpt ? "   FULLSCREEN ON    "
                             : "   FULLSCREEN OFF   ");
-    Printer(w, 16, 9, base(1),
+    MenuPrinter(w, 16, base(1),
             w.skipLogosOpt ? "   LOGOS SKIP       "
                            : "   LOGOS SHOW       ");
-    Printer(w, 18, 9, base(2),
+    MenuPrinter(w, 18, base(2),
             w.shadowBlendOpt ? "ENHANCED SHADOWS ON "
                              : "ENHANCED SHADOWS OFF");
-    Printer(w, 20, 9, base(3),
+    MenuPrinter(w, 20, base(3),
             w.cinemaDialogOpt ? "   CINEMA DIALOG ON "
                               : "   CINEMA DIALOG OFF");
-    Printer(w, 22, 9, base(4), "   BACK             ");
+    MenuPrinter(w, 22, base(4), "   BACK             ");
     return;
   }
   // Padded to the row width: Printer writes only the
@@ -388,13 +417,13 @@ void PrntOptionsPage(EnemyWorld& w, int optSelect, int optPage) {
   const char* diff = w.difficulty == 0   ? "   DIFFICULTY NORMAL"
                      : w.difficulty == 1 ? "   DIFFICULTY EASY  "
                                          : "   DIFFICULTY STORY ";
-  Printer(w, 14, 9, base(0), diff);
-  Printer(w, 16, 9, base(1),
+  MenuPrinter(w, 14, base(0), diff);
+  MenuPrinter(w, 16, base(1),
           w.soundOn ? "   SOUND ON         " : "   SOUND OFF        ");
-  Printer(w, 18, 9, base(2),
+  MenuPrinter(w, 18, base(2),
           w.widescreenOpt ? "   WIDESCREEN ON    "
                           : "   WIDESCREEN OFF   ");
-  Printer(w, 20, 9, base(3), "   MORE             ");
+  MenuPrinter(w, 20, base(3), "   MORE             ");
 }
 
 void ClearOptionsPage(EnemyWorld& w) {
@@ -427,8 +456,8 @@ void PrntLevelSelectPage(EnemyWorld& w, int sel, int mainLevel) {
   buf[p++] = ' ';
   buf[p++] = ' ';
   buf[p] = '\0';
-  Printer(w, 14, 9, base(0), buf);
-  Printer(w, 16, 9, base(1), "   BACK");
+  MenuPrinter(w, 14, base(0), buf);
+  MenuPrinter(w, 16, base(1), "   BACK");
   char name[24];
   name[0] = ' ';
   name[1] = ' ';
@@ -438,7 +467,7 @@ void PrntLevelSelectPage(EnemyWorld& w, int sel, int mainLevel) {
   while (*shortName && q < 19) name[q++] = *shortName++;
   while (q < 19) name[q++] = ' ';  // clear any stale tail
   name[q] = '\0';
-  Printer(w, 18, 9, static_cast<uint16_t>(kTitOffset + kCp2), name);
+  MenuPrinter(w, 18, static_cast<uint16_t>(kTitOffset + kCp2), name);
 }
 
 // ----------------------------------------------------------------

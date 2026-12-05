@@ -104,16 +104,52 @@ void DobbsWide(EnemyWorld& w, FrameScratch& s, int x, int y, int wc,
   }
 }
 
-// Wide mode on maps narrower than the 400px view
-// (Tyler, 2026-12-04): the map is centered instead of
-// showing outside the level. Present applies the same
-// shift to the plane scrolls.
-int NarrowShift(EnemyWorld& w) {
-  if (!w.widescreenOpt || w.mapWideBytes <= 0) return 0;
-  const int mw = (w.mapWideBytes / 2) * 16;
-  return mw < 400 ? (400 - mw) / 2 : 0;
+}  // namespace
+
+// Wide mode view range (Tyler, 2026-12-04): the wide
+// camera never shows more than the original camera
+// could eventually see. When the original scroll
+// range (lftLim..rteLim+256) is narrower than 400px,
+// the classic view is centered in the wide frame
+// instead. Present applies the same shift to the
+// plane scrolls and fills the sides from the edges.
+// The wide view's effective width (Tyler, 2026-12-04):
+// never more than the original camera could eventually
+// see — capped by the level's scroll range and by the
+// next scroll lock ahead (the cave showed map filler
+// past its lock). Present centers any narrower view.
+int WideViewWidth(EnemyWorld& w) {
+  if (!w.widescreenOpt) return 400;
+  int cap = w.rteLim + 256;
+  if (w.lockRight || w.tlockRight) cap = w.mapXP + 256;
+  if (w.trigList != nullptr) {
+    for (int k = 0;; ++k) {
+      const TriggerDef& def = w.trigList[k];
+      if (def.pal == -1 && def.typ == 0xFF) break;
+      if (def.typ != static_cast<int>(ActorType::ScrollLock))
+        continue;
+      if (def.x <= w.mapXP + 304) continue;
+      // No Y test: the lock bounding this section may
+      // sit below the trigger Y window (the cave lock
+      // does), and the nearest lock ahead in x is the
+      // one that bounds the original view here.
+      const int lockCap = def.x - 48;
+      if (lockCap < cap) cap = lockCap;
+    }
+  }
+  int viewW = cap - w.mapXP;
+  if (viewW > 400) viewW = 400;
+  if (viewW < 256) viewW = 256;
+  return viewW;
 }
 
+int NarrowShift(EnemyWorld& w) {
+  if (!w.widescreenOpt) return 0;
+  const int viewW = WideViewWidth(w);
+  return viewW < 400 ? (400 - viewW) / 2 : 0;
+}
+
+namespace {
 void Dobbs(EnemyWorld& w, FrameScratch& s, int wc, int dc) {
   s.obX += NarrowShift(w);
   const int x0 = s.obX, y0 = s.obY;
@@ -242,13 +278,17 @@ void MvRte(EnemyWorld& w) {
   // limit pulls back by the extra view width so the
   // level end frames the same; scroll locks above are
   // untouched, so ambush pauses stay put.
-  int rteLim = w.rteLim - (w.widescreenOpt ? 144 : 0);
-  // The wide camera never shows outside the level
-  // (Tyler, 2026-12-04): cap the scroll so the view's
-  // right edge stays inside the map.
-  if (w.widescreenOpt && w.mapWideBytes > 0) {
-    const int mw = (w.mapWideBytes / 2) * 16;
-    if (mw >= 400 && rteLim > mw - 400) rteLim = mw - 400;
+  int rteLim = w.rteLim;
+  if (w.widescreenOpt) {
+    const int range = (w.rteLim + 256) - w.lftLim;
+    if (range >= 400) {
+      rteLim = w.rteLim - 144;
+      if (w.mapWideBytes > 0) {
+        const int mw = (w.mapWideBytes / 2) * 16;
+        if (mw >= 400 && rteLim > mw - 400) rteLim = mw - 400;
+      }
+    }
+    if (rteLim < w.lftLim) rteLim = w.lftLim;
   }
   if (rteLim > w.mapXP) {
     w.rteFlg = 0xFF;
