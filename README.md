@@ -16,7 +16,7 @@ package, used as reference under its educational-use terms).
 
 ## Download
 
-**[Latest release — v1.09](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.09)**
+**[Latest release — v1.10](https://github.com/johnkeel105/OpenStallone/releases/tag/v1.10)**
 
 Unzip, put your `Cliffhanger (USA).md` next to
 `OpenStallone.exe`, and run. Keep the DLLs from the zip
@@ -62,6 +62,10 @@ the exe. Add `--wide` for the 400px widescreen mode.
   effect events for diagnosis.
 - **Level Select** offers the seven main levels, each starting
   with its correct level intro.
+- **Cinema Dialog** (Options page 2, off by default): turn
+  on the film's spoken lines — uncensored — in the story
+  screens, in place of the game's text. The line-by-line
+  mapping is in `docs/CINEMA-DIALOG.md`.
 - **Options** for difficulty, sound, fullscreen and logos,
   saved to `openstallone.ini`, plus an **Enhanced Shadows**
   option; the original pixelated shadow flicker is the
