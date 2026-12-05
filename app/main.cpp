@@ -453,8 +453,15 @@ void Present() {
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
     // Qualen arena (Tyler, 2026-12-05): the classic
     // view centers in the wide frame, sides black.
-    const int qShift =
-        (w.widescreenOpt && w.rteLim < 144) ? 72 : 0;
+    const int mapPx =
+        w.mapWideBytes > 0 ? (w.mapWideBytes / 2) * 16 : 0;
+    const int qShift = !w.widescreenOpt
+                           ? 0
+                           : w.levnum == 14
+                                 ? 72
+                                 : (mapPx > 0 && mapPx < 400
+                                        ? (400 - mapPx) / 2
+                                        : 0);
     const int hA = -static_cast<int16_t>(w.pixXCopy >> 16) - qShift;
     const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - qShift;
     gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
@@ -480,28 +487,32 @@ void Present() {
       // Mirror in screen space: a side cell at screen
       // x copies the view cell mirrored across the
       // x=72 / x=328 view edges.
+      const int viewL = qShift;
+      const int viewR = qShift + (w.levnum == 14 ? 256 : mapPx);
       auto mirrorSrcPx = [&](int x) {
-        return wrapPx((x < 72 ? 136 - x : 648 - x) + hB);
+        return wrapPx((x < viewL ? 2 * viewL - 8 - x
+                                 : 2 * viewR - 8 - x) +
+                      hB);
       };
       for (int r = 0; r < 32; ++r) {
-        for (int x = 0; x < 72; x += 8) {
+        for (int x = 0; x < viewL; x += 8) {
           const int pxA = wrapPx(x + hA);
-          if (x - (pxA % 8) + 7 < 72)
+          if (x - (pxA % 8) + 7 < viewL)
             gFx.SetCell(Plane::A, pxA / 8, r, 0);
           const int pxB = wrapPx(x + hB);
-          if (x - (pxB % 8) + 7 < 72)
+          if (x - (pxB % 8) + 7 < viewL)
             gFx.SetCell(Plane::B, pxB / 8, r,
                         static_cast<uint16_t>(
                             gFx.GetCell(Plane::B,
                                         mirrorSrcPx(x) / 8, r) ^
                             0x0800));
         }
-        for (int x = 328; x < 400; x += 8) {
+        for (int x = viewR; x < 400; x += 8) {
           const int pxA = wrapPx(x + hA);
-          if (x - (pxA % 8) >= 328)
+          if (x - (pxA % 8) >= viewR)
             gFx.SetCell(Plane::A, pxA / 8, r, 0);
           const int pxB = wrapPx(x + hB);
-          if (x - (pxB % 8) >= 328)
+          if (x - (pxB % 8) >= viewR)
             gFx.SetCell(Plane::B, pxB / 8, r,
                         static_cast<uint16_t>(
                             gFx.GetCell(Plane::B,
