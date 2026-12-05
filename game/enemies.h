@@ -430,8 +430,11 @@ struct EnemyWorld {
   // levels 8/11/13 and the Qualen arena) center the
   // classic view instead of widening gameplay
   // (sweep D4/D6, 2026-12-05).
+  // Tyler, 2026-12-05: climbs get real wide
+  // gameplay; only the Qualen arena centers the
+  // classic view.
   bool WideStream() const {
-    return widescreenOpt && levnum != 14 && rteLim >= 144;
+    return widescreenOpt && levnum != 14;
   }
   // The attract demo replays recorded inputs, so its
   // gameplay windows stay classic while the view

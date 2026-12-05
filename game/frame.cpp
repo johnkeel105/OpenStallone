@@ -110,10 +110,7 @@ void DobbsWide(EnemyWorld& w, FrameScratch& s, int x, int y, int wc,
 // shift to the plane scrolls.
 int NarrowShift(EnemyWorld& w) {
   if (!w.widescreenOpt) return 0;
-  // Short-range levels center the classic view
-  // (sweep D6): sprites and plane scrolls shift
-  // together by the 72px half-difference.
-  if (w.rteLim < 144) return 72;
+  if (w.levnum == 14) return 72;  // Qualen arena centered
   if (w.mapWideBytes <= 0) return 0;
   const int mw = (w.mapWideBytes / 2) * 16;
   return mw < 400 ? (400 - mw) / 2 : 0;
@@ -248,6 +245,12 @@ void MvRte(EnemyWorld& w) {
   // level end frames the same; scroll locks above are
   // untouched, so ambush pauses stay put.
   int rteLim = w.rteLim - (w.WideStream() ? 144 : 0);
+  if (w.WideStream() && w.rteLim < 144 && w.mapWideBytes > 0) {
+    // Short-range levels: scroll to the map's own
+    // wide limit so the whole map is reachable.
+    const int mw = (w.mapWideBytes / 2) * 16;
+    rteLim = mw >= 400 ? mw - 400 : 0;
+  }
   if (rteLim < 0) rteLim = 0;
   // The wide camera never shows outside the level
   // (Tyler, 2026-12-04): cap the scroll so the view's
