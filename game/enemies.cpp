@@ -1775,15 +1775,20 @@ bool KfuMrte(EnemyWorld& w, int i, int d7, int bound) {
 }
 }  // namespace
 bool KfuXmoveF(EnemyWorld& w, int i, int d7) {
-  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMrte(w, i, d7, 0x198)
+  // Wide mode (sweep D3, 2026-12-05): the non-A movers
+  // get the same +144 right bound as the A variants.
+  const int rBound = w.WideGameplay() ? 0x198 + 144 : 0x198;
+  return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMrte(w, i, d7, rBound)
                                             : KfuMlft(w, i, d7, 0x52);
 }
 bool KfuXmove(EnemyWorld& w, int i, int d7) {
+  const int rBound = w.WideGameplay() ? 0x198 + 144 : 0x198;
   return HiBit(w.ob.stat[i], obstat::XFlip) ? KfuMlft(w, i, d7, 0x52)
-                                            : KfuMrte(w, i, d7, 0x198);
+                                            : KfuMrte(w, i, d7, rBound);
 }
 bool KfuMove2(EnemyWorld& w, int i, int d7) {
-  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, 0x198)
+  const int rBound = w.WideGameplay() ? 0x198 + 144 : 0x198;
+  return LoBit(w.ob.stat[i], obstat_a::XHit) ? KfuMrte(w, i, d7, rBound)
                                              : KfuMlft(w, i, d7, 0x52);
 }
 bool KfuXmoveA(EnemyWorld& w, int i, int d7) {
@@ -2183,7 +2188,10 @@ void Nr3KungFu(EnemyWorld& w, int i) {
 // ---- Knifemen (NMES.S) ----
 bool ChkOffscrn(EnemyWorld& w, int i) {
   const int sx = w.ob.xpos[i] - w.mapXP;
-  return sx > 0x82 && sx < 0x178;
+  // Wide mode (sweep D2, 2026-12-05): throwers engage
+  // across the full wide view, not just the classic
+  // window.
+  return sx > 0x82 && sx < 0x178 + (w.WideGameplay() ? 144 : 0);
 }
 void KnfAnim(EnemyWorld& w, int i) {
   w.spriteSet = kSprKnf;
@@ -10930,7 +10938,11 @@ namespace {
 // object further than $82..$178 from map_x_p is skipped.
 bool InWindow(const EnemyWorld& w, int i) {
   const int rel = w.ob.xpos[i] - w.mapXP;
-  return rel > 0x82 && rel < 0x178;
+  // Wide mode (sweep D1, 2026-12-05): player hits,
+  // body contact, and pickups run across the full
+  // wide view; the classic window left the strip
+  // past screen 248 dead.
+  return rel > 0x82 && rel < 0x178 + (w.WideGameplay() ? 144 : 0);
 }
 }  // namespace
 
