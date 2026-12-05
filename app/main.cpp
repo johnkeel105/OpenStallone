@@ -424,9 +424,12 @@ void Present() {
       // priority) when printed; the fill names do too.
       static constexpr uint16_t kExtFill[4] = {0xC781, 0xC78C, 0xC793,
                                                0xC795};
-      for (int r = 0; r < 4; ++r)
-        for (int c = 32; c < 50; ++c)
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 9; ++c)
           gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
+        for (int c = 41; c < 50; ++c)
+          gFx.SetCell(Plane::Window, c, r, kExtFill[r]);
+      }
     } else {
       gFx.SetWindow(32, false, 4, false);
     }
@@ -1570,10 +1573,13 @@ void BlitEdge(EnemyWorld&, const uint16_t* buf, bool lr, uint16_t addr1,
     }
   }
 }
-void PanelWrite(EnemyWorld&, int cellOffset, uint16_t name) {
+void PanelWrite(EnemyWorld& w, int cellOffset, uint16_t name) {
   // The panel lives on the window plane, 32 cells wide.
-  gFx.SetCell(Plane::Window, cellOffset & 31, (cellOffset >> 5) & 31,
-              name);
+  // Wide mode centers it in the 50-cell window (Tyler,
+  // 2026-12-04): +9 cells on each side.
+  const int col =
+      (cellOffset & 31) + (gFx.DisplayWidth() > 256 ? 9 : 0);
+  gFx.SetCell(Plane::Window, col, (cellOffset >> 5) & 31, name);
 }
 void UploadFaceTiles(EnemyWorld&, int srcOffset) {
   // dnld_face (GAME.S:4515): copy the boss's 12 face tiles
@@ -2022,6 +2028,7 @@ int main(int argc, char** argv) {
   const bool trace = gTrace;
   os::BootDefaults(world);
   LoadSettings();
+  if (wide) world.widescreenOpt = true;
 
   // Boot flow (maincode): intro (logos + title menu), then
   // the game; the attract demo and full restarts loop here.
