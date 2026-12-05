@@ -603,6 +603,7 @@ struct SavedOptions {
   int fullscreen = -1;
   int skipLogos = -1;
   int shadowBlend = -1;
+  int cinemaDialog = -1;
 };
 SavedOptions gSavedOptions;
 
@@ -618,6 +619,7 @@ void SaveSettings() {
     std::fprintf(f, "fullscreen=%d\n", w.fullscreenOpt ? 1 : 0);
     std::fprintf(f, "skip_logos=%d\n", w.skipLogosOpt ? 1 : 0);
     std::fprintf(f, "shadow_blend=%d\n", w.shadowBlendOpt ? 1 : 0);
+    std::fprintf(f, "cinema_dialog=%d\n", w.cinemaDialogOpt ? 1 : 0);
     std::fprintf(f, "\n[controls]\n");
     auto writeKeys = [&](const char* name,
                          const std::vector<SDL_Scancode>& keys) {
@@ -644,7 +646,7 @@ void SaveSettings() {
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
                    w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0,
-                   w.shadowBlendOpt ? 1 : 0};
+                   w.shadowBlendOpt ? 1 : 0, w.cinemaDialogOpt ? 1 : 0};
 }
 
 void LoadSettings() {
@@ -686,10 +688,12 @@ void LoadSettings() {
       w.skipLogosOpt = value != 0;
     else if (name == "shadow_blend")
       w.shadowBlendOpt = value != 0;
+    else if (name == "cinema_dialog")
+      w.cinemaDialogOpt = value != 0;
   }
   gSavedOptions = {static_cast<int>(w.difficulty), w.soundOn ? 1 : 0,
                    w.fullscreenOpt ? 1 : 0, w.skipLogosOpt ? 1 : 0,
-                   w.shadowBlendOpt ? 1 : 0};
+                   w.shadowBlendOpt ? 1 : 0, w.cinemaDialogOpt ? 1 : 0};
 }
 
 void SaveSettingsIfChanged() {
@@ -699,7 +703,8 @@ void SaveSettingsIfChanged() {
       (w.soundOn ? 1 : 0) != gSavedOptions.sound ||
       (w.fullscreenOpt ? 1 : 0) != gSavedOptions.fullscreen ||
       (w.skipLogosOpt ? 1 : 0) != gSavedOptions.skipLogos ||
-      (w.shadowBlendOpt ? 1 : 0) != gSavedOptions.shadowBlend)
+      (w.shadowBlendOpt ? 1 : 0) != gSavedOptions.shadowBlend ||
+      (w.cinemaDialogOpt ? 1 : 0) != gSavedOptions.cinemaDialog)
     SaveSettings();
 }
 
