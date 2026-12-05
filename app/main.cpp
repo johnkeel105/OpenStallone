@@ -397,14 +397,18 @@ void Present() {
       // each plane's edge columns outward so the menu
       // sits on its own background (white on the title)
       // instead of black bars.
+      // Plane B rows 23-24 carry the scrolling story
+      // text (Tyler, 2026-12-04): the side fill stops
+      // above them so the text scrolls through the
+      // wide sides untouched.
       const uint16_t bgName = gFx.GetCell(Plane::B, 0, 0);
       for (int r = 0; r < 32; ++r) {
         for (int c = 55; c < 64; ++c) {
-          gFx.SetCell(Plane::B, c, r, bgName);
+          if (r < 23) gFx.SetCell(Plane::B, c, r, bgName);
           gFx.SetCell(Plane::A, c, r, 0);
         }
         for (int c = 32; c < 41; ++c) {
-          gFx.SetCell(Plane::B, c, r, bgName);
+          if (r < 23) gFx.SetCell(Plane::B, c, r, bgName);
           gFx.SetCell(Plane::A, c, r, 0);
         }
       }
