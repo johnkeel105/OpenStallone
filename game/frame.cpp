@@ -452,7 +452,10 @@ void UnzipLrEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
   // Wide mode streams columns past narrow maps; a
   // column beyond the map row reads as blank instead
   // of wrapping into the next row (Tyler, 2026-12-04).
-  if (w.mapBuff == nullptr || w.blockBuffA == nullptr ||
+  // Negative offsets read as blank (sweep D9,
+  // 2026-12-05): the row test alone passes them when
+  // mapYB is 0, reading before the map buffer.
+  if (w.mapBuff == nullptr || w.blockBuffA == nullptr || mapOff < 0 ||
       (w.mapWideBytes > 0 && mapOff / w.mapWideBytes != w.mapYB)) {
     for (int k = 0; k < 64; ++k) edge[k] = 0;
     return;
@@ -475,7 +478,7 @@ void UnzipTbEdge(EnemyWorld& w, int mapOff, uint16_t* edge) {
   // span 31 blocks so the wide view's right edge is
   // streamed, not stale.
   const int blocks = w.WideGameplay() ? 31 : 22;
-  if (w.mapBuff == nullptr || w.blockBuffA == nullptr) {
+  if (w.mapBuff == nullptr || w.blockBuffA == nullptr || mapOff < 0) {
     for (int k = 0; k < 4 * blocks; ++k) edge[k] = 0;
     return;
   }
