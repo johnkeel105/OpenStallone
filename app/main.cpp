@@ -2091,6 +2091,9 @@ int main(int argc, char** argv) {
     }
   }
 
+#ifdef __vita__
+  VitaBootLog("boot: loading ROM");
+#endif
   if (!gRom.Load(romPath)) {
     std::fprintf(stderr, "OpenStallone: cannot load ROM '%s': %s\n",
                  romPath.c_str(), gRom.Error().c_str());
@@ -2125,6 +2128,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
       return 1;
     }
+    VitaBootLog("boot: ROM ok, SDL audio ok");
     if (!VitaPresentInit()) {
       std::fprintf(stderr, "vita present init failed\n");
       return 1;

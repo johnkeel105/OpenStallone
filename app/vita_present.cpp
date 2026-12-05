@@ -1,6 +1,9 @@
 #include "vita_present.h"
 
 #include <psp2/ctrl.h>
+#include <psp2/io/fcntl.h>
+#include <psp2/kernel/modulemgr.h>
+#include <cstdio>
 #include <vitaGL.h>
 
 namespace {
@@ -9,8 +12,35 @@ constexpr int kTexW = 512;
 constexpr int kTexH = 256;
 }  // namespace
 
+void VitaBootLog(const char* line) {
+  FILE* f = std::fopen("ux0:data/openstallone/boot.log", "a");
+  if (f) {
+    std::fprintf(f, "%s\n", line);
+    std::fclose(f);
+  }
+}
+
 bool VitaPresentInit() {
-  if (!vglInit(0x100000)) return false;
+  VitaBootLog("present init");
+  // vitaGL compiles its shaders through Sony's shader
+  // compiler module; without libshacccg.suprx present
+  // the first draw crashes. Load it when available and
+  // fail cleanly (with a log line) when it is not.
+  const SceUID fd = sceIoOpen("ux0:data/libshacccg.suprx",
+                              SCE_O_RDONLY, 0);
+  if (fd < 0) {
+    VitaBootLog("libshacccg.suprx missing");
+    return false;
+  }
+  sceIoClose(fd);
+  sceKernelLoadStartModule("ux0:data/libshacccg.suprx", 0,
+                           nullptr, 0, nullptr, nullptr);
+  VitaBootLog("shacccg loaded");
+  if (!vglInit(0x100000)) {
+    VitaBootLog("vglInit failed");
+    return false;
+  }
+  VitaBootLog("vglInit ok");
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   glGenTextures(1, &gTex);
   glBindTexture(GL_TEXTURE_2D, gTex);
