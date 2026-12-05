@@ -93,18 +93,33 @@ void VitaPerfLog(const char* line) {
   std::fflush(f);
 }
 
+// One peek per frame serves both the pad bits and Select.
+SceCtrlData gVitaPad{};
+
 uint8_t VitaPadBits() {
-  SceCtrlData pad{};
-  sceCtrlPeekBufferPositive(0, &pad, 1);
+  sceCtrlPeekBufferPositive(0, &gVitaPad, 1);
   uint8_t bits = 0;
-  if (pad.buttons & SCE_CTRL_UP) bits |= 0x01;
-  if (pad.buttons & SCE_CTRL_DOWN) bits |= 0x02;
-  if (pad.buttons & SCE_CTRL_LEFT) bits |= 0x04;
-  if (pad.buttons & SCE_CTRL_RIGHT) bits |= 0x08;
-  if (pad.buttons & SCE_CTRL_CROSS) bits |= 0x10;    // B
-  if (pad.buttons & SCE_CTRL_SQUARE) bits |= 0x20;   // C
-  if (pad.buttons & SCE_CTRL_CIRCLE) bits |= 0x40;   // A
-  if (pad.buttons & SCE_CTRL_START) bits |= 0x80;
-  if (pad.buttons & SCE_CTRL_SELECT) bits |= 0x10;   // back = B
+  if (gVitaPad.buttons & SCE_CTRL_UP) bits |= 0x01;
+  if (gVitaPad.buttons & SCE_CTRL_DOWN) bits |= 0x02;
+  if (gVitaPad.buttons & SCE_CTRL_LEFT) bits |= 0x04;
+  if (gVitaPad.buttons & SCE_CTRL_RIGHT) bits |= 0x08;
+  // Genesis row (Tyler, 2026-12-05): Square=A, Cross=B,
+  // Circle=C, so Square+Cross is super kick and Cross+Circle
+  // is block. Triangle is a block shortcut (B+C together).
+  // Select is not a pad bit (it returns to the title).
+  if (gVitaPad.buttons & SCE_CTRL_SQUARE) bits |= 0x40;   // A
+  if (gVitaPad.buttons & SCE_CTRL_CROSS) bits |= 0x10;    // B
+  if (gVitaPad.buttons & SCE_CTRL_CIRCLE) bits |= 0x20;   // C
+  if (gVitaPad.buttons & SCE_CTRL_TRIANGLE)
+    bits |= 0x10 | 0x20;  // B+C, block
+  if (gVitaPad.buttons & SCE_CTRL_START) bits |= 0x80;
   return bits;
+}
+
+bool VitaSelectDown() {
+  return (gVitaPad.buttons & SCE_CTRL_SELECT) != 0;
+}
+
+uint32_t VitaRawButtons() {
+  return gVitaPad.buttons;
 }

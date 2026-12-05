@@ -1186,7 +1186,61 @@ void PollInput() {
   }
 #endif
 #ifdef __vita__
-  gPadBits[0] = VitaPadBits();
+  // Front-end vs play is fluffFlag: logos, title, Options,
+  // Level Select, story/fluff screens, continue and credits
+  // set it; gameplay (including pause and the attract demo)
+  // clears it. Menu bindings apply only while it is set.
+  uint8_t vitaBits = VitaPadBits();
+  const uint32_t raw = VitaRawButtons();
+  const bool inFrontEnd = gWorldPtr && gWorldPtr->fluffFlag != 0;
+  // Face and Start bits held in the front-end stay suppressed
+  // after a game starts until each is released, so an X press
+  // that confirms START GAME cannot also kick on the first
+  // play frame (and a held Start cannot immediately pause).
+  static uint8_t suppress = 0;
+  if (inFrontEnd) {
+    suppress = static_cast<uint8_t>(vitaBits & 0xF0);
+    // X = confirm (Genesis Start), including starting a game
+    // from the title and skipping clips that Start can skip.
+    // Triangle is not confirm (it is only a block shortcut
+    // in play); only the physical Cross button counts.
+    if (raw & SCE_CTRL_CROSS) {
+      vitaBits |= 0x80;
+      vitaBits &= static_cast<uint8_t>(~0x10);
+    }
+    // Circle = back one menu (Genesis B). On the title B
+    // does nothing, so Circle is harmless there.
+    if (raw & SCE_CTRL_CIRCLE) {
+      vitaBits |= 0x10;
+      vitaBits &= static_cast<uint8_t>(~0x20);
+    }
+  } else {
+    const uint8_t held = vitaBits;
+    vitaBits = static_cast<uint8_t>(held & ~suppress);
+    suppress = static_cast<uint8_t>(suppress & held);
+  }
+  // Select is not a Genesis button. On a rising edge it
+  // uses the same path as Escape on PC: in the front-end
+  // it presses B (backs out of Options / Level Select; on
+  // the title itself B does nothing), and in play it sets
+  // escapeToTitle, which MainPhase already uses to fade,
+  // stop music through the audio command ring, and
+  // FullRestart into Intro. The pause screen has no quit
+  // option, so Select goes straight to the title.
+  static bool selectHeld = false;
+  const bool selectDown = VitaSelectDown();
+  if (selectDown && !selectHeld) {
+    if (inFrontEnd)
+      gBackPress = true;
+    else if (gWorldPtr)
+      gWorldPtr->escapeToTitle = true;
+  }
+  selectHeld = selectDown;
+  if (gBackPress) {
+    vitaBits |= 0x10;  // B
+    gBackPress = false;
+  }
+  gPadBits[0] = vitaBits;
   gPadBits[1] = 0;
   return;
 #endif

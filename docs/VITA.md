@@ -129,3 +129,46 @@ running the ROM's GEMS driver, and the clean-room PSG.
 No faster/less accurate YM core was added. If the worker
 still cannot keep up (load near 100%, underruns climbing),
 an optional off-by-default fallback is the next step.
+
+## vita-perf 9 (2026-12-05): Vita button layout
+
+Menu vs play is `fluffFlag`: the logos, title, Options,
+Level Select, story screens, continue and credits set it;
+gameplay, pause and the attract demo clear it. Menu
+bindings apply only while it is set.
+
+Gameplay (Genesis row, Tyler 2026-12-05). Combos are the
+real A/B/C bits. Triangle was unused; it is a block
+shortcut that presses B+C together.
+
+- Square = A (punch, pick up, gun, knife, fast climb,
+  running charge)
+- Cross (X) = B (kick; hold for the spinning back kick)
+- Circle = C (jump, rope grab)
+- Square+Cross = A+B super kick
+- Cross+Circle (or Triangle) = B+C block
+- Start = Start (pause, skip clips)
+- Select = return to the title (the existing Escape path:
+  fade, GemsStopAll through the audio ring, FullRestart).
+  Rising edge only, so holding Select through the fade
+  cannot immediately quit the next game. No confirm: the
+  pause screen has no quit option.
+- L and R unused.
+
+Front-end (title, menus, and clips):
+
+- Cross (X) = confirm / select, the same as Start: choose
+  a title line (including START GAME), confirm Options or
+  Level Select, and skip the logos and story clips that
+  Start can skip.
+- Circle = back one menu (Genesis B). On the title B does
+  nothing, so Circle is harmless there. In Options or
+  Level Select it returns to the title.
+- Start still confirms and skips clips, as before.
+- Select backs out of Options / Level Select; on the title
+  it does nothing.
+
+Hand-off: any face button or Start held in the front-end
+is ignored in play until it is released, so an X press
+that starts the game cannot also kick on the first play
+frame, and a held Start cannot immediately pause.

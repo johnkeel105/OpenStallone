@@ -21,8 +21,12 @@ void VitaBootLog(const char* line);
 // to another driver.
 SDL_Renderer* VitaCreateNativeRenderer(SDL_Window* window);
 // Pad bits in the shell's layout: up/down/left/right,
-// B, C, A, Start.
+// B, C, A, Start. Select is not a pad bit; use VitaSelectDown.
 uint8_t VitaPadBits();
+// True while the Vita Select button is held.
+bool VitaSelectDown();
+// Raw sceCtrl button mask from the same peek as VitaPadBits.
+uint32_t VitaRawButtons();
 // Once-a-second performance line, appended to
 // ux0:data/openstallone/perf.log (truncated at boot).
 void VitaPerfLog(const char* line);
