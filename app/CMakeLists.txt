@@ -22,6 +22,10 @@ if(NOT TARGET SDL3::SDL3)
 endif()
 
 add_executable(openstallone_app main.cpp)
+if(WIN32)
+  # App icon: Gabe's panel portrait (Tyler, 2026-12-04).
+  target_sources(openstallone_app PRIVATE openstallone.rc)
+endif()
 set_target_properties(openstallone_app PROPERTIES
   OUTPUT_NAME OpenStallone
   WIN32_EXECUTABLE OFF)

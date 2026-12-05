@@ -729,3 +729,19 @@ outline). Tyler's box checks: Enhanced Shadows on
 gun pickup shows 8 bursts, boss bars start full
 red, regular enemy outline black, Story knife
 throw kills faster, fullscreen option persists.
+
+## P-56 — Enemy bar left black vertical; app icon (2026-12-04)
+
+Tyler's v1.07 HUD follow-up, narrowed to the one
+change he called for: the regular enemy meter's
+left border uses 4012 (layout and wipe block), so
+the enemy bar carries the black vertical on its
+left side that Gabe's bar and the boss bar have.
+No other panel cells changed from v1.07. Capture
+confirms black at x191 (enemy) matching x95
+(Gabe). Tyler's box check: regular enemy bars
+show the black left vertical.
+
+The Windows build also carries an app icon (Gabe's
+panel portrait, Tyler's call): app/openstallone.ico
+wired through app/openstallone.rc under WIN32.
