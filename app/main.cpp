@@ -342,13 +342,16 @@ void Present() {
     const int want = gWorldPtr->widescreenOpt
                          ? daybreak::render::blast16::kWideWidth
                          : 256;
-    if (gFx.DisplayWidth() != want) {
+    static int retryCooldown = 0;
+    if (retryCooldown > 0) --retryCooldown;
+    if (gFx.DisplayWidth() != want && retryCooldown == 0) {
       // Create the replacement texture first; only swap
       // on success so a failed create can never leave a
       // null texture for SDL_UpdateTexture.
       SDL_Texture* next = SDL_CreateTexture(
           gSdlRenderer, SDL_PIXELFORMAT_RGBA32,
           SDL_TEXTUREACCESS_STREAMING, want, 224);
+      if (next == nullptr) retryCooldown = 60;
       if (next != nullptr) {
         SDL_SetTextureScaleMode(next, SDL_SCALEMODE_NEAREST);
         SDL_DestroyTexture(gTexture);
@@ -358,8 +361,10 @@ void Present() {
         SDL_SetRenderLogicalPresentation(gSdlRenderer, want,
                                          classic ? 192 : 224,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);
-        SDL_SetWindowSize(gWindow, want * 3,
-                          classic ? want * 3 * 3 / 4 : 224 * 3);
+        if (!gWorldPtr->fullscreenOpt) {
+          SDL_SetWindowSize(gWindow, want * 3,
+                            classic ? want * 3 * 3 / 4 : 224 * 3);
+        }
       }
     }
   }
@@ -405,8 +410,12 @@ void Present() {
       // The title menu (title song) has no story text
       // band, so its sides fill full height (Tyler,
       // 2026-12-05: no black bar at the bottom).
-      const int fillRows =
-          (w.musicNumber == 0 || w.lastMusic == 0) ? 32 : 23;
+      // Only story screens carry the text band;
+      // title, credits, and continue fill full
+      // height (sweep P11).
+      const bool storyText = w.musicNumber == 6 || w.lastMusic == 6 ||
+                             w.musicNumber == 4 || w.lastMusic == 4;
+      const int fillRows = storyText ? 23 : 32;
       for (int r = 0; r < 32; ++r) {
         for (int c = 55; c < 64; ++c) {
           if (r < fillRows) gFx.SetCell(Plane::B, c, r, bgName);
@@ -435,7 +444,7 @@ void Present() {
     // Qualen arena (Tyler, 2026-12-05): the classic
     // view centers in the wide frame, sides black.
     const int qShift =
-        (w.widescreenOpt && w.levnum == 14) ? 72 : 0;
+        (w.widescreenOpt && w.rteLim < 144) ? 72 : 0;
     const int hA = -static_cast<int16_t>(w.pixXCopy >> 16) - qShift;
     const int hB = -static_cast<int16_t>(w.pixXCopy & 0xFFFF) - qShift;
     gFx.SetScroll(Plane::A, hA, static_cast<int16_t>(w.pixYCopy >> 16));
@@ -1605,7 +1614,7 @@ void BlitEdge(EnemyWorld& w, const uint16_t* buf, bool lr, uint16_t addr1,
     // dma_top/dma_bot: two row transfers — words 0..43
     // along addr1, words 44..87 along addr2 (see
     // UnzipTbEdge; 62-word rows in wide mode).
-    const int words = w.widescreenOpt ? 62 : 44;
+    const int words = w.WideStream() ? 62 : 44;
     for (int c = 0; c < words; ++c) {
       gFx.SetCell(Plane::A, (x1 + c) & 63, y1, buf[c]);
       gFx.SetCell(Plane::A, (x1 + c) & 63, y2, buf[words + c]);
@@ -1616,8 +1625,7 @@ void PanelWrite(EnemyWorld& w, int cellOffset, uint16_t name) {
   // The panel lives on the window plane, 32 cells wide.
   // Wide mode centers it in the 50-cell window (Tyler,
   // 2026-12-04): +9 cells on each side.
-  const int col =
-      (cellOffset & 31) + (gFx.DisplayWidth() > 256 ? 9 : 0);
+  const int col = (cellOffset & 31) + (w.widescreenOpt ? 9 : 0);
   gFx.SetCell(Plane::Window, col, (cellOffset >> 5) & 31, name);
 }
 void UploadFaceTiles(EnemyWorld&, int srcOffset) {
@@ -2068,6 +2076,17 @@ int main(int argc, char** argv) {
   os::BootDefaults(world);
   LoadSettings();
   if (wide) world.widescreenOpt = true;
+  // --wide is a run flag, not a settings change
+  // (sweep P9): keep the saved snapshot in step so
+  // it does not persist itself into the ini.
+  gSavedOptions.widescreen = world.widescreenOpt ? 1 : 0;
+  // Headless runs skip the live swap, so apply the
+  // ini width directly (sweep D13).
+  if (gHeadless) {
+    gFx.SetDisplayWidth(world.widescreenOpt
+                            ? daybreak::render::blast16::kWideWidth
+                            : 256);
+  }
 
   // Boot flow (maincode): intro (logos + title menu), then
   // the game; the attract demo and full restarts loop here.

@@ -3848,7 +3848,10 @@ void Nr36Bat(EnemyWorld& w, int i) {
       SetSfx(w, 45);   // batsleft_s
     }
     w.batsOn = true;
-    ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8);
+    // Wide mode (sweep D10): spawn past the wide
+    // edge instead of popping in at screen 264.
+    ob.xpos[i] = static_cast<int16_t>(w.mapXP + 0x88 + 32 * 8 +
+                                      (w.WideGameplay() ? 144 : 0));
     ob.ypos[i] = static_cast<int16_t>(ob.ypos[i] - 0x14);
     SetHiByte(ob.tmp3[i], static_cast<uint8_t>(HiByte(w.nrndnum) & 3));
     SetLoBit(ob.stat2[i], obstat2_a::ZTect, true);
@@ -3859,7 +3862,8 @@ void Nr36Bat(EnemyWorld& w, int i) {
     return;
   }
   int d2 = 2;
-  if (ob.xpos[i] - w.mapXP >= 0x80 + 28 * 8) {  // blt skips the adjust
+  if (ob.xpos[i] - w.mapXP >=
+      0x80 + 28 * 8 + (w.WideGameplay() ? 144 : 0)) {  // blt skips the adjust
     d2 = 1;
     if (w.jumpFlg) d2 += 1;
     d2 += 1;
@@ -7494,7 +7498,7 @@ void ModLrAddrs(EnemyWorld& w) {
   w.lEdgeAddr1 = d6;
   w.lEdgeAddr2 = static_cast<uint16_t>((d6 + 2) & 0xcfff);
   const int xOff2 =
-      ((static_cast<uint16_t>(w.mapXP + (w.WideGameplay() ? 480 : 336)) &
+      ((static_cast<uint16_t>(w.mapXP + (w.WideStream() ? 480 : 336)) &
         0x1ff) >>
        4)
       << 2;

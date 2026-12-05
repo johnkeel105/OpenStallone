@@ -330,6 +330,11 @@ void DoLegals(EnemyWorld& w) {
 void MenuPrinter(EnemyWorld& w, int row, uint16_t base,
                  const char* str) {
   if (!w.widescreenOpt) {
+    // Clear the full row first (sweep D11): after a
+    // wide-to-classic toggle, wide-centered glyphs
+    // left of column 9 otherwise persist.
+    Printer(w, row, 0, static_cast<uint16_t>(kTitOffset + kCp2),
+            "                                ");
     Printer(w, row, 9, base, str);
     return;
   }
