@@ -9,7 +9,10 @@ Cliffhanger (1993) subtitle transcript; segments marked
 game-specific) and pass through unchanged. In-game
 Cinema Dialog text is all-caps and uses only punctuation
 covered by the original game text set (colon, apostrophe,
-comma, period, question and exclamation marks).
+comma, period, question and exclamation marks). Frank
+does not die in the game (he is only on the radio, and
+Jessie goes to tell him), so no film line about his death
+is used.
 
 | Cutscene | Game text | Film line | Cinema Dialog |
 |---|---|---|---|
