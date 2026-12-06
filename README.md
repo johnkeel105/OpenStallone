@@ -115,6 +115,12 @@ so emulator runs stop there. Test on a real Vita.
 ![The cave](docs/screenshots/cave.png)
 ![Down the slope](docs/screenshots/slope.png)
 
+Widescreen mode:
+
+![Widescreen climb](docs/screenshots/wide-climb.png)
+![Widescreen cave fight](docs/screenshots/wide-cave.png)
+![Widescreen snowfield fight](docs/screenshots/wide-fight.png)
+
 ## What's in it
 
 - **Complete port.** The full function map is closed:
