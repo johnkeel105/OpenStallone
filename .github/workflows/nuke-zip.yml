@@ -1,0 +1,28 @@
+name: Nuke zip from history
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  rewrite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror clone and backup
+        run: |
+          git clone --mirror "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mirror
+          git -C mirror bundle create "$GITHUB_WORKSPACE/openstallone-backup.bundle" --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openstallone-backup
+          path: openstallone-backup.bundle
+      - name: Rewrite history
+        run: |
+          pip install git-filter-repo
+          cd mirror
+          git filter-repo --path CliffhangerSegaGenesis.zip --invert-paths --force
+          if git log --all --oneline -- CliffhangerSegaGenesis.zip | grep -q .; then echo "zip still in history"; exit 1; fi
+      - name: Force push rewritten history
+        run: |
+          cd mirror
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin main
+          git push --force origin --tags
