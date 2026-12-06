@@ -501,3 +501,10 @@ default FM core is [ymfm](https://github.com/aaronsgiles/ymfm)
 (Aaron Giles, BSD-3). Sarah 2D lives in this repo as the Sarah 2D
 Engine piece (`sarah2d/renderer`);  All of that still requires **your own ROM** — no
 game data is shipped in this repository or in the releases.
+
+## Licence
+
+OpenStallone and the Sarah 2D Engine code in this repository
+are available under the [MIT License](LICENSE). See
+[NOTICE.md](NOTICE.md) for credits, third-party licences, and
+the limits of that grant.
