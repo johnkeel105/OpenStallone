@@ -9,10 +9,10 @@ reimplementation of the game's 68000 source in C++ on Daybreak
 — reads that data at runtime. Nothing from the ROM is copied
 into this repository, the same rule Pearl and OpenLT follow.
 
-Rendering is Blast16 (in daybreak-sdl): a clean-room recreation
+Rendering is Sarah 2D (in this repo, `sarah2d/renderer`): a clean-room recreation
 of the Genesis VDP model. The conversion replaces the game's
 own video code wholesale — MAIN.S's VDP/DMA/scroll/palette
-routines are not ported, they are what Blast16 *is*.
+routines are not ported, they are what Sarah 2D *is*.
 
 ## The source
 
@@ -32,7 +32,7 @@ entry), the game has **848 function entry points**:
 | Weapons / triggers / avalanche | ~89 | convert |
 | Boot + Sega logo | 36 | Daybreak shell replaces |
 | GEMS sound glue | 21 | Daybreak audio replaces |
-| VDP/DMA/scroll/palette | 20+ | Blast16 replaces |
+| VDP/DMA/scroll/palette | 20+ | Sarah 2D replaces |
 
 Plus ~1,700 data labels (maps, animation and AI tables) that
 convert as data. The full seed map is

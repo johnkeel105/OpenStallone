@@ -26,7 +26,7 @@ usual **Windows x64** build, from the same `main` tree.
 - **Sound on its own core.** The YM2612, PSG and Z80 emulation
   is unchanged from the PC build and runs on a dedicated Vita
   CPU core, so it sounds the same.
-- **Faster Blast16.** The tile renderer is about 3× faster, with
+- **Faster Sarah 2D.** The tile renderer is about 3× faster, with
   byte-identical output.
 - **Vita controls** follow the Genesis row, with menu shortcuts
   and Select back to the title. In the attract demo, X exits
@@ -98,7 +98,7 @@ exits the demo is ignored on the title until you release it,
 so it cannot also confirm START GAME.
 
 **Performance.** On hardware the game is locked at 60 fps.
-Blast16 (the tile renderer) is about 3× faster than the
+Sarah 2D (the tile renderer) is about 3× faster than the
 previous path, with byte-identical output. Sound runs on
 core 1; the game thread stays on core 0. The emulation
 itself is the same YM2612 / PSG / Z80 used on PC.
@@ -119,7 +119,7 @@ so emulator runs stop there. Test on a real Vita.
 
 - **Complete port.** The full function map is closed:
   **853 tracked functions — 723 reimplemented, 130 absorbed**
-  by the engine shell or Blast16, 0 outstanding
+  by the engine shell or Sarah 2D, 0 outstanding
   (`docs/openstallone_functions.csv`). Player, enemies,
   bosses, collision, triggers, and the front-end (logos,
   title, continue, credits) are all ported from the released
@@ -251,7 +251,7 @@ original quirks the port keeps, is `docs/BUGS.md`.
 ### The picture
 
 The original runs the VDP in H32 mode: a **256×224** picture,
-not the 320-pixel width some Genesis games use. Blast16 is a
+not the 320-pixel width some Genesis games use. Sarah 2D is a
 clean-room recreation of that model — two background planes
 (A in front, B behind), a window plane for the HUD panel
 (32 cells wide, four rows), and sprites with the H32 budget
@@ -439,9 +439,9 @@ the full O- / P- / D- tracker, are in `docs/BUGS.md` and
 
 ## Building from source
 
-No engine checkout is needed: the Blast16 renderer lives
+No engine checkout is needed: the Sarah 2D renderer lives
 in this repo as the Sarah 2D Engine piece
-(`sarah2d/blast16`). SDL3 is found with
+(`sarah2d/renderer`). SDL3 is found with
 `find_package`, or fetched automatically. OpenAL Soft is
 optional on PC (`-DOPENSTALLONE_OPENAL=OFF` turns it off)
 and is not used on Vita.
@@ -498,7 +498,6 @@ OpenStallone's game logic is a reimplementation of
 Cliffhanger, using Chris Shrigley's released Genesis project
 package as reference under its educational-use terms. The
 default FM core is [ymfm](https://github.com/aaronsgiles/ymfm)
-(Aaron Giles, BSD-3). Blast16 lives in this repo as the Sarah 2D
-Engine piece (`sarah2d/blast16`); Daybreak imports it
-back as its Blast16. All of that still requires **your own ROM** — no
+(Aaron Giles, BSD-3). Sarah 2D lives in this repo as the Sarah 2D
+Engine piece (`sarah2d/renderer`);  All of that still requires **your own ROM** — no
 game data is shipped in this repository or in the releases.

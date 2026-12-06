@@ -9,5 +9,5 @@ add_library(openstallone_game STATIC
   fluff.cpp
 )
 target_include_directories(openstallone_game PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(openstallone_game PUBLIC sarah2d_blast16)
+target_link_libraries(openstallone_game PUBLIC sarah2d_renderer)
 target_compile_features(openstallone_game PUBLIC cxx_std_20)

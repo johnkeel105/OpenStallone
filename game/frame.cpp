@@ -37,7 +37,7 @@ constexpr int kPanDbase = 0xD000;          // pan_dbase
 constexpr int kPanOff = 0x780;             // pan_off = pan_cbase/32
 constexpr int kCp1 = 0x0000, kCp2 = 0x2000, kCp3 = 0x4000, kCp4 = 0x6000;
 // Derived name-word bases (GAME.S:4224-4230): tile + pan_off + the
-// $8000 priority bit + palette bits. These ARE Blast16 name words.
+// $8000 priority bit + palette bits. These ARE Sarah 2D name words.
 constexpr int kPblnk = 36 + kPanOff + 0x8000 + kCp2;      // blank
 constexpr int kDigBase = 73 + kPanOff + 0x8000 + kCp3;    // score digits
 constexpr int kMetBase = 28 + kPanOff + 0x8000 + kCp2;    // meter cell

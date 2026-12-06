@@ -2,9 +2,9 @@
 
 Target: PS Vita, 960x544. Widescreen testing happens
 here. The PC widescreen toggle crashed on first box
-test (2026-12-04): Blast16's SetDisplayWidth changed
+test (2026-12-04): Sarah 2D's SetDisplayWidth changed
 the width without resizing the frame buffer, so Render
-wrote past the old allocation. Fixed in Blast16
+wrote past the old allocation. Fixed in Sarah 2D
 (frame buffer resized on width change) plus a
 create-first texture swap in Present; verified locally
 (dummy-driver run with widescreen=1 survives, wide demo
@@ -22,7 +22,7 @@ needed for tiles; the spawn window was the gap.
 
 ## Shape
 
-- Blast16 renders to a CPU framebuffer; the port is
+- Sarah 2D renders to a CPU framebuffer; the port is
   plumbing: present the framebuffer at 960x544 on
   Sony's sceGxm (through vitaGL, Tyler 2026-12-05),
   map Vita buttons with sceCtrl, load the ROM from
@@ -37,7 +37,7 @@ needed for tiles; the spawn window was the gap.
 
 ## Steps
 
-1. Build spike DONE 2026-12-05: game+audio+Blast16
+1. Build spike DONE 2026-12-05: game+audio+Sarah 2D
    compile for Vita, sceGxm/vitaGL present path and
    sceCtrl input wired, VPK packages (title OSST00001).
    Hardware boot test owed.
@@ -59,7 +59,7 @@ was junk and the sound played slow. Causes and fixes:
    The root CMakeLists now defaults Vita builds to Release
    and adds -mcpu=cortex-a9 tuning (NEON and hard float are
    the toolchain defaults).
-2. **Per-pixel Blast16 renderer.** Render() sampled plane B,
+2. **Per-pixel Sarah 2D renderer.** Render() sampled plane B,
    plane A/window and every line sprite for each pixel, with
    modulo wraps and colour expansion per sample. Daybreak
    branch vita-perf (5ea61ec) replaces it with a scanline
@@ -87,7 +87,7 @@ was junk and the sound played slow. Causes and fixes:
    mode no longer mallocs full-frame buffers every frame.
 
 `ux0:data/openstallone/perf.log` gets one line a second:
-fps, ms per frame for game logic, vblank service, Blast16,
+fps, ms per frame for game logic, vblank service, Sarah 2D,
 upload+present, audio render, the whole pump, the worst
 frame, and the minimum audio queue / underrun count.
 

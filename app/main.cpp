@@ -1,7 +1,7 @@
 // OpenStallone — app shell.
 //
 // The Daybreak application around the converted game: owns the
-// window, the Blast16 renderer, the keyboard, the frame clock
+// window, the Sarah 2D renderer, the keyboard, the frame clock
 // and every engine-service hook the game code calls (the hooks
 // are the port's model of the Genesis hardware services: DMA
 // uploads, palette fades, pad reads, vblank waits, and the
@@ -64,12 +64,12 @@
 #include "game/level_loader.h"
 #include "game/rom_image.h"
 #include "game/swd.h"
-#include "blast16/blast16_renderer.h"
+#include "renderer/sarah2d_renderer.h"
 
 namespace os = openstallone;
 using os::EnemyWorld;
-using daybreak::render::blast16::Blast16Renderer;
-using daybreak::render::blast16::Plane;
+using sarah2d::Sarah2DRenderer;
+using sarah2d::Plane;
 
 // The declared-type -> frmdat table switch (GAME.S:4920-5033;
 // frame.cpp keeps its own file-local copy for Frame()).
@@ -191,7 +191,7 @@ constexpr uint32_t kFluffPalAddr[5] = {0x19C5C, 0x19CDC, 0x186A6, 0x19A04,
 // Shell state.
 // ------------------------------------------------------------------
 os::RomImage gRom;
-Blast16Renderer gFx;
+Sarah2DRenderer gFx;
 openstallone::audio::GemsPlayer gPlayer;
 SDL_AudioStream* gAudioStream = nullptr;
 // Playback backend (--audio-backend): OpenAL Soft is the
@@ -455,7 +455,7 @@ void Present() {
   // display width live, keeping VRAM and game state.
   if (!gHeadless && gWorldPtr != nullptr && gTexture != nullptr) {
     const int want = gWorldPtr->widescreenOpt
-                         ? daybreak::render::blast16::kWideWidth
+                         ? sarah2d::kWideWidth
                          : 256;
     static int retryCooldown = 0;
     if (retryCooldown > 0) --retryCooldown;
@@ -519,7 +519,7 @@ void Present() {
     // scroll table values are negated into sampling offsets.
     // Passing them raw ran the story scroller backwards and
     // wrapped a duplicated sliver onto the title's left edge.
-    gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::Full);
+    gFx.SetHScrollMode(sarah2d::HScrollMode::Full);
     if (centerShift != 0) {
       // Wide front-end sides (Tyler, 2026-12-04): extend
       // each plane's edge columns outward so the menu
@@ -570,7 +570,7 @@ void Present() {
     // The VDP subtracts the horizontal scroll value when
     // sampling (pix_x is the negated camera: it counts down as
     // the camera moves right), while vertical scroll is added.
-    // Blast16 takes sampling offsets, so the horizontal values
+    // Sarah 2D takes sampling offsets, so the horizontal values
     // are negated here.
     // The vblank blits pix_x_copy/pix_y_copy; fx4's packed B
     // words carry pix+pix_b, which pixXB/pixYB alone miss.
@@ -592,7 +592,7 @@ void Present() {
     // Game mode is per-line H-scroll, but the vblank DMA
     // writes only lines 32-223 of the table; lines 0-31
     // (behind the panel window) keep stale values.
-    gFx.SetHScrollMode(daybreak::render::blast16::HScrollMode::PerLine);
+    gFx.SetHScrollMode(sarah2d::HScrollMode::PerLine);
     for (int y = 0; y < 224; ++y) gFx.SetLineScroll(y, hA, y < 32 ? 0 : hB);
   }
 
@@ -630,7 +630,7 @@ void Present() {
       const auto& sp = w.sprtAttr[k];
       const int wc = ((sp.size >> 2) & 3) + 1;
       const int hc = (sp.size & 3) + 1;
-      gFx.SetSprite(k, daybreak::render::blast16::MakeSprite(
+      gFx.SetSprite(k, sarah2d::MakeSprite(
                            sp.x - 128, sp.y - 128, wc, hc, sp.attr, sp.link));
     }
   };
@@ -1563,7 +1563,7 @@ void PumpFrame() {
       char line[480];
       std::snprintf(line, sizeof(line),
                     "t=%llus fps=%.1f ms/frame: game=%.2f vblank=%.2f "
-                    "blast16=%.2f upload+present=%.2f audio=%.2f "
+                    "sarah2d=%.2f upload+present=%.2f audio=%.2f "
                     "pump=%.2f max=%.2f | audio queued min=%d underruns=%d "
                     "| audthread core=%d ms/60th=%.2f load=%.0f%% "
                     "rendered=%llu putfail=%d ringfull=%d "
@@ -2532,14 +2532,14 @@ int main(int argc, char** argv) {
               gRom.Crc32());
   InitAudio(ymCore);
 
-  daybreak::render::blast16::Blast16Config cfg;
+  sarah2d::Sarah2DConfig cfg;
   // The original runs in the VDP's H32 mode: a 256x224
   // picture (32-cell panel and title art, player screen
   // bounds at 18..232). The wide mode widens the view.
   if (wide && gWorldPtr != nullptr) gWorldPtr->widescreenOpt = true;
   cfg.displayWidth =
       (wide || (gWorldPtr != nullptr && gWorldPtr->widescreenOpt))
-          ? daybreak::render::blast16::kWideWidth
+          ? sarah2d::kWideWidth
           : 256;
   cfg.strictSpriteLimits = true;  // H32: 256 sprite px/line
   gFx.Reset(cfg);
@@ -2715,7 +2715,7 @@ int main(int argc, char** argv) {
   // ini width directly (sweep D13).
   if (gHeadless) {
     gFx.SetDisplayWidth(world.widescreenOpt
-                            ? daybreak::render::blast16::kWideWidth
+                            ? sarah2d::kWideWidth
                             : 256);
   }
 

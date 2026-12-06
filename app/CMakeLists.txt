@@ -1,7 +1,7 @@
 # OpenStallone — the playable application.
 #
 # Links the converted game (openstallone_game) against
-# Blast16 and SDL3, and provides every engine-service hook
+# Sarah 2D and SDL3, and provides every engine-service hook
 # the game calls. SDL3 comes from a system/package install
 # when available, else it is vendored from source (the same
 # policy as Project Pearl).
@@ -30,7 +30,7 @@ set_target_properties(openstallone_app PROPERTIES
   OUTPUT_NAME OpenStallone
   WIN32_EXECUTABLE OFF)
 target_link_libraries(openstallone_app PRIVATE
-  openstallone_game openstallone_audio sarah2d_blast16 SDL3::SDL3)
+  openstallone_game openstallone_audio sarah2d_renderer SDL3::SDL3)
 if(DEFINED VITASDK)
   include("${VITASDK}/share/vita.cmake")
   # SDL3's native VITA gxm renderer presents (no vitaGL,

@@ -209,7 +209,7 @@ constexpr AnimSet kAnimSets[5] = {
 
 // maincode's game-state defaults: pad button bit numbers and the
 // difficulty. The VDP register setup around them is absorbed by the
-// shell/Blast16.
+// shell/Sarah 2D.
 void BootDefaults(EnemyWorld& w) {
   w.buttonA = 6;  // but_a
   w.buttonB = 4;  // but_b
@@ -325,7 +325,7 @@ void SetGame(EnemyWorld& w) {
 }
 
 // set_game_regs (MAIN.S:2400): the VDP register writes are absorbed
-// by the shell/Blast16; these are its RAM side effects.
+// by the shell/Sarah 2D; these are its RAM side effects.
 void SetGameRegs(EnemyWorld& w) {
   w.fluffFlag = 0;
   w.fullScroll = 0;
@@ -410,7 +410,7 @@ void SetTables(EnemyWorld& w) {
 }
 
 // set_level (MAIN.S:1123): charset uploads and the plane B build are
-// render-layer hooks (the loader + Blast16 own them); everything
+// render-layer hooks (the loader + Sarah 2D own them); everything
 // else is game logic, in the original's order.
 void SetLevel(EnemyWorld& w) {
   SetCharsetA(w);  // hook: decompressswd(char_a_v[lev]) + upload

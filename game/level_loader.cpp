@@ -9,9 +9,9 @@ uint16_t BE16(std::span<const uint8_t> d, size_t off) {
   return static_cast<uint16_t>((d[off] << 8) | d[off + 1]);
 }
 
-void LoadPalettes(daybreak::render::blast16::Blast16Renderer& renderer,
+void LoadPalettes(sarah2d::Sarah2DRenderer& renderer,
                   std::span<const uint8_t> palettes) {
-  using namespace daybreak::render::blast16;
+  using namespace sarah2d;
   for (int p = 0; p < 4; ++p) {
     uint16_t cram[kPaletteSize];
     for (int i = 0; i < kPaletteSize; ++i)
@@ -42,11 +42,11 @@ LevelDims ReadLevelDims(const RomImage& rom, int level) {
   return LevelDims{wide / 2, deep / 2, wide};
 }
 
-void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
-                daybreak::render::blast16::Plane plane, const LevelArt& art,
+void BuildPlane(sarah2d::Sarah2DRenderer& renderer,
+                sarah2d::Plane plane, const LevelArt& art,
                 int mapBlocksWide, int tileBase, int windowBlockX,
                 int windowBlockY, int planeBlocksWide, int planeBlocksHigh) {
-  using namespace daybreak::render::blast16;
+  using namespace sarah2d;
   LoadPalettes(renderer, art.palettes);
   renderer.LoadTiles(static_cast<uint32_t>(tileBase), art.patterns.data(),
                      art.patterns.size());
@@ -71,9 +71,9 @@ void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
   }
 }
 
-void BuildLevelBackground(daybreak::render::blast16::Blast16Renderer& renderer,
+void BuildLevelBackground(sarah2d::Sarah2DRenderer& renderer,
                           const LevelArt& art) {
-  using namespace daybreak::render::blast16;
+  using namespace sarah2d;
   renderer.LoadTiles(0, art.patterns.data(), art.patterns.size());
   LoadPalettes(renderer, art.palettes);
   const int mapBlocksHigh =

@@ -19,12 +19,11 @@ if(DEFINED VITASDK)
   message(STATUS "OpenStallone Vita build type: ${CMAKE_BUILD_TYPE}")
 endif()
 
-# Blast16 lives in this repo as the Sarah 2D Engine piece
-# (sarah2d/blast16): a pure-CPU Genesis-style tile renderer
-# with no SDL or engine dependency. Daybreak imports this
-# copy back as its Blast16; there is no daybreak-sdl
-# checkout requirement.
-add_subdirectory(sarah2d/blast16)
+# Sarah 2D lives in this repo as the Sarah 2D Engine piece
+# (sarah2d/renderer): a pure-CPU Genesis-style tile renderer
+# with no SDL or engine dependency. There is no
+# external engine checkout requirement.
+add_subdirectory(sarah2d/renderer)
 
 add_subdirectory(game)
 add_subdirectory(audio)

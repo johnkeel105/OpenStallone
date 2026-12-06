@@ -276,7 +276,7 @@ struct EnemyWorld {
 
   // Built sprite list (sprt_attr): the hardware sprite entry layout
   // frame/sframe emit into and clrsprend/tidy_ob_x post-process.
-  // attr is a Blast16 name word (tile | palette<<13 | flip | prior).
+  // attr is a Sarah 2D name word (tile | palette<<13 | flip | prior).
   struct BuiltSprite {
     int16_t y = 0;
     uint8_t size = 0;      // (h cells - 1) << 2 | (v cells - 1)
@@ -1242,13 +1242,13 @@ bool SubPlrNrg(EnemyWorld& w, int dmg);
 void PrntGabex(EnemyWorld& w);
 void PrntAmmoc(EnemyWorld& w);
 void StopSfx(int sfxId);
-// The final name-word store on a front-end plane (Blast16
+// The final name-word store on a front-end plane (Sarah 2D
 // SetCell); cellOff is the 64-wide row-major cell index,
-// plane is 0 = A, 1 = B (Blast16's Plane order).
+// plane is 0 = A, 1 = B (Sarah 2D's Plane order).
 void FluffWriteCell(EnemyWorld& w, int plane, int cellOff,
                     uint16_t name);
 // Plane clears (clr_scrl_a/b: the CSV already counts them
-// reimpl under the render bucket; Blast16 plane fills) and
+// reimpl under the render bucket; Sarah 2D plane fills) and
 // the sprite-list clear (wipe_sprts, likewise).
 void ClrScrlA(EnemyWorld& w);
 void ClrScrlB(EnemyWorld& w);
@@ -1322,7 +1322,7 @@ void Shadows(EnemyWorld& w);
 // TRIGGER.S trig_all (nmi4's trigger re-arm).
 void TrigAll(EnemyWorld& w);
 void Tobs2(EnemyWorld& w);
-// Level data/render supply (loader + Blast16 own the data).
+// Level data/render supply (loader + Sarah 2D own the data).
 void SetCharsetA(EnemyWorld& w);
 void SetCharsetB(EnemyWorld& w);
 void SetScrlA(EnemyWorld& w);

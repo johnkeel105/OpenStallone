@@ -1,5 +1,5 @@
 // OpenStallone — level data: from the ROM, through SWD, into
-// Blast16 planes.
+// Sarah 2D planes.
 //
 // The game keeps per-level pointer vectors in ROM (MAIN.S:
 // char_a_v, char_b_v, blk_v, b_blk_v, map_v, b_map_v), indexed
@@ -12,7 +12,7 @@
 // In the hardware the two planes' pattern sets live in separate
 // VRAM regions (plane A at $0000, plane B at $6000), so a name
 // word's tile index is relative to its plane's pattern base.
-// Blast16 has one pattern space, so the loader loads each
+// Sarah 2D has one pattern space, so the loader loads each
 // plane's patterns at a base tile and biases its name words by
 // that base — the rendered result is identical.
 //
@@ -31,7 +31,7 @@
 
 #include "game/enemies.h"
 
-#include "blast16/blast16_renderer.h"
+#include "renderer/sarah2d_renderer.h"
 
 namespace openstallone {
 
@@ -124,8 +124,8 @@ struct LevelArt {
 // planeBlocksWide x planeBlocksHigh into the plane, biasing
 // name words by tileBase, and loads the palettes (shared by
 // both planes; call for either plane, it is idempotent).
-void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
-                daybreak::render::blast16::Plane plane,
+void BuildPlane(sarah2d::Sarah2DRenderer& renderer,
+                sarah2d::Plane plane,
                 const LevelArt& art, int mapBlocksWide, int tileBase,
                 int windowBlockX = 0, int windowBlockY = 0,
                 int planeBlocksWide = 32, int planeBlocksHigh = 16);
@@ -133,7 +133,7 @@ void BuildPlane(daybreak::render::blast16::Blast16Renderer& renderer,
 // The Level 1 background as originally verified (plane B only,
 // patterns at base 0). Kept as the regression anchor; the
 // composite path is BuildPlane for both planes.
-void BuildLevelBackground(daybreak::render::blast16::Blast16Renderer& renderer,
+void BuildLevelBackground(sarah2d::Sarah2DRenderer& renderer,
                           const LevelArt& art);
 
 // The level spawn/collision tables (MAIN.S set_tables):

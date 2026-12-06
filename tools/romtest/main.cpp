@@ -8,7 +8,7 @@
 // and tries the SWD decompressor on them.
 //
 // --devdata <dir> additionally renders Level 1's background
-// through Blast16 from a directory of UNPACKED level files
+// through Sarah 2D from a directory of UNPACKED level files
 // (LVL1BV1.CHR/.BLK, LVL1B.MAP/.PAL from the source package).
 // That path exists to verify the level->renderer wiring against
 // known-good data while DecompressSwd is still being ported;
@@ -22,9 +22,9 @@
 #include "game/level_loader.h"
 #include "game/rom_image.h"
 #include "game/swd.h"
-#include "blast16/blast16_renderer.h"
+#include "renderer/sarah2d_renderer.h"
 
-using namespace daybreak::render::blast16;
+using namespace sarah2d;
 using namespace openstallone;
 
 static std::vector<uint8_t> ReadFile(const std::string& path) {
@@ -191,9 +191,9 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> pal(128, 0);
     std::memcpy(pal.data() + 32,
                 rom.Data().data() + kLevel1PalettePoolOffset + 32, 32);
-    Blast16Renderer renderer;
+    Sarah2DRenderer renderer;
     if (wide) {
-      Blast16Config cfg;
+      Sarah2DConfig cfg;
       cfg.displayWidth = kWideWidth;
       renderer.Reset(cfg);
     }
@@ -226,9 +226,9 @@ int main(int argc, char** argv) {
     auto mapB = load(kLevel1BackgroundMap);
     std::vector<uint8_t> pal(128);
     std::memcpy(pal.data(), rom.Data().data() + kLevel1PalettePoolOffset, 128);
-    Blast16Renderer renderer;
+    Sarah2DRenderer renderer;
     if (wide) {
-      Blast16Config cfg;
+      Sarah2DConfig cfg;
       cfg.displayWidth = kWideWidth;
       renderer.Reset(cfg);
     }
@@ -265,9 +265,9 @@ int main(int argc, char** argv) {
       std::printf("romtest FAIL: devdata dir is missing level files\n");
       return 1;
     }
-    Blast16Renderer renderer;
+    Sarah2DRenderer renderer;
     if (wide) {
-      Blast16Config cfg;
+      Sarah2DConfig cfg;
       cfg.displayWidth = kWideWidth;
       renderer.Reset(cfg);
     }

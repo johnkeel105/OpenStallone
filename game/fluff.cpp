@@ -12,7 +12,7 @@
 //
 // The `move #$2700,sr` / `move #$2300,sr` interrupt masks and
 // the VDP register writes (reg7/reg11/reg15/reg16/reg17/reg18)
-// are absorbed by the shell/Blast16 and are not modelled.
+// are absorbed by the shell/Sarah 2D and are not modelled.
 //
 // This file ships as game/fluff.cpp.
 
@@ -45,7 +45,7 @@ constexpr int kFluffM = 6;   // fluff_m
 // fade_depth (FLUFF.S): the frame fades' pfader span.
 constexpr int kFadeDepth = 4 * 2;  // 8
 
-constexpr int kPlaneA = 0, kPlaneB = 1;  // Blast16 Plane order
+constexpr int kPlaneA = 0, kPlaneB = 1;  // Sarah 2D Plane order
 
 // conv_tab (FLUFF.S): ASCII -> message-font glyph index.
 // 96 entries, $00-$5F. The message streams only ever contain
@@ -181,7 +181,7 @@ void Printer(EnemyWorld& w, int row, int col, uint16_t nameBase,
 // ----------------------------------------------------------------
 // set_fluff_regs (FLUFF.S): front-end display setup. The VDP
 // register writes (no window plane, 64x32 scroll size, full
-// scroll) are absorbed by the shell/Blast16; the RAM state and
+// scroll) are absorbed by the shell/Sarah 2D; the RAM state and
 // the clears are the logic.
 // ----------------------------------------------------------------
 void SetFluffRegs(EnemyWorld& w) {

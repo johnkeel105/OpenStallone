@@ -8,7 +8,7 @@ struct SDL_Renderer;
 // presentation goes through SDL3's native Sony renderer
 // ("VITA gxm"), the same policy as Vita Tower: no vitaGL,
 // no OpenGL window or context, no runtime shader compiler
-// (libshacccg.suprx is never needed). The Blast16 CPU
+// (libshacccg.suprx is never needed). The Sarah 2D CPU
 // framebuffer is uploaded to one streaming texture per
 // frame and the GPU scales it to 960x544.
 
