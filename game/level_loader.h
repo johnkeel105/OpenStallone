@@ -31,7 +31,7 @@
 
 #include "game/enemies.h"
 
-#include "src/render/blast16/blast16_renderer.h"
+#include "blast16/blast16_renderer.h"
 
 namespace openstallone {
 

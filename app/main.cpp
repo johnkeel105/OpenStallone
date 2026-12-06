@@ -64,7 +64,7 @@
 #include "game/level_loader.h"
 #include "game/rom_image.h"
 #include "game/swd.h"
-#include "src/render/blast16/blast16_renderer.h"
+#include "blast16/blast16_renderer.h"
 
 namespace os = openstallone;
 using os::EnemyWorld;

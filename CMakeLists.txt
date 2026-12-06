@@ -19,24 +19,12 @@ if(DEFINED VITASDK)
   message(STATUS "OpenStallone Vita build type: ${CMAKE_BUILD_TYPE}")
 endif()
 
-# OpenStallone is a Daybreak game project (same shape as
-# Project Pearl): it builds against a daybreak-sdl checkout,
-# which it expects beside this repo or via DAYBREAK_DIR.
-# Blast16 comes from there: this build adds Daybreak's
-# src/render/blast16 directory and links its daybreak_blast16
-# target, without configuring the whole engine. Needs Daybreak
-# main at 972b2a92 or later (Blast16 in its own directory).
-set(DAYBREAK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../daybreak-sdl"
-    CACHE PATH "Path to the daybreak-sdl checkout")
-if(NOT EXISTS "${DAYBREAK_DIR}/src/render/blast16/CMakeLists.txt")
-  message(FATAL_ERROR
-    "daybreak-sdl main (972b2a92 or later) not found at "
-    "${DAYBREAK_DIR} - clone johnkeel105/daybreak-sdl beside "
-    "this repo or pass -DDAYBREAK_DIR=<path>.")
-endif()
-
-add_subdirectory(${DAYBREAK_DIR}/src/render/blast16
-  ${CMAKE_CURRENT_BINARY_DIR}/daybreak_blast16)
+# Blast16 lives in this repo as the Sarah 2D Engine piece
+# (sarah2d/blast16): a pure-CPU Genesis-style tile renderer
+# with no SDL or engine dependency. Daybreak imports this
+# copy back as its Blast16; there is no daybreak-sdl
+# checkout requirement.
+add_subdirectory(sarah2d/blast16)
 
 add_subdirectory(game)
 add_subdirectory(audio)

@@ -439,10 +439,9 @@ the full O- / P- / D- tracker, are in `docs/BUGS.md` and
 
 ## Building from source
 
-You need a checkout of
-[daybreak-sdl](https://github.com/johnkeel105/daybreak-sdl)
-(the Blast16 tree), either as `../daybreak-sdl` beside this
-repo or via `-DDAYBREAK_DIR=`. SDL3 is found with
+No engine checkout is needed: the Blast16 renderer lives
+in this repo as the Sarah 2D Engine piece
+(`sarah2d/blast16`). SDL3 is found with
 `find_package`, or fetched automatically. OpenAL Soft is
 optional on PC (`-DOPENSTALLONE_OPENAL=OFF` turns it off)
 and is not used on Vita.
@@ -450,7 +449,7 @@ and is not used on Vita.
 **Host (Linux, or a native Windows toolkit)**
 
 ```
-cmake -B build -S . -DDAYBREAK_DIR=<path-to-daybreak-sdl>
+cmake -B build -S .
 cmake --build build
 ./build/app/OpenStallone
 ```
@@ -472,8 +471,7 @@ cmake -S . -B build-win -G Ninja \
   -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang \
   -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ \
   -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DDAYBREAK_DIR=<path-to-daybreak-sdl>
+  -DCMAKE_BUILD_TYPE=Release
 cmake --build build-win
 ```
 
@@ -488,7 +486,6 @@ export VITASDK=<path-to-vitasdk>
 cmake -S . -B build-vita \
   -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
   -DCMAKE_BUILD_TYPE=Release \
-  -DDAYBREAK_DIR=<path-to-daybreak-sdl> \
   -DOPENSTALLONE_OPENAL=OFF
 cmake --build build-vita --target openstallone_vpk-vpk
 ```
@@ -501,6 +498,7 @@ OpenStallone's game logic is a reimplementation of
 Cliffhanger, using Chris Shrigley's released Genesis project
 package as reference under its educational-use terms. The
 default FM core is [ymfm](https://github.com/aaronsgiles/ymfm)
-(Aaron Giles, BSD-3). Blast16 and the engine shell come from
-Daybreak. All of that still requires **your own ROM** — no
+(Aaron Giles, BSD-3). Blast16 lives in this repo as the Sarah 2D
+Engine piece (`sarah2d/blast16`); Daybreak imports it
+back as its Blast16. All of that still requires **your own ROM** — no
 game data is shipped in this repository or in the releases.

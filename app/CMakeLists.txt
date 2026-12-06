@@ -30,7 +30,7 @@ set_target_properties(openstallone_app PROPERTIES
   OUTPUT_NAME OpenStallone
   WIN32_EXECUTABLE OFF)
 target_link_libraries(openstallone_app PRIVATE
-  openstallone_game openstallone_audio daybreak_blast16 SDL3::SDL3)
+  openstallone_game openstallone_audio sarah2d_blast16 SDL3::SDL3)
 if(DEFINED VITASDK)
   include("${VITASDK}/share/vita.cmake")
   # SDL3's native VITA gxm renderer presents (no vitaGL,
