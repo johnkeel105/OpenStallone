@@ -31,7 +31,7 @@ usual **Windows x64** build, from the same `main` tree.
 - **Vita controls** follow the Genesis row, with menu shortcuts
   and Select back to the title. In the attract demo, X exits
   like Start.
-- **LiveArea art.** Tyler's key art on the boot picture and the
+- **LiveArea art.** The key art on the boot picture and the
   Start gate, with Gabe's panel portrait as the home bubble.
 - **Windows x64**, packaged the same way as before: the game,
   **OSE** (the level editor — see [Level editor](#level-editor)),
